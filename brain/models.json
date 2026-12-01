@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "default": "Q4_K_M",
+  "family": "Gemma 3 270M Instruct",
+  "engine": {
+    "name": "llama.cpp",
+    "commit": "a7a98e0fffed794396b3fbad4dcdbbc184963645"
+  },
+  "profiles": {
+    "context_tokens": 2048,
+    "max_output_tokens": 96,
+    "threads": 4
+  },
+  "models": [
+    {
+      "quant": "Q4_K_M",
+      "file": "google_gemma-3-270m-it-Q4_K_M.gguf",
+      "sha256": "c866c9f113f2e9aa2225c5997ede437392b8fa844ba5db9e4c77e315ffe20800"
+    },
+    {
+      "quant": "Q8_0",
+      "file": "google_gemma-3-270m-it-Q8_0.gguf",
+      "sha256": "2fd6d1f8cf6b0b09a24c3b85af5c76cced2de37de8436fab96a6126a8a52a703"
+    }
+  ]
+}

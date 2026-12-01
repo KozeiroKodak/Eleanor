@@ -1,0 +1,5 @@
+cmake_minimum_required(VERSION 3.22.1)
+project(eleanor_jni LANGUAGES C CXX)
+add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../../../../../brain/native" "${CMAKE_CURRENT_BINARY_DIR}/core")
+add_library(eleanor SHARED bridge.cpp)
+target_link_libraries(eleanor PRIVATE eleanor_core log)

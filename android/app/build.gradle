@@ -1,0 +1,22 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'io.github.kozeirokodak.eleanor'
+    compileSdk 34
+    ndkVersion '27.2.12479018'
+    defaultConfig {
+        applicationId 'io.github.kozeirokodak.eleanor'
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName '0.1.0-alpha'
+        ndk { abiFilters 'arm64-v8a' }
+        externalNativeBuild {
+            cmake {
+                arguments "-DLLAMA_SOURCE_DIR=${rootProject.file('../vendor/llama.cpp').absolutePath}", '-DANDROID_STL=c++_shared'
+                cppFlags '-std=c++17'
+            }
+        }
+    }
+    externalNativeBuild { cmake { path 'src/main/cpp/CMakeLists.txt'; version '3.22.1' } }
+    buildTypes { release { minifyEnabled false } }
+}
