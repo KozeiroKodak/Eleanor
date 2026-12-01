@@ -1,0 +1,29 @@
+package io.github.kozeirokodak.eleanor;
+import android.app.ActivityManager;
+import android.content.Context;
+import android.os.PowerManager;
+import android.os.Process;
+import java.io.*;
+import java.util.ArrayList;
+final class DeviceStats {
+    static int cores(){return Math.max(1,Runtime.getRuntime().availableProcessors());}
+    private static final int FAST=detectFastCores();
+    static int fastCores(){return FAST;}
+    private static int detectFastCores(){
+        int n=cores();ArrayList<Long> freqs=new ArrayList<>();long max=0;
+        for(int i=0;i<n;i++){
+            try(BufferedReader r=new BufferedReader(new FileReader("/sys/devices/system/cpu/cpu"+i+"/cpufreq/cpuinfo_max_freq"))){
+                long v=Long.parseLong(r.readLine().trim());freqs.add(v);max=Math.max(max,v);
+            }catch(Exception ignored){}
+        }
+        if(freqs.size()!=n||max<=0)return Math.min(n,4);
+        int fast=0;for(long v:freqs)if(v>=max*0.85)fast++;
+        return Math.max(1,fast);
+    }
+    static DeviceProfile profile(Context c,boolean q8){
+        ActivityManager a=(ActivityManager)c.getSystemService(Context.ACTIVITY_SERVICE);
+        ActivityManager.MemoryInfo m=new ActivityManager.MemoryInfo();a.getMemoryInfo(m);
+        PowerManager p=(PowerManager)c.getSystemService(Context.POWER_SERVICE);
+        return DeviceProfile.choose(m.totalMem/1048576,m.availMem/1048576,cores(),fastCores(),m.lowMemory,p.isPowerSaveMode(),p.getCurrentThermalStatus(),q8,Process.is64Bit());
+    }
+}

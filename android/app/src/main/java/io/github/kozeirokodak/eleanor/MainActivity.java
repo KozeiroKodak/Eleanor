@@ -15,7 +15,33 @@ public final class MainActivity extends Activity {
     private TextView status, result;
     private EditText prompt;
     private Button import4,import8,choose,run,stop,ota;
-    private volatile boolean busy, destroyed, cancelRequested;
+    private volatile boolean busy, destroyed, cancelRequested, inference;
+    private final Handler handler=new Handler(Looper.getMainLooper());
+    private volatile long peakPss,lowestRam;
+    private volatile long sampleGeneration;
+    private static final ScheduledExecutorService MONITOR=Executors.newSingleThreadScheduledExecutor();
+    private ScheduledFuture<?> monitor;
+    private final Runnable idleRelease=()->{if(!inference)releaseLater();};
+    private volatile boolean foreground;
+    private void beginSampling(){
+        final long generation=++sampleGeneration;
+        monitor=MONITOR.scheduleAtFixedRate(()->{
+            if(!inference||destroyed||sampleGeneration!=generation)return;
+            ActivityManager.MemoryInfo m=new ActivityManager.MemoryInfo();
+            ((ActivityManager)getSystemService(ACTIVITY_SERVICE)).getMemoryInfo(m);
+            long pss=Debug.getPss()/1024, available=m.availMem/1048576;
+            if(!inference||destroyed||sampleGeneration!=generation)return;
+            peakPss=Math.max(peakPss,pss);lowestRam=Math.min(lowestRam,available);
+            PowerManager pm=(PowerManager)getSystemService(POWER_SERVICE);
+            if(m.lowMemory||m.availMem<180L*1048576||pm.getCurrentThermalStatus()>=4){
+                cancelRequested=true;try{NativeEngine.cancel();}catch(LinkageError ignored){}
+            }
+        },0,750,TimeUnit.MILLISECONDS);
+    }
+    private void endSampling(){
+        ++sampleGeneration;
+        if(monitor!=null){monitor.cancel(false);monitor=null;}
+    }
     private Models.Quant selected;
     private File dir;
     @Override public void onCreate(Bundle state) {
@@ -29,7 +55,7 @@ public final class MainActivity extends Activity {
         status=new TextView(this); root.addView(status);
         import4=button(root,"Importar Gemma Q4_K_M",v->pick(PICK4));
         import8=button(root,"Importar Gemma Q8_0",v->pick(PICK8));
-        choose=button(root,"Alternar modelo",v->{ selected=selected==Models.Quant.Q4_K_M?Models.Quant.Q8_0:Models.Quant.Q4_K_M; save(); refresh(); });
+        choose=button(root,"Alternar modelo",v->{ releaseLater(); selected=selected==Models.Quant.Q4_K_M?Models.Quant.Q8_0:Models.Quant.Q4_K_M; save(); refresh(); });
         prompt=new EditText(this); prompt.setHint("Mensagem em português"); prompt.setMinLines(2); root.addView(prompt);
         run=button(root,"Executar inferência offline",v->infer());
         stop=button(root,"Cancelar inferência",v->{cancelRequested=true;try{NativeEngine.cancel();}catch(LinkageError ignored){}});
@@ -46,9 +72,10 @@ public final class MainActivity extends Activity {
         ((ActivityManager)getSystemService(ACTIVITY_SERVICE)).getMemoryInfo(m);
         return "RAM disponível: "+m.availMem/1048576+" MiB / "+m.totalMem/1048576+" MiB | PSS: "+Debug.getPss()/1024+" MiB";
     }
+    private DeviceProfile profile(){return DeviceStats.profile(this,selected==Models.Quant.Q8_0);}
     private void refresh(){
         boolean ready=Models.file(dir,selected).isFile();
-        status.setText(selected.name()+" | "+(ready?"Importado":"Importe o GGUF correspondente")+"\n"+ram()+"\nABI: "+String.join(", ",Build.SUPPORTED_ABIS));
+        status.setText(selected.name()+" | "+(ready?"Importado":"Importe o GGUF correspondente")+"\n"+ram()+"\nABI: "+String.join(", ",Build.SUPPORTED_ABIS)+"\n"+profile().label());
         import4.setEnabled(!busy); import8.setEnabled(!busy); choose.setEnabled(!busy); run.setEnabled(!busy&&ready);
         stop.setEnabled(busy); ota.setEnabled(!busy);
     }
@@ -64,8 +91,8 @@ public final class MainActivity extends Activity {
             String message; boolean ok=false;
             try(InputStream in=getContentResolver().openInputStream(uri)){
                 if(in==null)throw new IOException("Arquivo indisponível");
-                Models.install(in,dir,q); ok=true; message="Importação validada: "+q.name();
-            }catch(Exception e){message="Falha na importação: "+e.getMessage();}
+                NativeEngine.release(); Models.install(in,dir,q); ok=true; message="Importação validada: "+q.name();
+            }catch(Exception|LinkageError e){message="Falha na importação: "+e.getMessage();}
             final String msg=message; final boolean success=ok;
             runOnUiThread(()->{if(destroyed)return; if(success){selected=q;save();} busy=false; result.setText(msg);refresh();});
         });
@@ -110,25 +137,41 @@ public final class MainActivity extends Activity {
     private void infer(){
         String msg=prompt.getText().toString().trim();
         if(msg.isEmpty()||msg.getBytes(StandardCharsets.UTF_8).length>4096){result.setText("Digite uma mensagem de até 4096 bytes.");return;}
-        ActivityManager.MemoryInfo mem=new ActivityManager.MemoryInfo();
-        ((ActivityManager)getSystemService(ACTIVITY_SERVICE)).getMemoryInfo(mem);
-        if(mem.lowMemory||mem.availMem<450L*1024*1024){result.setText("RAM insuficiente para iniciar o teste. Feche outros aplicativos.");return;}
+        final DeviceProfile p=profile();
+        if(!p.allowed){result.setText("RAM ou temperatura fora do limite. Feche outros aplicativos ou aguarde esfriar. Selecione Q4 se disponível.");return;}
         final File model=Models.file(dir,selected); final String before=ram();
-        busy=true; cancelRequested=false; refresh(); result.setText("Carregando modelo e gerando resposta...");
+        ActivityManager.MemoryInfo initial=new ActivityManager.MemoryInfo();((ActivityManager)getSystemService(ACTIVITY_SERVICE)).getMemoryInfo(initial);
+        peakPss=Debug.getPss()/1024;lowestRam=initial.availMem/1048576;
+        busy=true; inference=true; cancelRequested=false; refresh(); result.setText("Carregando modelo e gerando resposta..."); handler.removeCallbacks(idleRelease); beginSampling();
         WORK.execute(()->{
             String out;
             try{
                 NativeEngine.reset();
                 if(cancelRequested||destroyed)throw new IllegalStateException("Cancelado");
-                byte[] response=NativeEngine.run(model.getAbsolutePath().getBytes(StandardCharsets.UTF_8),msg.getBytes(StandardCharsets.UTF_8),4);
+                byte[] response=NativeEngine.run(model.getAbsolutePath().getBytes(StandardCharsets.UTF_8),msg.getBytes(StandardCharsets.UTF_8),p.threads,p.batchThreads,p.context,p.batch,p.limit,p.keep,partial->{
+                    String text=new String(partial,StandardCharsets.UTF_8);
+                    runOnUiThread(()->{if(!destroyed&&inference)result.setText(text);});
+                });
+                if(cancelRequested||destroyed)throw new IllegalStateException("Cancelado");
                 out=new String(response,StandardCharsets.UTF_8);
             }catch(Exception|LinkageError e){out="Falha de inferência: "+e.getMessage();}
             final String answer=out;
-            runOnUiThread(()->{if(destroyed)return; busy=false; result.setText(answer+"\n\nAntes: "+before+"\nDepois: "+ram());refresh();});
+            if(cancelRequested||destroyed||!foreground){try{NativeEngine.release();}catch(LinkageError ignored){}}
+            runOnUiThread(()->{if(destroyed)return; inference=false; endSampling(); busy=false; result.setText(answer+"\n\n"+p.label()+"\nPSS máximo amostrado: "+peakPss+" MiB | RAM mínima: "+lowestRam+" MiB\nAntes: "+before+"\nDepois: "+ram());refresh();if(p.keep&&foreground)handler.postDelayed(idleRelease,p.context==2048?45000:20000);});
         });
     }
+    private void releaseLater(){handler.removeCallbacks(idleRelease);WORK.execute(()->{try{NativeEngine.release();}catch(LinkageError ignored){}});}
+    @Override protected void onStart(){super.onStart();foreground=true;}
+    @Override protected void onStop(){foreground=false;releaseLater();super.onStop();}
+    @Override public void onTrimMemory(int level){
+        super.onTrimMemory(level);
+        if(level>=TRIM_MEMORY_RUNNING_LOW){
+            if(inference&&level==TRIM_MEMORY_RUNNING_CRITICAL){cancelRequested=true;try{NativeEngine.cancel();}catch(LinkageError ignored){}}
+            releaseLater();
+        }
+    }
     @Override protected void onDestroy(){
-        destroyed=true; cancelRequested=true;
+        destroyed=true; cancelRequested=true; endSampling(); handler.removeCallbacks(idleRelease); releaseLater();
         if(busy){try{NativeEngine.cancel();}catch(LinkageError ignored){}}
         super.onDestroy();
     }

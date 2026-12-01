@@ -1,10 +1,17 @@
 #pragma once
 #include <atomic>
+#include <functional>
 #include <string>
 struct Result {
     std::string text;
     int tokens;
     long load_ms, first_ms, total_ms;
+    bool cached=false;
 };
-Result generate(const std::string& path, const std::string& user,
-                int threads, int limit, std::atomic<bool>& cancelled);
+struct Profile {
+    int threads=4, batch_threads=4, context=1024, batch=128, limit=96;
+    bool keep=false;
+};
+using Progress=std::function<void(const std::string&)>;
+Result generate(const std::string& path,const std::string& user,Profile profile,std::atomic<bool>& cancelled,Progress progress={});
+void release_model();
