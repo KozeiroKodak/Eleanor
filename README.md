@@ -27,3 +27,5 @@ Gemma 3 270M Instruct Q4_K_M é o padrão inicial, Q8_0 é alternativa. O labora
 
 ## Privacidade
 Não publique gravações, imagens, memórias pessoais, credenciais, keystores, dumps de dispositivos ou pesos de modelos sem verificar suas licenças. Repositório público não equivale a autorização para reutilização de código; licença a definir.
+
+Cliente OTA manual: consulta o canal alpha, valida identidade, versão, tamanho, SHA-256 e certificado do APK e solicita instalação ao Android. Teste físico de atualização ainda pendente.

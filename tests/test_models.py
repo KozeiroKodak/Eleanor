@@ -13,4 +13,5 @@ class ModelsTest(unittest.TestCase):
             self.assertIn(v["sha256"],java)
         self.assertIn(m["engine"]["commit"],(ROOT/"scripts/fetch-llama.sh").read_text())
     def test_offline_manifest(self):
-        self.assertNotIn("android.permission.INTERNET",(ROOT/"android/app/src/main/AndroidManifest.xml").read_text())
+        self.assertNotIn("http://",(ROOT/"brain/native/engine.cpp").read_text())
+        self.assertIn("android:usesCleartextTraffic=\"false\"",(ROOT/"android/app/src/main/AndroidManifest.xml").read_text())
