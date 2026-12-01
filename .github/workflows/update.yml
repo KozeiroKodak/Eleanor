@@ -27,9 +27,12 @@ jobs:
           gradle-version: '8.7'
       - name: Fetch pinned inference engine
         run: bash scripts/fetch-llama.sh
-      - uses: android-actions/setup-android@v3
       - name: Android SDK and NDK
-        run: sdkmanager 'platforms;android-34' 'build-tools;34.0.0' 'ndk;27.2.12479018' 'cmake;3.22.1'
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$sdk"
+          "$sdk" 'platforms;android-34' 'build-tools;34.0.0' 'ndk;27.2.12479018' 'cmake;3.22.1'
       - name: Lint and build APK
         working-directory: android
         run: gradle --no-daemon :app:lintDebug :app:assembleDebug
