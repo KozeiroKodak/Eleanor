@@ -8,4 +8,4 @@ Leonardo e Uno R3 ficam atrás de uma interface de transporte substituível. Sim
 
 A interface de atualização deve consumir o manifesto alpha do repositório Eleanor-ota; verificar versão, hash e assinatura Android; instalação com consentimento do usuário. Configuração remota e armazenamento em Supabase são opcionais, não dependência cerebral. Nenhum projeto Supabase criado nesta etapa.
 
-Identificador Android provisório: io.github.kozeirokodak.eleanor. Versão inicial planejada: 0.1.0-alpha / versionCode 1. Não existe APK ainda. A decisão final de stack, modelos, licenças e protocolo será tomada após planejamento.
+Identificador Android provisório: io.github.kozeirokodak.eleanor. Versão inicial planejada: 0.1.0-alpha / versionCode 1. O laboratório experimental usa Java/JNI e Gemma 3 270M IT; arquitetura final, licenças e protocolo ainda serão decididos. Não há APK publicado.

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "phase": "infrastructure",
+  "phase": "gemma-lab",
   "application_id": "io.github.kozeirokodak.eleanor",
   "target_device": "Moto E20",
   "development_device": "Moto Edge 20 5G",

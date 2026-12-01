@@ -12,5 +12,45 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - name: Validate project contract
-        run: python3 -m unittest discover -s tests -v
+      - run: python3 -m unittest discover -s tests -v
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Fetch pinned inference engine
+        run: bash scripts/fetch-llama.sh
+      - name: Android SDK and NDK
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$sdk"
+          "$sdk" 'platforms;android-34' 'build-tools;34.0.0' 'ndk;27.2.12479018' 'cmake;3.22.1'
+      - name: Lint and build APK
+        working-directory: android
+        run: gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: eleanor-debug-ci-only
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+  inference:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash scripts/fetch-llama.sh
+      - run: cmake -S brain/native -B /tmp/eleanor-build -DLLAMA_SOURCE_DIR="$PWD/vendor/llama.cpp" -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build /tmp/eleanor-build -j 4 --target eleanor_smoke
+      - name: Download and verify test weights
+        run: |
+          curl --fail --location --retry 3 'https://huggingface.co/bartowski/google_gemma-3-270m-it-GGUF/resolve/main/google_gemma-3-270m-it-Q4_K_M.gguf' -o /tmp/gemma.gguf
+          echo 'c866c9f113f2e9aa2225c5997ede437392b8fa844ba5db9e4c77e315ffe20800  /tmp/gemma.gguf' | sha256sum -c -
+      - run: /tmp/eleanor-build/eleanor_smoke /tmp/gemma.gguf

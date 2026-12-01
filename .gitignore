@@ -29,3 +29,7 @@ __pycache__/
 private/
 captures/
 diagnostics/output/
+
+vendor/
+**/.cxx/
+*.part
