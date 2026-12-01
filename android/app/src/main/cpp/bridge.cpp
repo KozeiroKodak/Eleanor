@@ -5,25 +5,36 @@
 #include "engine.h"
 static std::atomic<bool> cancelled(false);
 static std::string bytes(JNIEnv* env,jbyteArray a) {
-    if (!a) throw std::runtime_error("Missing input");
+    if(!a)throw std::runtime_error("Missing input");
     std::string s(env->GetArrayLength(a),'\0');
     env->GetByteArrayRegion(a,0,s.size(),reinterpret_cast<jbyte*>(s.data()));
     return s;
 }
+static jbyteArray to_bytes(JNIEnv* env,const std::string& s){
+    auto a=env->NewByteArray(s.size());
+    if(a)env->SetByteArrayRegion(a,0,s.size(),reinterpret_cast<const jbyte*>(s.data()));
+    return a;
+}
 extern "C" JNIEXPORT void JNICALL
-Java_io_github_kozeirokodak_eleanor_NativeEngine_reset(JNIEnv*,jclass) { cancelled.store(false); }
+Java_io_github_kozeirokodak_eleanor_NativeEngine_reset(JNIEnv*,jclass){cancelled.store(false);}
 extern "C" JNIEXPORT void JNICALL
-Java_io_github_kozeirokodak_eleanor_NativeEngine_cancel(JNIEnv*,jclass) { cancelled.store(true); }
+Java_io_github_kozeirokodak_eleanor_NativeEngine_cancel(JNIEnv*,jclass){cancelled.store(true);}
+extern "C" JNIEXPORT void JNICALL
+Java_io_github_kozeirokodak_eleanor_NativeEngine_release(JNIEnv*,jclass){release_model();}
 extern "C" JNIEXPORT jbyteArray JNICALL
-Java_io_github_kozeirokodak_eleanor_NativeEngine_run(JNIEnv* env,jclass,jbyteArray path,jbyteArray prompt,jint threads) {
+Java_io_github_kozeirokodak_eleanor_NativeEngine_run(JNIEnv* env,jclass,jbyteArray path,jbyteArray prompt,jint threads,jint bt,jint context,jint batch,jint limit,jboolean keep,jobject progress) {
     try {
-        auto r=generate(bytes(env,path),bytes(env,prompt),threads,96,cancelled);
-        auto out="Tokens: "+std::to_string(r.tokens)+" | Carga: "+std::to_string(r.load_ms)+" ms | Primeiro token: "+std::to_string(r.first_ms)+" ms | Total: "+std::to_string(r.total_ms)+" ms\n\n"+r.text;
-        auto a=env->NewByteArray(out.size());
-        if (a) env->SetByteArrayRegion(a,0,out.size(),reinterpret_cast<const jbyte*>(out.data()));
-        return a;
-    } catch(const std::exception& e) {
-        env->ThrowNew(env->FindClass("java/lang/IllegalStateException"),e.what());
-        return nullptr;
-    }
+        jclass cls=progress?env->GetObjectClass(progress):nullptr;
+        jmethodID cb=cls?env->GetMethodID(cls,"onBytes","([B)V"):nullptr;
+        if(env->ExceptionCheck())return nullptr;
+        Profile p{threads,bt,context,batch,limit,keep==JNI_TRUE};
+        auto r=generate(bytes(env,path),bytes(env,prompt),p,cancelled,[&](const std::string& text){
+            if(!cb)return;
+            auto a=to_bytes(env,text);
+            if(a){env->CallVoidMethod(progress,cb,a);env->DeleteLocalRef(a);}
+            if(env->ExceptionCheck())throw std::runtime_error("Progress callback failed");
+        });
+        auto out="Tokens: "+std::to_string(r.tokens)+" | Carga: "+std::to_string(r.load_ms)+" ms | Primeiro token: "+std::to_string(r.first_ms)+" ms | Total: "+std::to_string(r.total_ms)+" ms | Cache: "+(r.cached?"SIM":"NÃO")+"\n\n"+r.text;
+        return to_bytes(env,out);
+    }catch(const std::exception& e){if(!env->ExceptionCheck())env->ThrowNew(env->FindClass("java/lang/IllegalStateException"),e.what());return nullptr;}
 }
