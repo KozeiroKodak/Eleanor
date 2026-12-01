@@ -10,7 +10,7 @@ class FoundationTests(unittest.TestCase):
         self.assertTrue(c["offline_first"])
         self.assertEqual(c["target_device"], "Moto E20")
         self.assertEqual(c["development_device"], "Moto Edge 20 5G")
-        self.assertEqual(c["phase"], "infrastructure")
+        self.assertEqual(c["phase"], "gemma-lab")
 
     def test_modules(self):
         for path in ("android", "brain", "perception", "hardware/leonardo",
