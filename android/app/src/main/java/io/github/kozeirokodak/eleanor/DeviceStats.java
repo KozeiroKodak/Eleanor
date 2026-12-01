@@ -7,7 +7,9 @@ import java.io.*;
 import java.util.ArrayList;
 final class DeviceStats {
     static int cores(){return Math.max(1,Runtime.getRuntime().availableProcessors());}
-    static int fastCores(){
+    private static final int FAST=detectFastCores();
+    static int fastCores(){return FAST;}
+    private static int detectFastCores(){
         int n=cores();ArrayList<Long> freqs=new ArrayList<>();long max=0;
         for(int i=0;i<n;i++){
             try(BufferedReader r=new BufferedReader(new FileReader("/sys/devices/system/cpu/cpu"+i+"/cpufreq/cpuinfo_max_freq"))){
