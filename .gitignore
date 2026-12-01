@@ -1,0 +1,31 @@
+# Android
+.gradle/
+**/build/
+local.properties
+*.apk
+*.aab
+*.jks
+*.keystore
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+# Secrets / user data
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.gguf
+*.onnx
+*.wav
+*.mp3
+*.mp4
+*.log
+private/
+captures/
+diagnostics/output/

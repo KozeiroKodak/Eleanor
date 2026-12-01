@@ -1,0 +1,28 @@
+import json
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+class FoundationTests(unittest.TestCase):
+    def test_offline_contract(self):
+        c = json.loads((ROOT / "config/project.json").read_text())
+        self.assertTrue(c["offline_first"])
+        self.assertEqual(c["target_device"], "Moto E20")
+        self.assertEqual(c["development_device"], "Moto Edge 20 5G")
+        self.assertEqual(c["phase"], "infrastructure")
+
+    def test_modules(self):
+        for path in ("android", "brain", "perception", "hardware/leonardo",
+                     "hardware/uno-r3", "hardware/protocol", "storage", "diagnostics"):
+            self.assertTrue((ROOT / path / "README.md").is_file(), path)
+
+    def test_ota_contract(self):
+        c = json.loads((ROOT / "config/project.json").read_text())
+        self.assertEqual(c["ota_manifest"], "https://raw.githubusercontent.com/KozeiroKodak/Eleanor-ota/main/manifest.json")
+        self.assertEqual(c["application_id"], "io.github.kozeirokodak.eleanor")
+
+    def test_private_data_excluded(self):
+        rules = (ROOT / ".gitignore").read_text().splitlines()
+        for rule in (".env", "*.keystore", "*.db", "*.gguf", "private/", "captures/"):
+            self.assertIn(rule, rules)

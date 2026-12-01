@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "phase": "infrastructure",
+  "application_id": "io.github.kozeirokodak.eleanor",
+  "target_device": "Moto E20",
+  "development_device": "Moto Edge 20 5G",
+  "offline_first": true,
+  "hardware": [
+    "Arduino Leonardo",
+    "Arduino Uno R3"
+  ],
+  "ota_manifest": "https://raw.githubusercontent.com/KozeiroKodak/Eleanor-ota/main/manifest.json"
+}
