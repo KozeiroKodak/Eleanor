@@ -44,7 +44,8 @@ public final class MainActivity extends Activity {
     private TextView status, result;
     private EditText prompt;
     private Button import4,import8,importQwen,choose,run,stop,ota,revertModules,restoreModules;
-    private volatile boolean busy, destroyed, cancelRequested, inference;
+    private volatile boolean busy, destroyed, cancelRequested, inference, researchActive;
+    private AlertDialog searchSuggestionsDialog;
     private final Handler handler=new Handler(Looper.getMainLooper());
     private volatile long peakPss,lowestRam;
     private volatile long sampleGeneration;
@@ -366,6 +367,10 @@ public final class MainActivity extends Activity {
         if(local==null){String known=cfg.knowledge.get(AnswerRouter.normalize(msg));if(known!=null)local=new AnswerRouter.Answer(known,"Conhecimento local assinado");}
         final SharedPreferences pluginPrefs=OnlineResearch.prefs(this);
         final boolean onlineRequest=SearchPolicy.explicit(original)||(OnlineResearch.auto(pluginPrefs)&&SearchPolicy.live(original));
+        if(SearchPolicy.explicit(original)&&!OnlineResearch.allowed(pluginPrefs)){
+            String disabled="A pesquisa online está desativada. Ative Configurações > Plugins.";
+            result.setText(disabled);if(spoken&&robotOn){robotAnswer.setText(disabled);if(voice!=null)voice.speak(disabled);}return;
+        }
         if(OnlineResearch.allowed(pluginPrefs)&&onlineRequest&&(local==null||"Limite de informação".equals(local.source)||SearchPolicy.explicit(original))){
             researchTurn(original,spoken,turn,null);return;
         }
@@ -435,7 +440,7 @@ public final class MainActivity extends Activity {
     }
     private void researchTurn(String question,boolean spoken,int turn,String fallback){
         if(busy||destroyed)return;
-        busy=true;inference=true;cancelRequested=false;handler.removeCallbacks(idleRelease);refresh();
+        busy=true;inference=true;researchActive=true;cancelRequested=false;handler.removeCallbacks(idleRelease);refresh();
         result.setText("Pesquisando fontes online...");if(spoken&&robotOn){eyes.state("thinking");robotStatus.setText("Pesquisando...");}
         WORK.execute(()->{
             try{NativeEngine.release();}catch(LinkageError ignored){}
@@ -443,9 +448,9 @@ public final class MainActivity extends Activity {
             try{found=OnlineResearch.lookup(this,question,()->cancelRequested||destroyed||!foreground);}catch(Exception e){found=OnlineResearch.Result.fail("Pesquisa","Consulta não concluída.");}
             final OnlineResearch.Result hit=found;
             runOnUiThread(()->{
-                if(destroyed)return;busy=false;inference=false;
+                if(destroyed)return;busy=false;inference=false;researchActive=false;
                 boolean valid=foreground&&!cancelRequested&&(!spoken||robotOn&&turn==robotGeneration);
-                if(!valid){result.setText("Pesquisa cancelada.");refresh();return;}
+                if(!valid){result.setText("Pesquisa cancelada.");refresh();if(spoken&&robotOn&&turn==robotGeneration){eyes.state("idle");robotStatus.setText("Pesquisa cancelada");hear.setEnabled(true);}return;}
                 cognition.clear();
                 String answer=hit.ok?hit.display():"Não consegui pesquisar online: "+hit.text+(fallback==null?"":"\n\nResposta local não verificada:\n"+CognitiveTurn.body(fallback));
                 result.setText("Fonte: "+hit.provider+"\n\n"+answer);refresh();
@@ -455,6 +460,7 @@ public final class MainActivity extends Activity {
         });
     }
     private void showSearchSuggestions(String html){
+        if(searchSuggestionsDialog!=null)searchSuggestionsDialog.dismiss();
         android.webkit.WebView w=new android.webkit.WebView(this);
         w.getSettings().setJavaScriptEnabled(false);w.getSettings().setAllowFileAccess(false);w.getSettings().setAllowContentAccess(false);w.getSettings().setBlockNetworkLoads(true);
         w.setWebViewClient(new android.webkit.WebViewClient(){
@@ -467,7 +473,7 @@ public final class MainActivity extends Activity {
         });
         w.loadDataWithBaseURL("https://www.google.com/",html,"text/html","UTF-8",null);
         AlertDialog d=new AlertDialog.Builder(this).setTitle("Sugestões do Google Search").setView(w).setPositiveButton("Fechar",null).create();
-        d.setOnDismissListener(v->w.destroy());d.show();
+        searchSuggestionsDialog=d;d.setOnDismissListener(v->{w.destroy();if(searchSuggestionsDialog==d)searchSuggestionsDialog=null;});d.show();
     }
     private boolean granted(String p){return checkSelfPermission(p)==android.content.pm.PackageManager.PERMISSION_GRANTED;}
     private void refreshRobotSpeech(){
@@ -630,7 +636,7 @@ public final class MainActivity extends Activity {
     @Override public void onBackPressed(){if(robotOn)disableRobot();else if(settingsOpen)showHome();else super.onBackPressed();}
     private void releaseLater(){handler.removeCallbacks(idleRelease);WORK.execute(()->{try{NativeEngine.release();}catch(LinkageError ignored){}});}
     @Override protected void onStart(){super.onStart();foreground=true;handler.removeCallbacks(autoOta);handler.postDelayed(autoOta,1500);handler.post(this::drainOta);}
-    @Override protected void onStop(){cognition.clear();foreground=false;handler.removeCallbacks(autoOta);if(robotOn)disableRobot();releaseLater();super.onStop();}
+    @Override protected void onStop(){cognition.clear();foreground=false;if(researchActive)cancelRequested=true;if(searchSuggestionsDialog!=null)searchSuggestionsDialog.dismiss();handler.removeCallbacks(autoOta);if(robotOn)disableRobot();releaseLater();super.onStop();}
     @Override public void onTrimMemory(int level){
         super.onTrimMemory(level);
         if(level>=TRIM_MEMORY_RUNNING_LOW){
@@ -639,6 +645,7 @@ public final class MainActivity extends Activity {
         }
     }
     @Override protected void onDestroy(){
+        if(searchSuggestionsDialog!=null)searchSuggestionsDialog.dismiss();
         if(robotOn)disableRobot();destroyed=true; cancelRequested=true; endSampling(); handler.removeCallbacks(idleRelease); releaseLater();
         if(busy){try{NativeEngine.cancel();}catch(LinkageError ignored){}}
         super.onDestroy();

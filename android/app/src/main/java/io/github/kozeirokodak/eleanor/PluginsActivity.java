@@ -17,6 +17,7 @@ public final class PluginsActivity extends Activity {
         toggle("Permitir pesquisa na internet","online",false);
         toggle("Pesquisar automaticamente quando a resposta local for insuficiente ou exigir informação atual","auto",false);
         toggle("Somente Wi-Fi","wifi",true);
+        toggle("Priorizar Gemini em pesquisas gerais (pode gerar custos)","prefer.gemini",false);
         for(int i=0;i<OnlineResearch.IDS.length;i++){
             String id=OnlineResearch.IDS[i];label(OnlineResearch.NAMES[i],19);
             if("duckduckgo".equals(id))label("Fonte complementar, não lista de resultados de busca.",14);

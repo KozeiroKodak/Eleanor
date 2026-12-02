@@ -52,26 +52,26 @@ final class OnlineResearch {
     }
     static Result lookup(Context c,String question,BooleanSupplier cancel){
         SharedPreferences p=prefs(c);
-        if(!allowed(p)||SearchPolicy.sensitive(question))return Result.fail("Pesquisa","Pesquisa não autorizada ou consulta possivelmente privada. Reformule apenas com o assunto público.");
+        if(!allowed(p)||SearchPolicy.sensitive(question)||SearchPolicy.query(question).trim().length()<3)return Result.fail("Pesquisa","Pesquisa não autorizada ou consulta possivelmente privada. Reformule apenas com o assunto público.");
         if(!network(c,p))return Result.fail("Pesquisa","Sem internet validada ou fora do Wi-Fi autorizado.");
         BooleanSupplier stopped=()->cancel.getAsBoolean()||!allowed(p)||!network(c,p);
         String q=SearchPolicy.query(question);
         if(SearchPolicy.weather(question)){
-            if(enabled(p,"openmeteo"))try{return meteo(question,p.getString("weather.city",""),stopped);}catch(Exception e){return Result.fail("Open-Meteo","Não consegui consultar a previsão. "+error(e));}
+            if(enabled(p,"openmeteo"))try{Result hit=meteo(question,p.getString("weather.city",""),stopped);return stopped.getAsBoolean()||!enabled(p,"openmeteo")?Result.fail("Open-Meteo","Pesquisa cancelada."):hit;}catch(Exception e){return Result.fail("Open-Meteo","Não consegui consultar a previsão. "+error(e));}
             // Do not substitute an encyclopedia article for a forecast.
             if(!enabled(p,"gemini"))return Result.fail("Pesquisa","Ative Open-Meteo ou Gemini em Configurações > Plugins.");
         }
         boolean fresh=SearchPolicy.live(question);
         StringBuilder failures=new StringBuilder();
         // On timeless questions favor free public sources; on fresh questions require search grounding.
-        for(String id:fresh?new String[]{"gemini"}:new String[]{"wikipedia","duckduckgo","gemini"}){
+        for(String id:fresh?new String[]{"gemini"}:p.getBoolean("prefer.gemini",false)?new String[]{"gemini","wikipedia","duckduckgo"}:new String[]{"wikipedia","duckduckgo","gemini"}){
             if(stopped.getAsBoolean())break;if(!enabled(p,id))continue;
             try{
                 Result hit;
                 if("wikipedia".equals(id))hit=wiki(SearchPolicy.topic(q),stopped);
                 else if("duckduckgo".equals(id))hit=duck(SearchPolicy.topic(q),stopped);
                 else{String key=PluginSecrets.load(p);if(key.isEmpty()){failures.append("Gemini: chave ausente. ");continue;}hit=gemini(q,key,p.getString("gemini.model",MODEL),stopped);}
-                if(hit.ok)return hit;failures.append(hit.provider).append(": ").append(hit.text).append(" ");
+                if(stopped.getAsBoolean()||!enabled(p,id))break;if(hit.ok)return hit;failures.append(hit.provider).append(": ").append(hit.text).append(" ");
             }catch(Exception e){failures.append(id).append(": ").append(error(e)).append(" ");}
         }
         return Result.fail("Pesquisa",failures.length()==0?"Nenhuma fonte compatível habilitada.":limit(failures.toString(),450));
@@ -107,7 +107,7 @@ final class OnlineResearch {
     }
     private static Result meteo(String q,String defaultCity,BooleanSupplier stop)throws Exception{
         String s=AnswerRouter.normalize(q);
-        if(s.matches("(?s).*\\b(?:ontem|semana passada|mes passado|depois de amanha|proxima semana|proximo mes)\\b.*"))return Result.fail("Open-Meteo","Nesta versão consulte condições atuais, hoje ou amanhã.");
+        if(s.matches("(?s).*\\b(?:ontem|semana passada|mes passado|depois de amanha|proxima semana|proximo mes|segunda-feira|terca-feira|quarta-feira|quinta-feira|sexta-feira|sabado|domingo|as \\d+)\\b.*"))return Result.fail("Open-Meteo","Nesta versão consulte condições atuais, hoje ou amanhã.");
         String city=SearchPolicy.city(q,defaultCity);
         if(city.isEmpty())return Result.fail("Open-Meteo","Informe a cidade (ex.: previsão em Porto Alegre, RS) ou configure a cidade padrão.");
         JSONObject g=request("https://geocoding-api.open-meteo.com/v1/search?count=5&language=pt&format=json&name="+enc(city),null,null,stop);
@@ -116,7 +116,10 @@ final class OnlineResearch {
             StringBuilder options=new StringBuilder();for(int i=0;i<Math.min(3,a.length());i++){JSONObject x=a.optJSONObject(i);if(x!=null)options.append(x.optString("name")).append(", ").append(x.optString("admin1")).append(", ").append(x.optString("country")).append("; ");}
             return Result.fail("Open-Meteo","Cidade ambígua. Especifique cidade e estado: "+options);
         }
-        JSONObject loc=a.getJSONObject(0);double lat=loc.getDouble("latitude"),lon=loc.getDouble("longitude");
+        JSONObject loc=a.getJSONObject(0);
+        String requested=AnswerRouter.normalize(city.split(",",2)[0]);
+        if(!requested.equals(AnswerRouter.normalize(loc.optString("name"))))return Result.fail("Open-Meteo","O resultado da geocodificação não corresponde exatamente à cidade. Confira o nome.");
+        double lat=loc.getDouble("latitude"),lon=loc.getDouble("longitude");
         if(!Double.isFinite(lat)||!Double.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180)throw new IOException("Invalid location");
         String url="https://api.open-meteo.com/v1/forecast?latitude="+lat+"&longitude="+lon+"&current=temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=2";
         JSONObject data=request(url,null,null,stop);

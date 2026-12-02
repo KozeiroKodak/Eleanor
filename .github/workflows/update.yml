@@ -14,8 +14,17 @@ jobs:
       - uses: actions/checkout@v4
       - run: python3 -m unittest discover -s tests -v
       - run: python3 scripts/validate-modules.py modules/content.json
+      - name: Validate online search routing on host
+        run: |
+          p=android/app/src/main/java/io/github/kozeirokodak/eleanor
+          mkdir -p /tmp/eleanor-search
+          javac -encoding UTF-8 -d /tmp/eleanor-search "$p/AnswerRouter.java" "$p/CognitiveTurn.java" "$p/SearchPolicy.java" tests/brain_eval/SearchPolicyHarness.java
+          java -cp /tmp/eleanor-search io.github.kozeirokodak.eleanor.SearchPolicyHarness
       - name: Verify connector contracts and live read-only access on PR
         if: github.event_name == 'pull_request'
         run: python3 tests/connector_probe.py
+      - name: Probe public research APIs (availability report)
+        if: github.event_name == 'pull_request'
+        run: python3 tests/public_research_probe.py
   # Core Android tests/lint/release build and native smoke run in Eleanor-ota.
   # Data-only changes do not invoke Gradle.
