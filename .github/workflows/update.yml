@@ -32,6 +32,8 @@ jobs:
         run: python3 tests/probe_keyless.py
       - name: Verify connector contracts and live read-only access on PR
         if: github.event_name == 'pull_request'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: python3 tests/connector_probe.py
       - name: Probe public research APIs (availability report)
         if: github.event_name == 'pull_request'

@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "revision": 13,
-  "min_core": 21,
+  "revision": 14,
+  "min_core": 22,
   "modules": {
     "brain": {
       "version": 5,
@@ -129,7 +129,7 @@
       "gemma_cache_ms": 45000
     },
     "integrations": {
-      "version": 4,
+      "version": 5,
       "plugin_order": [
         "wikipedia",
         "duckduckgo",
@@ -137,9 +137,9 @@
         "gemini"
       ],
       "research_order": [
+        "gemini",
         "wikipedia",
-        "duckduckgo",
-        "gemini"
+        "duckduckgo"
       ],
       "connector_order": [
         "supabase",
@@ -165,13 +165,15 @@
       ],
       "labels": {
         "gemini_name": "Gemini — inteligência auxiliar e pesquisa",
-        "gemini_help": "Geração de texto e pesquisa auxiliar. Diagnóstico web externo envia somente uma consulta pública ao Tavily (modo sem chave), sem Google Search. Nenhum serviço pago é ativado."
+        "gemini_help": "Pesquisa auxiliar: Gemini planeja, Tavily busca fontes públicas e o modelo local formula a resposta. A geração direta continua separada. Não ativa serviços pagos."
       },
       "connect_ms": 5000,
       "read_ms": 7000,
       "ota_poll_ms": 120000,
       "general_policy": "enabled",
-      "weather_tool": "enabled"
+      "weather_tool": "enabled",
+      "auxiliary_policy": "enabled",
+      "auxiliary_prompt": "Responda em português brasileiro com clareza e brevidade. Preserve datas e ressalvas dos trechos."
     },
     "catalog": {
       "version": 1,

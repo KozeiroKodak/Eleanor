@@ -12,7 +12,7 @@ final class IntegrationSpec {
     final List<String> plugins,research,connectors;
     final List<Diagnostic> diagnostics;
     final Map<String,String> labels;
-    final int connectMs,readMs,otaPollMs;final boolean generalEnabled,weatherTool;
+    final int connectMs,readMs,otaPollMs;final boolean generalEnabled,weatherTool,auxiliaryEnabled;final String auxiliaryPrompt;
     static final class Diagnostic {
         final String id,label;
         Diagnostic(String id,String label){this.id=id;this.label=label;}
@@ -22,7 +22,17 @@ final class IntegrationSpec {
         try{return new ModuleStore(context).config().integrations;}catch(Exception e){return defaults();}
     }
     IntegrationSpec(JSONObject o)throws JSONException{
-        if(o.has("general_policy")){
+        auxiliaryEnabled=o.has("auxiliary_policy")&&"enabled".equals(string(o,"auxiliary_policy",32));
+        auxiliaryPrompt=o.has("auxiliary_prompt")?string(o,"auxiliary_prompt",480):"Responda usando os trechos externos.";
+        if(o.has("auxiliary_policy")||o.has("auxiliary_prompt")){
+            keys(o,"version","plugin_order","research_order","connector_order","diagnostics","labels","connect_ms","read_ms","ota_poll_ms","general_policy","weather_tool","auxiliary_policy","auxiliary_prompt");
+            number(o,"version",5,2100000000);
+            String ap=string(o,"auxiliary_policy",32);
+            if(!"enabled".equals(ap)&&!"disabled".equals(ap))throw new JSONException("Política auxiliar inválida");
+            String gp=string(o,"general_policy",32),wt=string(o,"weather_tool",32);
+            if(!"enabled".equals(gp)&&!"disabled".equals(gp)||!"enabled".equals(wt)&&!"disabled".equals(wt))throw new JSONException("Política Gemini inválida");
+            generalEnabled="enabled".equals(gp);weatherTool="enabled".equals(wt);
+        }else if(o.has("general_policy")){
             if(o.has("weather_tool")){
                 keys(o,"version","plugin_order","research_order","connector_order","diagnostics","labels","connect_ms","read_ms","ota_poll_ms","general_policy","weather_tool");
                 number(o,"version",3,2100000000);
