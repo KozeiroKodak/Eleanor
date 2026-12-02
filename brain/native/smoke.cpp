@@ -1,10 +1,18 @@
 #include "engine.h"
 #include <iostream>
+#include <string>
 int main(int argc,char** argv) {
-    if(argc!=2)return 2;
+    if(argc!=2&&argc!=3)return 2;
+    const bool qwen=argc==3&&std::string(argv[2])=="qwen";
+    if(argc==3&&!qwen)return 2;
     std::atomic<bool> stop(false);
     try {
         Profile p; p.limit=48;p.keep=true;p.context=512;p.batch=32;p.threads=2;p.batch_threads=2;
+        if(qwen){p.qwen=true;p.keep=false;p.limit=64;p.context=1024;
+            auto r=generate(argv[1],"Escreva uma única linha Python que imprime 42. Não explique.",p,stop);
+            std::cout<<"Qwen tokens="<<r.tokens<<" total="<<r.total_ms<<" ms\n"<<r.text<<"\n";
+            release_model();return r.tokens>0&&r.text.find("42")!=std::string::npos&&r.text.find("print")!=std::string::npos?0:1;
+        }
         int calls=0;
         auto a=generate(argv[1],"Qual é a capital do Brasil? Responda em uma frase.",p,stop,[&](const std::string& s){if(!s.empty())calls++;});
         auto b=generate(argv[1],"Diga olá em português.",p,stop);

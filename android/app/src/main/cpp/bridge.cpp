@@ -22,12 +22,12 @@ Java_io_github_kozeirokodak_eleanor_NativeEngine_cancel(JNIEnv*,jclass){cancelle
 extern "C" JNIEXPORT void JNICALL
 Java_io_github_kozeirokodak_eleanor_NativeEngine_release(JNIEnv*,jclass){release_model();}
 extern "C" JNIEXPORT jbyteArray JNICALL
-Java_io_github_kozeirokodak_eleanor_NativeEngine_run(JNIEnv* env,jclass,jbyteArray path,jbyteArray prompt,jbyteArray policy,jint threads,jint bt,jint context,jint batch,jint limit,jboolean keep,jobject progress) {
+Java_io_github_kozeirokodak_eleanor_NativeEngine_run(JNIEnv* env,jclass,jbyteArray path,jbyteArray prompt,jbyteArray policy,jint threads,jint bt,jint context,jint batch,jint limit,jboolean keep,jboolean qwen,jobject progress) {
     try {
         jclass cls=progress?env->GetObjectClass(progress):nullptr;
         jmethodID cb=cls?env->GetMethodID(cls,"onBytes","([B)V"):nullptr;
         if(env->ExceptionCheck())return nullptr;
-        Profile p{threads,bt,context,batch,limit,keep==JNI_TRUE};
+        Profile p{threads,bt,context,batch,limit,keep==JNI_TRUE,qwen==JNI_TRUE};
         auto r=generate(bytes(env,path),bytes(env,prompt),p,cancelled,[&](const std::string& text){
             if(!cb)return;
             auto a=to_bytes(env,text);

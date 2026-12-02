@@ -18,5 +18,16 @@ final class DeviceProfile {
         if(ample)return new DeviceProfile("Desempenho",Math.min(6,fast),Math.min(6,cpu),2048,256,128,true,true,floor);
         return new DeviceProfile("Equilibrado",Math.min(4,fast),Math.min(4,cpu),1024,128,96,available>=1250&&total>=4096,true,floor);
     }
+    static DeviceProfile chooseQwen(long total,long available,int cores,int fastCores,boolean low,boolean saver,int thermal,boolean is64){
+        int cpu=Math.max(1,Math.min(8,cores)), fast=Math.max(1,Math.min(cpu,fastCores));
+        long floor=1600;
+        // Initial conservative envelope, not a measurement. Always release Qwen weights between turns.
+        boolean blocked=low||total<3072||available<floor||thermal>=4||!is64;
+        if(blocked||saver||thermal>=2||available<1900)
+            return new DeviceProfile("Qwen econômico",Math.min(cpu,2),Math.min(cpu,2),512,32,64,false,!blocked,floor);
+        if(total>=6144&&available>=2400)
+            return new DeviceProfile("Qwen desempenho",Math.min(fast,4),Math.min(cpu,6),2048,128,128,false,true,floor);
+        return new DeviceProfile("Qwen equilibrado",Math.min(fast,4),Math.min(cpu,4),1024,64,96,false,true,floor);
+    }
     String label(){return name+" | "+threads+"/"+batchThreads+" threads | "+context+" contexto | "+batch+" batch | "+limit+" saída"+(keep?" | cache":" | descarrega");}
 }

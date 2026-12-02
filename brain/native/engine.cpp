@@ -31,17 +31,20 @@ Result generate(const std::string& path,const std::string& user,Profile p,std::a
     if (cancelled.load()) throw std::runtime_error("Cancelled");
     auto mp=llama_model_default_params();
     mp.n_gpu_layers=0; mp.use_mmap=true; mp.use_mlock=false;
+    mp.progress_callback=[](float,void* data){return !static_cast<std::atomic<bool>*>(data)->load();};
+    mp.progress_callback_user_data=&cancelled;
     const bool hit=cached_model && cached_path==path;
     if(!hit){cached_model.reset();cached_path.clear();}
     ModelPtr model(nullptr,llama_model_free);
     if(hit) { model=std::move(cached_model);cached_path.clear(); }
     else model.reset(llama_model_load_from_file(path.c_str(),mp));
-    if (!model) throw std::runtime_error("Cannot load GGUF");
+    if (!model) throw std::runtime_error(cancelled.load()?"Cancelled":"Cannot load GGUF");
     const auto load=elapsed(start);
     if (cancelled.load()) throw std::runtime_error("Cancelled");
     char arch[64]{};
     if (llama_model_meta_val_str(model.get(),"general.architecture",arch,sizeof(arch))<0 ||
-        std::string(arch)!="gemma3" || llama_model_n_params(model.get())>400000000ULL)
+        std::string(arch)!=(p.qwen?"qwen2":"gemma3") || llama_model_n_params(model.get())>(p.qwen?2000000000ULL:400000000ULL) ||
+        (p.qwen&&llama_model_n_params(model.get())<1000000000ULL))
         throw std::runtime_error("Unexpected model architecture or size");
     auto cp=llama_context_default_params();
     cp.n_ctx=p.context; cp.n_batch=p.batch; cp.n_ubatch=p.batch;
@@ -55,16 +58,25 @@ Result generate(const std::string& path,const std::string& user,Profile p,std::a
     const std::string instruction=policy.empty()?"Responda somente à pergunta abaixo, em português brasileiro. Seja breve. Não invente fatos. Se não souber, diga que não sabe. Não se apresente sem ser perguntada.":policy;
     if(instruction.size()>1024)throw std::runtime_error("Invalid policy length");
     std::string content=instruction+"\nPergunta: "+user+"\nResposta:";
-    llama_chat_message msg{"user",content.c_str()};
-    int len=llama_chat_apply_template(tmpl,&msg,1,true,nullptr,0);
+    // Gemma does not accept a separate system role; Qwen uses ChatML system/user.
+    llama_chat_message msg[2]={{"user",content.c_str()},{"user",user.c_str()}};
+    if(p.qwen){msg[0]={"system",instruction.c_str()};}
+    const int nmsg=p.qwen?2:1;
+    int len=llama_chat_apply_template(tmpl,msg,nmsg,true,nullptr,0);
     if (len<=0 || len>16384) throw std::runtime_error("Invalid chat template");
     std::vector<char> formatted(len+1);
-    if (llama_chat_apply_template(tmpl,&msg,1,true,formatted.data(),formatted.size())!=len)
+    if (llama_chat_apply_template(tmpl,msg,nmsg,true,formatted.data(),formatted.size())!=len)
         throw std::runtime_error("Chat template failed");
-    int need=-llama_tokenize(vocab,formatted.data(),len,nullptr,0,true,true);
+    if(p.qwen){
+        const std::string rendered(formatted.data(),len);
+        if(rendered.find("<|im_start|>system\n")!=0||rendered.find("<|im_start|>user\n")==std::string::npos||
+            rendered.rfind("<|im_start|>assistant\n")!=rendered.size()-std::string("<|im_start|>assistant\n").size())
+            throw std::runtime_error("Unexpected Qwen ChatML template");
+    }
+    int need=-llama_tokenize(vocab,formatted.data(),len,nullptr,0,!p.qwen,true);
     if (need<=0 || need+limit>p.context) throw std::runtime_error("Context limit exceeded");
     std::vector<llama_token> tokens(need);
-    if (llama_tokenize(vocab,formatted.data(),len,tokens.data(),need,true,true)!=need)
+    if (llama_tokenize(vocab,formatted.data(),len,tokens.data(),need,!p.qwen,true)!=need)
         throw std::runtime_error("Tokenization failed");
     std::unique_ptr<llama_sampler,decltype(&llama_sampler_free)> sampler(llama_sampler_init_greedy(),llama_sampler_free);
     if (!sampler) throw std::runtime_error("Sampler failed");
