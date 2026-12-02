@@ -36,7 +36,7 @@ class ContentTests(unittest.TestCase):
         d=copy.deepcopy(self.data);d["min_core"]=9
         with self.assertRaises(ValueError):m["validate"](d)
     def test_previous_r3_compatible(self):
-        d=copy.deepcopy(self.data);d["min_core"]=8;d["revision"]=3;d["modules"].pop("ui");d["modules"].pop("runtime");d["modules"]["voice"]["version"]=3;d["modules"]["brain"]["version"]=1;d["modules"]["brain"]["prompt"]="Responda somente à pergunta abaixo, em português brasileiro. Seja breve. Não invente fatos. Se não souber, diga que não sabe. Não se apresente sem ser perguntada."
+        d=copy.deepcopy(self.data);d["min_core"]=8;d["revision"]=3;d["modules"].pop("ui");d["modules"].pop("runtime");d["modules"]["voice"]["version"]=3;d["modules"]["brain"]={"version":1,"prompt":"Responda somente à pergunta abaixo, em português brasileiro. Seja breve. Não invente fatos. Se não souber, diga que não sabe. Não se apresente sem ser perguntada."}
         for k in ("vad_threshold","barge_threshold","audio_filters"):d["modules"]["voice"].pop(k)
         m["validate"](d);m["upgrade"](d,self.data)
 
@@ -64,10 +64,17 @@ class ContentTests(unittest.TestCase):
         m["upgrade"](self.data,d)
 
     def test_brain_rollback_monotonic(self):
-        d=copy.deepcopy(self.data);d["revision"]=6
+        d=copy.deepcopy(self.data);d["revision"]=6;d["min_core"]=13
         d["modules"]["brain"]={"version":3,"prompt":"Responda em português brasileiro, com clareza e naturalidade. Entenda a intenção mesmo em fala informal. Use seu conhecimento para responder; explique ou dê um exemplo quando útil. Se faltar um detalhe, responda o que puder e peça apenas o necessário. Quando não houver base, diga o limite. Não invente fatos ou acesso à internet. Só se apresente se perguntarem."}
         m["upgrade"](d,self.data)
-        self.assertEqual(self.data["min_core"],d["min_core"])
-        self.assertEqual(self.data["modules"]["brain"]["version"],4)
+        self.assertGreaterEqual(self.data["min_core"],d["min_core"])
+        self.assertGreaterEqual(self.data["modules"]["brain"]["version"],4)
         invalid=copy.deepcopy(self.data);invalid["modules"]["brain"]["version"]=3
         with self.assertRaises(ValueError):m["upgrade"](d,invalid)
+
+    def test_cognitive_bounds(self):
+        for key in ("plain_gemma","retry","memory_turns"):
+            d=copy.deepcopy(self.data);d["modules"]["brain"][key]=2
+            with self.assertRaises(ValueError):m["validate"](d)
+        d=copy.deepcopy(self.data);d["min_core"]=13
+        with self.assertRaises(ValueError):m["validate"](d)

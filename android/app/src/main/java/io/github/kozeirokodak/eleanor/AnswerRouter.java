@@ -29,7 +29,8 @@ final class AnswerRouter {
         boolean live=has(s,"\\b(hoje|agora|amanha|atual(?:mente)?|neste momento|esta semana|ontem|vai|sera|proxim[oa]s?)\\b");
         boolean weatherRequest=has(s,"^(?:qual|como|quanto|me diga|me informe|me fale|vai|esta|ta|tem)\\b.*\\b(?:clima|tempo|previsao|temperatura|chover|chuva|chovendo|frio|calor|umidade|vento)\\b")
             ||has(s,"^(?:previsao do tempo|clima em|temperatura em|tempo em)\\b");
-        if(weather&&(live||weatherRequest)&&!has(s,"\\b(?:do celular|do aparelho|do processador|da cpu|da bateria|de inferencia|de execucao|verbal|gramatical|historico|clima organizacional|tempo de viagem|tempo de espera)\\b"))
+        boolean explanatory=has(s,"^(?:por que|porque|como)\\b.*\\b(?:se forma|se formam|ocorre|ocorrem|funciona|funcionam|acontece|acontecem|surge|surgem|se produz|se desenvolve|se origina|e gerad[oa]|e causad[oa]|se mede|medir|se calcula|chove|evapora|condensa)\\b")||has(s,"^(?:o que (?:e|sao)|qual a diferenca|explique|me explique|defina)\\b");
+        if(weather&&(live||(!explanatory&&weatherRequest))&&!has(s,"\\b(?:do celular|do aparelho|do processador|da cpu|da bateria|de inferencia|de execucao|verbal|gramatical|historico|clima organizacional|tempo de viagem|tempo de espera)\\b"))
             return new Answer("Não consigo confirmar o tempo atual ou a previsão sem uma fonte meteorológica. Estou funcionando offline.","Limite de informação");
         if(has(s,"\\b(cotacao|dolar|euro|bitcoin|acao|acoes|preco|noticia|noticias|placar|resultado do jogo|transito|trafego)\\b")&&(live||has(s,"\\b(quanto custa|quanto vale|ultim[oa]s?)\\b")))
             return new Answer("Não tenho uma fonte atualizada para confirmar essa informação. Não vou inventar um valor.","Limite de informação");

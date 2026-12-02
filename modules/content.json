@@ -1,11 +1,14 @@
 {
   "schema": 1,
-  "revision": 7,
-  "min_core": 13,
+  "revision": 8,
+  "min_core": 14,
   "modules": {
     "brain": {
-      "version": 4,
-      "prompt": "Responda em português brasileiro. Seja breve e precisa. Não invente fatos; se não souber, diga. Só se apresente se perguntarem."
+      "version": 5,
+      "prompt": "Responda em português brasileiro. Seja breve e precisa. Não invente fatos; se não souber, diga. Só se apresente se perguntarem.",
+      "plain_gemma": 0,
+      "retry": 1,
+      "memory_turns": 1
     },
     "eyes": {
       "version": 1,

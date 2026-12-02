@@ -36,7 +36,14 @@ def validate(d):
     if "ui" in m: validate_ui(m["ui"])
     if "runtime" in m: validate_runtime(m["runtime"])
     for k in IDS: integer(m[k],"version",1,2100000000)
-    b=m["brain"];keys(b,"version","prompt");string(b,"prompt",1,1024)
+    b=m["brain"]
+    cognitive=any(k in b for k in ("plain_gemma","retry","memory_turns"))
+    if cognitive:
+        require(d["min_core"]>=14,"cognition needs core 14")
+        keys(b,"version","prompt","plain_gemma","retry","memory_turns")
+        for k in ("plain_gemma","retry","memory_turns"):integer(b,k,0,1)
+    else: keys(b,"version","prompt")
+    string(b,"prompt",1,1024)
     e=m["eyes"];keys(e,"version","smoothing","blink_ms","hold_ms","travel_x","travel_y","color")
     number(e,"smoothing",.08,.5);integer(e,"blink_ms",2000,15000);integer(e,"hold_ms",500,5000)
     number(e,"travel_x",.1,.65);number(e,"travel_y",.1,.55);string(e,"color",7,7);require(re.fullmatch("#[0-9a-fA-F]{6}",e["color"]),"invalid color")
