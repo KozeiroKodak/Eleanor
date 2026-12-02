@@ -1,0 +1,51 @@
+name: Brain evaluation (no APK)
+on:
+  pull_request:
+    paths:
+      - 'modules/content.json'
+      - 'tests/brain_eval/**'
+      - '.github/workflows/brain-eval.yml'
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: /tmp/eleanor-brain-eval
+          key: brain-eval-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('brain/native/**', 'scripts/fetch-llama.sh', 'tests/brain_eval/CMakeLists.txt', 'tests/brain_eval/eval.cpp') }}
+      - name: Build host-only evaluation engine if missing
+        run: |
+          set -euo pipefail
+          if [[ ! -x /tmp/eleanor-brain-eval/brain_eval ]]; then
+            bash scripts/fetch-llama.sh
+            cmake -S tests/brain_eval -B /tmp/eleanor-brain-eval -DLLAMA_SOURCE_DIR="$PWD/vendor/llama.cpp" -DCMAKE_BUILD_TYPE=Release
+            cmake --build /tmp/eleanor-brain-eval --target brain_eval -j 4
+          fi
+      - uses: actions/cache@v4
+        with:
+          path: /tmp/eleanor-brain-weights
+          key: brain-eval-weights-v1-${{ hashFiles('brain/models.json') }}
+      - name: Verify model bytes and compare policies
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/eleanor-brain-weights
+          python3 - <<'PY'
+          import json, pathlib, hashlib, subprocess
+          root=pathlib.Path('/tmp/eleanor-brain-weights')
+          for m in json.load(open('brain/models.json'))['models']:
+              file=root/m['file']
+              def valid():
+                  if not file.is_file():return False
+                  with file.open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()==m['sha256']
+              if not valid():
+                  url=m.get('url') or 'https://huggingface.co/bartowski/google_gemma-3-270m-it-GGUF/resolve/main/'+m['file']
+                  subprocess.run(['curl','-fsSL','--retry','3','--max-time','600',url,'-o',str(file)],check=True)
+              assert valid(), 'Model SHA mismatch'
+              kind='qwen' if m.get('architecture')=='qwen2' else 'gemma-'+m['quant']
+              print('MODEL',kind,flush=True)
+              subprocess.run(['python3','tests/brain_eval/evaluate.py','/tmp/eleanor-brain-eval/brain_eval',str(file),kind],check=True)
+          PY

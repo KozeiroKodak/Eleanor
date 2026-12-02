@@ -1,0 +1,5 @@
+cmake_minimum_required(VERSION 3.16)
+project(brain_eval LANGUAGES C CXX)
+add_subdirectory("../../brain/native" native)
+add_executable(brain_eval eval.cpp)
+target_link_libraries(brain_eval PRIVATE eleanor_core)
