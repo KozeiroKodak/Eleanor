@@ -13,7 +13,8 @@ public final class MainActivity extends Activity {
     private static final ExecutorService WORK=Executors.newSingleThreadExecutor();
     private static final ExecutorService OTA_CHECK=Executors.newSingleThreadExecutor();
     private static final int PICK4=41, PICK8=42, PICK_VOICE=43, PICK_TINY=44,PICK_BASE=45,PICK_SMALL=46,PICK_QWEN=47;
-    private ScrollView home,settings;
+    private ScrollView home;
+    private LinearLayout settings;
     private boolean settingsOpen;
     private TextView homeSummary,settingsFeedback;
     private Button speechSelect,cameraSelect,faceSelect;
@@ -91,10 +92,14 @@ public final class MainActivity extends Activity {
         result=new TextView(this);result.setTextIsSelectable(true);main.addView(result);
         home=scroll(main);
 
-        LinearLayout options=page();
-        heading(options,"Configurações",23);
-        button(options,"Voltar ao laboratório",v->showHome());
-        settingsFeedback=new TextView(this);settingsFeedback.setTextIsSelectable(true);settingsFeedback.setVisibility(View.GONE);options.addView(settingsFeedback);
+        settings=new LinearLayout(this);settings.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout settingsHeader=page();settingsHeader.setPadding(dp(16),dp(16),dp(16),0);
+        heading(settingsHeader,"Configurações",23);
+        button(settingsHeader,"Voltar ao laboratório",v->showHome());
+        settingsFeedback=new TextView(this);settingsFeedback.setTextIsSelectable(true);settingsFeedback.setVisibility(View.GONE);
+        settingsFeedback.setMaxLines(4);settingsFeedback.setEllipsize(android.text.TextUtils.TruncateAt.END);settingsHeader.addView(settingsFeedback);
+        settings.addView(settingsHeader,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout options=page();options.setPadding(dp(16),0,dp(16),dp(16));
 
         heading(options,"Inteligência",19);
         choose=button(options,"Selecionar modelo de inteligência",v->{
@@ -131,7 +136,7 @@ public final class MainActivity extends Activity {
 
         heading(options,"Informações do sistema",19);
         status=new TextView(this);status.setTextIsSelectable(true);options.addView(status);
-        settings=scroll(options);
+        settings.addView(scroll(options),new LinearLayout.LayoutParams(-1,0,1f));
         container=new FrameLayout(this);
         container.addView(home,new FrameLayout.LayoutParams(-1,-1));
         container.addView(settings,new FrameLayout.LayoutParams(-1,-1));
@@ -213,6 +218,7 @@ public final class MainActivity extends Activity {
         voiceImport.setText(VoiceModel.ready(getFilesDir())?"Voz offline importada — substituir ZIP":"Importar voz offline (Vosk PT ZIP)");
     }
     private void pick(int code){
+        if(busy||robotOn||destroyed)return;
         Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT); i.setType("*/*"); i.addCategory(Intent.CATEGORY_OPENABLE); startActivityForResult(i,code);
     }
     @Override protected void onActivityResult(int request,int code,Intent data){
@@ -317,7 +323,7 @@ public final class MainActivity extends Activity {
             if(spoken&&robotOn&&turn==robotGeneration){robotAnswer.setText(local.text);if(voice!=null)voice.speak(local.text);}
             return;
         }
-        if(!Models.file(dir,selected).isFile()){String missing="Importe "+selected.label+" no laboratório.";result.setText(missing);if(spoken){eyes.state("idle");robotStatus.setText(missing);}return;}
+        if(!Models.file(dir,selected).isFile()){String missing="Importe "+selected.label+" em Configurações > Inteligência.";result.setText(missing);if(spoken){eyes.state("idle");robotStatus.setText(missing);}return;}
         final DeviceProfile p=profile();
         if(!p.allowed){String blocked=selected.qwen()?"Qwen requer processo 64-bit, RAM total >= 3072 MiB e livre >= "+p.minMiB+" MiB, sem pressão crítica de RAM/temperatura. Selecione Gemma para aparelhos menores.":"RAM ou temperatura fora do limite. Feche outros aplicativos ou aguarde esfriar. Selecione Gemma Q4 se disponível.";result.setText(blocked);if(spoken){eyes.state("idle");robotStatus.setText(blocked);}return;}
         final Models.Quant chosen=selected;
