@@ -1,0 +1,76 @@
+package io.github.kozeirokodak.eleanor;
+import android.content.SharedPreferences;
+import java.io.*;
+import java.net.*;
+import javax.net.ssl.HttpsURLConnection;
+import java.nio.charset.StandardCharsets;
+import org.json.*;
+import java.util.function.BooleanSupplier;
+final class SupabaseSession {
+    static final String BASE="https://ilbhnyrcgjcljxzaxuvd.supabase.co";
+    static final class HttpError extends IOException{
+        final int code;final String reason;
+        HttpError(int code,String reason){super("HTTP "+code);this.code=code;this.reason=reason;}
+    }
+    private static JSONObject request(String path,JSONObject body,String token,BooleanSupplier cancel)throws Exception{
+        if(cancel.getAsBoolean())throw new InterruptedIOException("Cancelado");
+        HttpsURLConnection c=(HttpsURLConnection)new URL(BASE+path).openConnection();
+        c.setInstanceFollowRedirects(false);c.setConnectTimeout(5000);c.setReadTimeout(path.startsWith("/functions/")?32000:12000);c.setUseCaches(false);c.setRequestMethod("POST");
+        c.setRequestProperty("apikey",ConnectorCatalog.SUPABASE_KEY);c.setRequestProperty("Content-Type","application/json");c.setRequestProperty("Accept","application/json");
+        if(!token.isEmpty())c.setRequestProperty("Authorization","Bearer "+token);
+        c.setDoOutput(true);byte[] bytes=body.toString().getBytes(StandardCharsets.UTF_8);c.setFixedLengthStreamingMode(bytes.length);
+        try{
+            try(OutputStream os=c.getOutputStream()){os.write(bytes);}
+            int status=c.getResponseCode();InputStream stream=status>=200&&status<300?c.getInputStream():c.getErrorStream();
+            if(stream==null)throw new HttpError(status,"");
+            JSONObject json;
+            try(InputStream in=stream;ByteArrayOutputStream out=new ByteArrayOutputStream()){
+                byte[] b=new byte[4096];int n;long end=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(35);
+                while((n=in.read(b))!=-1){if(cancel.getAsBoolean()||System.nanoTime()>end||out.size()+n>262144)throw new InterruptedIOException("Limite da resposta");out.write(b,0,n);}
+                json=new JSONObject(new String(out.toByteArray(),StandardCharsets.UTF_8));
+            }
+            if(status<200||status>=300){String reason=json.optString("error");throw new HttpError(status,reason.matches("[A-Z0-9_]{1,80}")?reason:"");}
+            return json;
+        }finally{c.disconnect();}
+    }
+    static synchronized boolean present(SharedPreferences prefs){return prefs.contains("supabase.session.cipher");}
+    private static JSONObject stored(SharedPreferences p)throws Exception{String s=PluginSecrets.load(p);return s.isEmpty()?null:new JSONObject(s);}
+    private static JSONObject store(SharedPreferences p,JSONObject j)throws Exception{
+        String token=j.getString("access_token"),refresh=j.getString("refresh_token");
+        if(!token.matches("[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+")||refresh.isEmpty()||refresh.length()>4096)throw new IOException("Sessão inválida");
+        long expires=j.optLong("expires_at",System.currentTimeMillis()/1000+Math.max(0,j.optLong("expires_in",0)));
+        JSONObject save=new JSONObject().put("access_token",token).put("refresh_token",refresh).put("expires_at",expires);
+        PluginSecrets.save(p,save.toString());return save;
+    }
+    static synchronized void login(SharedPreferences p,String email,String password,BooleanSupplier cancel)throws Exception{
+        JSONObject j=request("/auth/v1/token?grant_type=password",new JSONObject().put("email",email).put("password",password),"",cancel);
+        if(cancel.getAsBoolean())throw new InterruptedIOException("Cancelado");
+        store(p,j);
+    }
+    private static String access(SharedPreferences p,BooleanSupplier cancel)throws Exception{
+        JSONObject j=stored(p);if(j==null)throw new HttpError(401,"AUTH_REQUIRED");
+        if(j.optLong("expires_at")<=System.currentTimeMillis()/1000+60){
+            try{j=store(p,request("/auth/v1/token?grant_type=refresh_token",new JSONObject().put("refresh_token",j.getString("refresh_token")),"",cancel));}
+            catch(HttpError e){if(e.code==400||e.code==401||e.code==403)PluginSecrets.clear(p);throw e;}
+        }
+        return j.getString("access_token");
+    }
+    static synchronized JSONObject call(SharedPreferences p,JSONObject body,BooleanSupplier cancel)throws Exception{
+        String token=access(p,cancel);
+        try{return request("/functions/v1/gemini-chat",body,token,cancel);}
+        catch(HttpError e){if(e.code==401&&"SESSION_INVALID".equals(e.reason))PluginSecrets.clear(p);throw e;}
+    }
+    static synchronized boolean logout(SharedPreferences p){return PluginSecrets.clear(p);}
+    static String describe(Exception e){
+        if(e instanceof HttpError){HttpError h=(HttpError)e;
+            if("OWNER_SETUP_REQUIRED".equals(h.reason))return "Configure o proprietário no Supabase da Eleanor.";
+            if("GEMINI_SETUP_REQUIRED".equals(h.reason))return "Configure a chave Gemini no Supabase.";
+            if("NO_GROUNDED_RESULT".equals(h.reason))return "Gemini não retornou fontes e evidências de pesquisa.";
+            if(h.code==401)return "Sessão ausente, inválida ou expirada. Entre no Supabase.";
+            if(h.code==403)return "Acesso negado: somente o proprietário autorizado.";
+            if(h.code==429)return "Cota ou limite Gemini atingido.";
+            return "Gateway: HTTP "+h.code+(h.reason.isEmpty()?"":" ("+h.reason+")")+".";
+        }
+        return OnlineResearch.error(e);
+    }
+}
