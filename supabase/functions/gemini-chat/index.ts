@@ -44,7 +44,7 @@ Deno.serve(async(req:Request)=>{
       kind=diagnostic.kind;body=diagnostic.body;
     }
     const output=(status:number,data:Record<string,unknown>)=>reply(status,kind?{...data,diagnostic_kind:kind}:data);
-    const key=Deno.env.get("GEMINI_API_KEY")?.trim(),preferred=Deno.env.get("GEMINI_MODEL")?.trim();
+    const key=Deno.env.get("GEMINI_API_KEY")?.trim()??"",preferred=Deno.env.get("GEMINI_MODEL")?.trim();
     const env=(name:string)=>Deno.env.get(name);
     if(body.mode==="provider_status"&&Object.keys(body).length===1){
       return output(200,{ok:true,summary:("Pesquisa sem chave: You.com MCP, Tavily keyless, Crossref, Stack Exchange e Wikipedia (conforme assunto).\nGemini: "+(key?"configurado":"sem chave")+"\n"+remoteStatus(env).map(x=>x.id+": "+(x.enabled?"habilitado":x.configured?"configurado, desativado":"aguarda chave")).join("\n")+"\nBusca com chave habilitada: "+(configuredSearchIds(env).join(", ")||"nenhuma")+"\nCatálogo não verifica cota real.").slice(0,2000)});
