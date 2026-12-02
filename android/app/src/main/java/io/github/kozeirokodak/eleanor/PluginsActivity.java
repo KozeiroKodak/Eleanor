@@ -7,6 +7,8 @@ import android.text.InputType;
 import android.widget.*;
 public final class PluginsActivity extends Activity {
     private SharedPreferences prefs;private LinearLayout page;
+    private final java.util.concurrent.ExecutorService authWork=java.util.concurrent.Executors.newSingleThreadExecutor();
+    private volatile boolean closed;private boolean authBusy;private String authStatus="";
     @Override public void onCreate(Bundle b){super.onCreate(b);prefs=OnlineResearch.prefs(this);ScrollView s=new ScrollView(this);page=new LinearLayout(this);page.setOrientation(LinearLayout.VERTICAL);int pad=(int)(16*getResources().getDisplayMetrics().density);page.setPadding(pad,pad,pad,pad);s.addView(page);setContentView(s);render();}
     private void label(String t,int size){TextView v=new TextView(this);v.setText(t);v.setTextSize(size);page.addView(v);}
     private void button(String t,Runnable action){Button b=new Button(this);b.setText(t);b.setOnClickListener(v->action.run());page.addView(b);}
@@ -24,11 +26,12 @@ public final class PluginsActivity extends Activity {
             if("wikipedia".equals(id))label("Artigos públicos em português, sem chave.",14);
             if("openmeteo".equals(id)){label("Clima atual, hoje e amanhã. Sem chave para uso pessoal.",14);button("Cidade padrão: "+prefs.getString("weather.city","não definida"),()->editText("Cidade, estado","weather.city","",false));}
             if("gemini".equals(id)){
-                label(prefs.contains("gemini.cipher")?"Chave armazenada no aparelho — acesso não verificado":"Chave necessária (Google AI Studio)",14);
-                button("Configurar chave Gemini",this::key);
-                button("Modelo: "+prefs.getString("gemini.model",OnlineResearch.MODEL),()->editText("ID do modelo Gemini","gemini.model",OnlineResearch.MODEL,true));
-                button("Obter chave no Google AI Studio",()->{try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://aistudio.google.com/apikey")));}catch(Exception e){Toast.makeText(this,"Navegador indisponível",Toast.LENGTH_SHORT).show();}});
-                button("Remover chave Gemini",()->{if(!PluginSecrets.clear(prefs))Toast.makeText(this,"Falha ao remover",Toast.LENGTH_SHORT).show();render();});
+                label("Chave e modelo configurados somente no Supabase da Eleanor.",14);
+                label(SupabaseSession.present(prefs)?"Sessão local armazenada — autorização ainda precisa ser verificada":"Entre com seu usuário autorizado do Supabase Eleonor.",14);
+                if(!authStatus.isEmpty())label(authStatus,14);
+                if(!authBusy){button("Entrar no Supabase",this::login);
+                    if(SupabaseSession.present(prefs)){button("Testar Gemini",this::probe);button("Sair do Supabase neste aparelho",()->{if(SupabaseSession.logout(prefs)){authStatus="Sessão local removida.";}else authStatus="Falha ao remover sessão.";render();});}}
+                else label("Verificando...",14);
             }
             toggle("Habilitar "+OnlineResearch.NAMES[i],"enabled."+id,false);
         }
@@ -38,8 +41,23 @@ public final class PluginsActivity extends Activity {
         EditText x=new EditText(this);x.setSingleLine(true);x.setText(prefs.getString(name,fallback));
         new AlertDialog.Builder(this).setTitle(title).setView(x).setNegativeButton("Cancelar",null).setPositiveButton("Salvar",(d,w)->{String v=x.getText().toString().trim();if(v.length()>100||(model&&!v.matches("gemini-[A-Za-z0-9.-]{1,60}"))){Toast.makeText(this,"Valor inválido",Toast.LENGTH_SHORT).show();return;}prefs.edit().putString(name,v).apply();render();}).show();
     }
-    private void key(){
-        EditText x=new EditText(this);x.setSingleLine(true);x.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);x.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO);
-        new AlertDialog.Builder(this).setTitle("Chave Gemini").setMessage("A chave será cifrada com Android Keystore. Não será sincronizada com Supabase ou GitHub.").setView(x).setNegativeButton("Cancelar",null).setPositiveButton("Salvar",(d,w)->{try{PluginSecrets.save(prefs,x.getText().toString().trim());}catch(Exception e){Toast.makeText(this,"Não foi possível salvar a chave. Verifique o formato.",Toast.LENGTH_LONG).show();}x.setText("");render();}).show();
+    private void login(){
+        LinearLayout fields=new LinearLayout(this);fields.setOrientation(LinearLayout.VERTICAL);
+        EditText email=new EditText(this);email.setHint("E-mail do usuário Eleonor");email.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);email.setSingleLine(true);fields.addView(email);
+        EditText password=new EditText(this);password.setHint("Senha");password.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);password.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO);password.setSingleLine(true);fields.addView(password);
+        new AlertDialog.Builder(this).setTitle("Entrar no Supabase Eleonor").setMessage("Use o usuário autorizado do projeto. Não é a senha da sua conta administrativa Supabase.").setView(fields).setNegativeButton("Cancelar",null).setPositiveButton("Entrar",(d,w)->{
+            final String e=email.getText().toString().trim(),pw=password.getText().toString();password.setText("");
+            if(e.isEmpty()||pw.isEmpty()||e.length()>320||pw.length()>1024){authStatus="Informe e-mail e senha.";render();return;}
+            runAuth(()->{SupabaseSession.login(prefs,e,pw,()->closed);return "Sessão salva; teste o Gemini para verificar a autorização.";});
+        }).show();
     }
+    private void probe(){runAuth(()->{org.json.JSONObject j=SupabaseSession.call(prefs,new org.json.JSONObject().put("mode","probe"),()->closed);return j.optBoolean("ok")?"Chave e modelo verificados: "+j.optString("model")+" (pesquisa ainda não testada).":"Verificação não confirmada.";});}
+    private interface AuthAction{String run()throws Exception;}
+    private void runAuth(AuthAction action){
+        if(authBusy||closed)return;
+        if(!OnlineResearch.network(this,prefs)){authStatus="Internet indisponível ou fora do Wi-Fi autorizado.";render();return;}
+        authBusy=true;authStatus="";render();
+        authWork.execute(()->{String s;try{s=action.run();}catch(Exception e){s=SupabaseSession.describe(e);}final String result=s;runOnUiThread(()->{if(closed)return;authBusy=false;authStatus=result;render();});});
+    }
+    @Override protected void onDestroy(){closed=true;authWork.shutdownNow();super.onDestroy();}
 }

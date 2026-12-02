@@ -20,6 +20,13 @@ jobs:
           mkdir -p /tmp/eleanor-search
           javac -encoding UTF-8 -d /tmp/eleanor-search "$p/AnswerRouter.java" "$p/CognitiveTurn.java" "$p/SearchPolicy.java" tests/brain_eval/SearchPolicyHarness.java
           java -cp /tmp/eleanor-search io.github.kozeirokodak.eleanor.SearchPolicyHarness
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Check Gemini gateway and grounding parser
+        run: |
+          deno check supabase/functions/gemini-chat/index.ts
+          deno test supabase/functions/gemini-chat/grounding_test.ts
       - name: Verify connector contracts and live read-only access on PR
         if: github.event_name == 'pull_request'
         run: python3 tests/connector_probe.py

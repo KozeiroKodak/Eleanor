@@ -13,7 +13,7 @@ import org.json.*;
 final class OnlineResearch {
     static final String[] IDS={"wikipedia","duckduckgo","openmeteo","gemini"};
     static final String[] NAMES={"Wikipedia","DuckDuckGo — respostas instantâneas","Open-Meteo","Gemini — Google Search"};
-    static final String MODEL="gemini-4-hydrogen";
+    
     static SharedPreferences prefs(Context c){return c.getSharedPreferences("plugins",Context.MODE_PRIVATE);}
     static boolean enabled(SharedPreferences p,String id){return p.getBoolean("enabled."+id,false);}
     static boolean allowed(SharedPreferences p){return p.getBoolean("online",false);}
@@ -40,7 +40,7 @@ final class OnlineResearch {
         c.setRequestProperty("User-Agent","Eleanor-Android/0.1.15 (personal assistant; https://github.com/KozeiroKodak/Eleanor)");
         c.setRequestProperty("Accept","application/json");
         try{
-            if(post!=null){byte[] data=post.toString().getBytes(StandardCharsets.UTF_8);c.setRequestMethod("POST");c.setDoOutput(true);c.setFixedLengthStreamingMode(data.length);c.setRequestProperty("Content-Type","application/json");c.setRequestProperty("x-goog-api-key",key);try(OutputStream os=c.getOutputStream()){os.write(data);}}
+            if(post!=null||key!=null)throw new IOException("Consulta pública GET apenas");
             int code=c.getResponseCode();if(code!=200)throw new IOException("HTTP "+code);
             long until=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(25);
             try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
@@ -70,9 +70,9 @@ final class OnlineResearch {
                 Result hit;
                 if("wikipedia".equals(id))hit=wiki(SearchPolicy.topic(q),stopped);
                 else if("duckduckgo".equals(id))hit=duck(SearchPolicy.topic(q),stopped);
-                else{String key=PluginSecrets.load(p);if(key.isEmpty()){failures.append("Gemini: chave ausente. ");continue;}hit=gemini(q,key,p.getString("gemini.model",MODEL),stopped);}
+                else{if(!SupabaseSession.present(p)){failures.append("Gemini: entre no Supabase. ");continue;}hit=gemini(q,p,stopped);}
                 if(stopped.getAsBoolean()||!enabled(p,id))break;if(hit.ok)return hit;failures.append(hit.provider).append(": ").append(hit.text).append(" ");
-            }catch(Exception e){failures.append(id).append(": ").append(error(e)).append(" ");}
+            }catch(Exception e){failures.append(id).append(": ").append("gemini".equals(id)?SupabaseSession.describe(e):error(e)).append(" ");}
         }
         return Result.fail("Pesquisa",failures.length()==0?"Nenhuma fonte compatível habilitada.":limit(failures.toString(),450));
     }
@@ -132,12 +132,16 @@ final class OnlineResearch {
         }else{JSONObject d=data.getJSONObject("current");text=place+" — estimativa meteorológica às "+d.getString("time")+" (hora local): "+d.getDouble("temperature_2m")+" °C; umidade "+d.getDouble("relative_humidity_2m")+"%; precipitação "+d.getDouble("precipitation")+" mm; vento "+d.getDouble("wind_speed_10m")+" km/h.";}
         return new Result("Open-Meteo",text,url+"\nhttps://open-meteo.com/","",true);
     }
-    private static Result gemini(String q,String key,String model,BooleanSupplier stop)throws Exception{
-        if(!model.matches("gemini-[A-Za-z0-9.-]{1,60}"))return Result.fail("Gemini","Modelo inválido.");
-        JSONObject payload=new JSONObject().put("contents",new JSONArray().put(new JSONObject().put("parts",new JSONArray().put(new JSONObject().put("text","Pesquise na web e responda em português brasileiro em até 180 palavras. Use fontes e não invente. Pergunta pública: "+q)))))
-            .put("tools",new JSONArray().put(new JSONObject().put("google_search",new JSONObject())))
-            .put("generationConfig",new JSONObject().put("maxOutputTokens",2048));
-        return parseGemini(request("https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent",payload,key,stop));
+    private static Result gemini(String q,SharedPreferences prefs,BooleanSupplier stop)throws Exception{
+        return parseGateway(SupabaseSession.call(prefs,new JSONObject().put("mode","research").put("query",q),stop));
+    }
+    static Result parseGateway(JSONObject j){
+        String answer=j.optString("answer"),suggestions=j.optString("suggestions"),model=j.optString("model");JSONArray urls=j.optJSONArray("sources");
+        if(answer.trim().isEmpty()||answer.length()>7000||suggestions.isEmpty()||suggestions.length()>100000||urls==null||urls.length()==0||urls.length()>20||!model.matches("gemini-[A-Za-z0-9.-]{1,60}"))return Result.fail("Gemini","Resposta do gateway sem evidência válida.");
+        StringBuilder sources=new StringBuilder();
+        for(int i=0;i<urls.length();i++){String url=safeUrl(urls.optString(i));if(!url.isEmpty())sources.append(url).append("\n");}
+        if(sources.length()==0)return Result.fail("Gemini","Nenhuma fonte válida.");
+        return new Result("Gemini + Google Search","Resposta elaborada pelo Gemini remoto ("+model+"):\n"+answer,sources.toString(),suggestions,true);
     }
     static Result parseGemini(JSONObject j){
         JSONArray ca=j.optJSONArray("candidates");JSONObject c=ca==null?null:ca.optJSONObject(0);if(c==null)return Result.fail("Gemini","Sem resposta disponível.");

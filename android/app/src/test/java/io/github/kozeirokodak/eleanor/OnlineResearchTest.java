@@ -12,6 +12,12 @@ public class OnlineResearchTest{
   OnlineResearch.Result result=OnlineResearch.parseGemini(new JSONObject().put("candidates",new JSONArray().put(candidate)));
   assertTrue(result.ok);assertTrue(result.sources.contains("https://example.org/source"));assertFalse(result.suggestions.isEmpty());
  }
+ @Test public void gatewayRequiresEvidence()throws Exception{
+   assertFalse(OnlineResearch.parseGateway(new JSONObject().put("answer","fake")).ok);
+   JSONObject good=new JSONObject().put("answer","Resposta").put("sources",new JSONArray().put("https://example.org/source")).put("model","gemini-3.8-flash").put("suggestions","<div>Search</div>");
+   assertTrue(OnlineResearch.parseGateway(good).ok);
+   assertFalse(OnlineResearch.parseGateway(good.put("sources",new JSONArray().put("javascript:alert(1)"))).ok);
+ }
  @Test public void duckWithSource()throws Exception{assertTrue(OnlineResearch.parseDuck(new JSONObject("{\"AbstractText\":\"text\",\"AbstractURL\":\"https://example.org/\"}")).ok);}
  @Test public void wikiSource()throws Exception{JSONObject page=new JSONObject().put("title","Fotossíntese").put("extract","Texto informativo com pelo menos sessenta caracteres sobre a fotossíntese, para teste.").put("fullurl","https://pt.wikipedia.org/wiki/Fotoss%C3%ADntese");JSONObject d=new JSONObject().put("query",new JSONObject().put("pages",new JSONArray().put(page)));assertTrue(OnlineResearch.parseWiki(d,"fotossíntese").ok);}
  @Test public void tomorrowIndex()throws Exception{JSONObject d=new JSONObject("{\"daily\":{\"time\":[\"2026-12-02\",\"2026-12-03\"],\"temperature_2m_min\":[10,11],\"temperature_2m_max\":[20,21],\"precipitation_probability_max\":[30,40]}}");assertTrue(OnlineResearch.parseMeteo(d,"Local",true,true,"https://open-meteo.com").text.contains("2026-12-03"));}
