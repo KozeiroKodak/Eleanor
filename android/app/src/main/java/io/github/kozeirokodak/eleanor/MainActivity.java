@@ -19,7 +19,8 @@ public final class MainActivity extends Activity {
     private EyesView eyes;
     private TextView robotStatus,cameraStatus,robotAnswer;
     private Button power,hear,voiceImport;
-    private Spinner cameraMode;
+    private Spinner cameraMode,faceMode;
+    private TextView faceStatus,faceMetrics;private boolean cameraPermissionPending;
     private VisionController vision;
     private LocalVoice voice;
     private boolean robotOn,autoListen,listenPending;
@@ -223,9 +224,15 @@ public final class MainActivity extends Activity {
         eyes=new EyesView(this);robot.addView(eyes,new LinearLayout.LayoutParams(-1,0,1f));
         robotStatus=new TextView(this);robotStatus.setGravity(17);robotStatus.setText("Eleonor ligada");robot.addView(robotStatus);
         cameraStatus=new TextView(this);cameraStatus.setGravity(17);robot.addView(cameraStatus);
+        faceStatus=new TextView(this);faceStatus.setGravity(17);robot.addView(faceStatus);
+        faceMetrics=new TextView(this);faceMetrics.setTextSize(11);faceMetrics.setGravity(17);robot.addView(faceMetrics);
         robotAnswer=new TextView(this);robotAnswer.setGravity(17);robotAnswer.setMaxLines(4);robot.addView(robotAnswer);
         cameraMode=new Spinner(this);ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Câmera frontal","Câmera traseira","Ambas","Câmeras desligadas"});cameraMode.setAdapter(adapter);robot.addView(cameraMode);
         cameraMode.setSelection(Math.max(0,Math.min(3,getPreferences(0).getInt("cameraMode",0))));
+        faceMode=new Spinner(this);
+        ArrayAdapter<String> fa=new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,FaceTracker.LABELS);faceMode.setAdapter(fa);robot.addView(faceMode);
+        faceMode.setSelection(Math.max(0,Math.min(2,getPreferences(0).getInt("faceMode",FaceTracker.MLKIT))));
+        CheckBox diagnostic=new CheckBox(this);diagnostic.setText("Mostrar pontos faciais");robot.addView(diagnostic);diagnostic.setOnCheckedChangeListener((b,on)->eyes.diagnostic(on));
         hear=button(robot,"Ouvir minha voz",v->requestListen());
         automatic=new Switch(this);automatic.setText("Conversação automática");robot.addView(automatic);automatic.setOnCheckedChangeListener((b,on)->{autoListen=on;if(on)requestListen();else {++listenTicket;listenPending=false;if(voice!=null)voice.stop();hear.setEnabled(!busy);eyes.state("idle");robotStatus.setText("Eleonor ligada");}});
         button(robot,"Desligar Eleonor",v->disableRobot());
@@ -233,12 +240,19 @@ public final class MainActivity extends Activity {
         getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         vision=new VisionController(this,new VisionController.Listener(){
             public void status(String text){if(robotOn)cameraStatus.setText(text);}
-            public void attention(float x,float y){if(robotOn&&!inference&&!"Ouvindo...".equals(robotStatus.getText().toString()))eyes.look(x,y);}
+            public void attention(float x,float y){if(robotOn)eyes.look(x,y);}
+            public void face(float x,float y,float[] pts,String text){if(robotOn){eyes.face(x,y,pts);faceStatus.setText(text);}}
+            public void lost(){if(robotOn){eyes.lost();faceStatus.setText("Procurando rosto...");}}
+            public void metrics(String text){if(robotOn)faceMetrics.setText(text);}
         });
         voice=new LocalVoice(this,new LocalVoice.Listener(){
-            public void state(String state,String detail){if(robotOn){eyes.state(state);robotStatus.setText(detail);hear.setEnabled(!busy&&!"listening".equals(state)&&!"speaking".equals(state));if("listening".equals(state))eyes.look(0,0);}}
+            public void state(String state,String detail){if(robotOn){eyes.state(state);robotStatus.setText(detail);hear.setEnabled(!busy&&!"listening".equals(state)&&!"speaking".equals(state));}}
             public void heard(String text){if(robotOn){hear.setEnabled(false);robotStatus.setText("Você: "+text);prompt.setText(text);inferMessage(text,true);if(!busy&&!"Falando".equals(robotStatus.getText().toString()))hear.setEnabled(true);}}
             public void spoken(){if(robotOn){eyes.state("idle");hear.setEnabled(true);robotStatus.setText("Eleonor ligada");if(autoListen){final int g=robotGeneration;handler.postDelayed(()->{if(robotOn&&autoListen&&g==robotGeneration)requestListen();},350);}}}
+        });
+        faceMode.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
+            public void onNothingSelected(AdapterView<?> p){}
+            public void onItemSelected(AdapterView<?> p,View v,int pos,long id){if(robotOn){getPreferences(0).edit().putInt("faceMode",pos).apply();startVision();}}
         });
         cameraMode.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
             public void onNothingSelected(AdapterView<?> p){}
@@ -248,10 +262,12 @@ public final class MainActivity extends Activity {
     private void startVision(){
         if(!robotOn||vision==null)return;
         int mode=cameraMode.getSelectedItemPosition();
-        if(mode==3){vision.stop();cameraStatus.setText("Câmeras desligadas");return;}
-        if(!granted(android.Manifest.permission.CAMERA)){requestPermissions(new String[]{android.Manifest.permission.CAMERA},PERM_CAMERA);return;}
-        vision.start(mode);
+        if(mode==3){vision.stop();eyes.lost();cameraStatus.setText("Câmeras desligadas");faceStatus.setText("");faceMetrics.setText("");return;}
+        if(!granted(android.Manifest.permission.CAMERA)){if(!cameraPermissionPending){cameraPermissionPending=true;requestPermissions(new String[]{android.Manifest.permission.CAMERA},PERM_CAMERA);}return;}
+        vision.start(mode,faceMode.getSelectedItemPosition(),displayDegrees());
     }
+    private int displayDegrees(){switch(getWindowManager().getDefaultDisplay().getRotation()){case android.view.Surface.ROTATION_90:return 90;case android.view.Surface.ROTATION_180:return 180;case android.view.Surface.ROTATION_270:return 270;default:return 0;}}
+    @Override public void onConfigurationChanged(android.content.res.Configuration c){super.onConfigurationChanged(c);if(vision!=null)vision.orientation(displayDegrees());}
     private void requestListen(){
         if(!robotOn||busy||voice==null||listenPending)return;
         if(!VoiceModel.ready(getFilesDir())){robotStatus.setText("Importe o ZIP Vosk português nas configurações.");return;}
@@ -262,6 +278,7 @@ public final class MainActivity extends Activity {
     }
     @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] grants){
         super.onRequestPermissionsResult(request,permissions,grants);
+        if(request==PERM_CAMERA)cameraPermissionPending=false;
         if(!robotOn)return;
         boolean ok=grants.length>0&&grants[0]==android.content.pm.PackageManager.PERMISSION_GRANTED;
         if(request==PERM_CAMERA){if(ok)startVision();else cameraStatus.setText("Permissão de câmera negada");}
