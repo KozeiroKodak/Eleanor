@@ -15,9 +15,11 @@ if [[ "$(git -C "$src" rev-parse HEAD 2>/dev/null || true)" != "$sha" ]]; then
 fi
 [[ "$(git -C "$src" rev-parse HEAD)" == "$sha" ]]
 cmake="$sdk/cmake/3.22.1/bin/cmake"
+launcher=()
+if [[ "${ELEANOR_CCACHE:-}" == 1 ]]; then launcher=(-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache); fi
 for abi in arm64-v8a armeabi-v7a x86_64 x86; do
   b="$work/$abi";mkdir -p "$out/$abi"
-  "$cmake" -S "$root/brain/whisper" -B "$b" -G Ninja \
+  "$cmake" -S "$root/brain/whisper" -B "$b" -G Ninja "${launcher[@]}" \
     -DCMAKE_MAKE_PROGRAM="$sdk/cmake/3.22.1/bin/ninja" \
     -DCMAKE_TOOLCHAIN_FILE="$sdk/ndk/28.2.13676358/build/cmake/android.toolchain.cmake" \
     -DANDROID_ABI="$abi" -DANDROID_PLATFORM=android-29 -DANDROID_STL=c++_static \

@@ -13,6 +13,7 @@ android {
         externalNativeBuild {
             cmake {
                 arguments "-DLLAMA_SOURCE_DIR=${rootProject.file('../vendor/llama.cpp').absolutePath}", '-DANDROID_STL=c++_static'
+                if (System.getenv('ELEANOR_CCACHE') == '1') arguments '-DCMAKE_C_COMPILER_LAUNCHER=ccache', '-DCMAKE_CXX_COMPILER_LAUNCHER=ccache'
                 cppFlags '-std=c++17'
             }
         }
