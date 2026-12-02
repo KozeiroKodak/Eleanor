@@ -7,8 +7,8 @@ android {
         applicationId 'io.github.kozeirokodak.eleanor'
         minSdk 29
         targetSdk 34
-        versionCode 7
-        versionName '0.1.6-alpha'
+        versionCode 8
+        versionName '0.1.7-alpha'
         ndk { abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64', 'x86' }
         externalNativeBuild {
             cmake {
@@ -20,6 +20,7 @@ android {
     externalNativeBuild { cmake { path 'src/main/cpp/CMakeLists.txt'; version '3.22.1' } }
     // Bundle a pinned model; verify bytes before packaging, including OTA builds.
     sourceSets.main.assets.srcDir layout.buildDirectory.dir('generated/face-assets')
+    sourceSets.main.jniLibs.srcDir layout.buildDirectory.dir('generated/whisper-jni')
     buildTypes { release { minifyEnabled false } }
 }
 
@@ -40,3 +41,12 @@ tasks.register('fetchFaceModel', Exec) {
     commandLine 'bash', rootProject.file('../scripts/fetch-face-model.sh').absolutePath, faceAsset.get().asFile.absolutePath
 }
 tasks.named('preBuild').configure { dependsOn tasks.named('fetchFaceModel') }
+
+def whisperOutput = layout.buildDirectory.dir('generated/whisper-jni')
+tasks.register('buildWhisperNative', Exec) {
+    inputs.files(rootProject.file('../brain/whisper/CMakeLists.txt'), rootProject.file('../brain/whisper/bridge.cpp'), rootProject.file('../scripts/build-whisper-android.sh'))
+    outputs.dir(whisperOutput)
+    commandLine 'bash', rootProject.file('../scripts/build-whisper-android.sh').absolutePath,
+        whisperOutput.get().asFile.absolutePath, layout.buildDirectory.dir('whisper-native').get().asFile.absolutePath, android.sdkDirectory.absolutePath
+}
+tasks.named('preBuild').configure { dependsOn tasks.named('buildWhisperNative') }

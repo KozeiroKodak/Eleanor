@@ -3,7 +3,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     expected={"arm64-v8a","armeabi-v7a","x86","x86_64"}
     libs=[n for n in z.namelist() if n.startswith("lib/") and n.endswith(".so")]
     assert {n.split("/")[1] for n in libs if n.endswith("/libeleanor.so")}==expected, libs
-    for name in ("libvosk.so","libjnidispatch.so"):
+    for name in ("libvosk.so","libjnidispatch.so","libeleanor_whisper.so"):
         assert {n.split("/")[1] for n in libs if n.endswith("/"+name)}==expected, (name,libs)
     for n in libs:
         if n.split("/")[1] not in {"arm64-v8a","x86_64"}:continue
