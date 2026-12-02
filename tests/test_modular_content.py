@@ -25,7 +25,7 @@ class ContentTests(unittest.TestCase):
         d=copy.deepcopy(self.data);d["min_core"]=7
         with self.assertRaises(ValueError):m["validate"](d)
     def test_legacy_voice_compatibility(self):
-        d=copy.deepcopy(self.data);d["min_core"]=7;d["revision"]-=1;d["modules"]["voice"]["version"]-=1
+        d=copy.deepcopy(self.data);d["min_core"]=7;d["revision"]=3;d["modules"]["voice"]["version"]-=1;d["modules"].pop("ui")
         for k in ("whisper_vad_dbfs","whisper_threads_max","vad_threshold","barge_threshold","audio_filters"):d["modules"]["voice"].pop(k)
         m["validate"](d);m["upgrade"](d,self.data)
 
@@ -36,6 +36,22 @@ class ContentTests(unittest.TestCase):
         d=copy.deepcopy(self.data);d["min_core"]=9
         with self.assertRaises(ValueError):m["validate"](d)
     def test_previous_r3_compatible(self):
-        d=copy.deepcopy(self.data);d["min_core"]=8;d["revision"]=3;d["modules"]["voice"]["version"]=3;d["modules"]["brain"]["version"]=1;d["modules"]["brain"]["prompt"]="Responda somente à pergunta abaixo, em português brasileiro. Seja breve. Não invente fatos. Se não souber, diga que não sabe. Não se apresente sem ser perguntada."
+        d=copy.deepcopy(self.data);d["min_core"]=8;d["revision"]=3;d["modules"].pop("ui");d["modules"]["voice"]["version"]=3;d["modules"]["brain"]["version"]=1;d["modules"]["brain"]["prompt"]="Responda somente à pergunta abaixo, em português brasileiro. Seja breve. Não invente fatos. Se não souber, diga que não sabe. Não se apresente sem ser perguntada."
         for k in ("vad_threshold","barge_threshold","audio_filters"):d["modules"]["voice"].pop(k)
         m["validate"](d);m["upgrade"](d,self.data)
+
+    def test_ui_modular_reorder(self):
+        d=copy.deepcopy(self.data);d["revision"]+=1;d["modules"]["ui"]["version"]+=1
+        d["modules"]["ui"]["order"]["home"].reverse();m["upgrade"](self.data,d)
+    def test_ui_rejects_unknown_missing_duplicate_and_hiding_power(self):
+        for order in (["unknown"],["power"],["power","power"]):
+            d=copy.deepcopy(self.data);d["modules"]["ui"]["order"]["home"]=order
+            with self.assertRaises(ValueError):m["validate"](d)
+        d=copy.deepcopy(self.data);d["modules"]["ui"]["hidden"]["robot"]=["power_off"]
+        with self.assertRaises(ValueError):m["validate"](d)
+    def test_ui_upgrade_from_r4(self):
+        d=copy.deepcopy(self.data);d["modules"].pop("ui");d["min_core"]=10;d["revision"]=4
+        m["upgrade"](d,self.data)
+    def test_ui_version_required(self):
+        d=copy.deepcopy(self.data);d["revision"]+=1;d["modules"]["ui"]["padding_dp"]=20
+        with self.assertRaises(ValueError):m["upgrade"](self.data,d)

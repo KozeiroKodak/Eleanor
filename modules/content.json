@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "revision": 4,
-  "min_core": 10,
+  "revision": 5,
+  "min_core": 13,
   "modules": {
     "brain": {
       "version": 2,
@@ -39,6 +39,76 @@
     "knowledge": {
       "version": 1,
       "entries": []
+    },
+    "ui": {
+      "version": 1,
+      "order": {
+        "home": [
+          "title",
+          "power",
+          "settings",
+          "summary",
+          "ota_status",
+          "prompt",
+          "run",
+          "cancel",
+          "response_title",
+          "response"
+        ],
+        "settings": [
+          "brain_title",
+          "brain_select",
+          "gemma4",
+          "gemma8",
+          "qwen",
+          "voice_title",
+          "speech_select",
+          "vosk",
+          "whisper",
+          "voice_help",
+          "review",
+          "filters",
+          "barge",
+          "barge_help",
+          "vision_title",
+          "camera_select",
+          "face_select",
+          "points",
+          "ota_title",
+          "ota_check",
+          "revert",
+          "restore",
+          "system_title",
+          "system_info"
+        ],
+        "robot": [
+          "robot_status",
+          "camera_status",
+          "face_status",
+          "face_metrics",
+          "robot_answer",
+          "transcript",
+          "camera",
+          "face",
+          "points",
+          "speech",
+          "hear",
+          "automatic",
+          "filters",
+          "barge",
+          "ota_status",
+          "power_off"
+        ]
+      },
+      "hidden": {
+        "home": [],
+        "settings": [],
+        "robot": []
+      },
+      "labels": {},
+      "padding_dp": 16,
+      "section_sp": 19,
+      "robot_controls_pct": 70
     }
   }
 }
