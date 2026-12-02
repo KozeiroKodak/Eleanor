@@ -47,6 +47,7 @@ final class OtaUpdater {
             HttpURLConnection c=(HttpURLConnection)url.openConnection();
             c.setConnectTimeout(15000); c.setReadTimeout(30000); c.setInstanceFollowRedirects(false);
             c.setRequestProperty("Accept-Encoding","identity");
+            if(manifest){c.setUseCaches(false);c.setRequestProperty("Cache-Control","no-cache, no-store, max-age=0");c.setRequestProperty("Pragma","no-cache");}
             int status=c.getResponseCode();
             if(status>=300&&status<400){
                 String loc=c.getHeaderField("Location"); c.disconnect();
@@ -58,7 +59,7 @@ final class OtaUpdater {
         throw new IOException("Muitos redirecionamentos OTA");
     }
     private static String manifest() throws Exception {
-        HttpURLConnection c=open(OtaManifest.URL,true);
+        HttpURLConnection c=open(OtaManifest.URL+"?check="+System.currentTimeMillis(),true);
         try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
             byte[] b=new byte[4096];int n;
             while((n=in.read(b))!=-1){if(out.size()+n>65536)throw new IOException("Manifesto excede limite");out.write(b,0,n);}
@@ -72,7 +73,7 @@ final class OtaUpdater {
     File download(OtaManifest r) throws Exception {
         File dir=new File(activity.getCacheDir(),"ota");
         if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException("Pasta OTA indisponível");
-        File temp=File.createTempFile("update-",".part",dir);
+        File temp=File.createTempFile("update-",".apk",dir);
         try{
             MessageDigest sha=MessageDigest.getInstance("SHA-256");long total=0;
             HttpURLConnection c=open(r.url,false);

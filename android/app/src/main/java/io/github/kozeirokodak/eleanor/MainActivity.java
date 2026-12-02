@@ -11,6 +11,7 @@ import java.util.concurrent.*;
 
 public final class MainActivity extends Activity {
     private static final ExecutorService WORK=Executors.newSingleThreadExecutor();
+    private static final ExecutorService OTA_CHECK=Executors.newSingleThreadExecutor();
     private static final int PICK4=41, PICK8=42, PICK_VOICE=43;
     private ScrollView settings;
     private android.widget.FrameLayout container;
@@ -37,6 +38,9 @@ public final class MainActivity extends Activity {
     private ScheduledFuture<?> monitor;
     private final Runnable idleRelease=()->{if(!inference)releaseLater();};
     private volatile boolean foreground;
+    private boolean autoOtaInFlight;
+    private long lastOtaNotice;
+    private final Runnable autoOta=new Runnable(){public void run(){if(!foreground||destroyed)return;if(!robotOn&&!busy&&!autoOtaInFlight)checkOtaQuietly();handler.postDelayed(this,120000);}};
     private void beginSampling(){
         final long generation=++sampleGeneration;
         monitor=MONITOR.scheduleAtFixedRate(()->{
@@ -91,10 +95,11 @@ public final class MainActivity extends Activity {
         return "RAM disponível: "+m.availMem/1048576+" MiB / "+m.totalMem/1048576+" MiB | PSS: "+Debug.getPss()/1024+" MiB";
     }
     private DeviceProfile profile(){return DeviceStats.profile(this,selected==Models.Quant.Q8_0);}
+    private String installedVersion(){try{return getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(Exception e){return "?";}}
     private void refresh(){
         boolean ready=Models.file(dir,selected).isFile();
-        status.setText(selected.name()+" | "+(ready?"Importado":"Importe o GGUF correspondente")+"\n"+ram()+"\nABI: "+String.join(", ",Build.SUPPORTED_ABIS)+"\n"+profile().label());
-        import4.setEnabled(!busy); import8.setEnabled(!busy); choose.setEnabled(!busy); run.setEnabled(!busy&&ready);
+        status.setText("Versão "+installedVersion()+"\n"+selected.name()+" | "+(ready?"Importado":"Importe o GGUF correspondente")+"\n"+ram()+"\nABI: "+String.join(", ",Build.SUPPORTED_ABIS)+"\n"+profile().label());
+        import4.setEnabled(!busy); import8.setEnabled(!busy); choose.setEnabled(!busy); run.setEnabled(!busy);
         stop.setEnabled(busy); ota.setEnabled(!busy); power.setEnabled(!busy);voiceImport.setEnabled(!busy);
         voiceImport.setText(VoiceModel.ready(getFilesDir())?"Voz offline importada — substituir ZIP":"Importar voz offline (Vosk PT ZIP)");
     }
@@ -120,6 +125,20 @@ public final class MainActivity extends Activity {
             }catch(Exception|LinkageError e){message="Falha na importação: "+e.getMessage();}
             final String msg=message; final boolean success=ok;
             runOnUiThread(()->{if(destroyed)return; if(success){selected=q;save();} busy=false; result.setText(msg);refresh();});
+        });
+    }
+    private void checkOtaQuietly(){
+        autoOtaInFlight=true;
+        OtaUpdater updater=new OtaUpdater(this);
+        OTA_CHECK.execute(()->{
+            OtaManifest found=null;try{found=updater.check();}catch(Exception ignored){}
+            final OtaManifest release=found;
+            runOnUiThread(()->{autoOtaInFlight=false;if(destroyed||!foreground||robotOn||busy||release==null||lastOtaNotice==release.code)return;
+                lastOtaNotice=release.code;
+                new AlertDialog.Builder(this).setTitle("Atualização "+release.version+" disponível")
+                    .setMessage("Baixar APK assinado? Seus modelos serão mantidos.")
+                    .setNegativeButton("Depois",null).setPositiveButton("Baixar",(d,w)->{if(!busy&&!robotOn)downloadOta(updater,release);}).show();
+            });
         });
     }
     private void checkOta(){
@@ -162,9 +181,16 @@ public final class MainActivity extends Activity {
     private void infer(){inferMessage(prompt.getText().toString().trim(),false);}
     private void inferMessage(String msg,boolean spoken){
         if(busy)return;
-        if(!Models.file(dir,selected).isFile()){if(spoken){eyes.state("idle");robotStatus.setText("Importe primeiro o Gemma no laboratório");}return;}
         final int turn=robotGeneration;
         if(msg.isEmpty()||msg.getBytes(StandardCharsets.UTF_8).length>4096){result.setText("Digite uma mensagem de até 4096 bytes.");if(spoken)robotStatus.setText("Mensagem inválida");return;}
+        final long routedStart=android.os.SystemClock.elapsedRealtime();
+        AnswerRouter.Answer local=AnswerRouter.route(msg,java.time.ZonedDateTime.now());
+        if(local!=null){
+            result.setText("Fonte: "+local.source+" | "+(android.os.SystemClock.elapsedRealtime()-routedStart)+" ms\n\n"+local.text);
+            if(spoken&&robotOn&&turn==robotGeneration){robotAnswer.setText(local.text);if(voice!=null)voice.speak(local.text);}
+            return;
+        }
+        if(!Models.file(dir,selected).isFile()){if(spoken){eyes.state("idle");robotStatus.setText("Importe primeiro o Gemma no laboratório");}else result.setText("Importe primeiro o Gemma.");return;}
         final DeviceProfile p=profile();
         if(!p.allowed){result.setText("RAM ou temperatura fora do limite. Feche outros aplicativos ou aguarde esfriar. Selecione Q4 se disponível.");if(spoken){eyes.state("idle");robotStatus.setText("RAM/temperatura fora do limite.");}return;}
         final File model=Models.file(dir,selected); final String before=ram();
@@ -186,7 +212,7 @@ public final class MainActivity extends Activity {
             }catch(Exception|LinkageError e){out="Falha de inferência: "+e.getMessage();}
             final String answer=out;
             if(cancelRequested||destroyed||!foreground){try{NativeEngine.release();}catch(LinkageError ignored){}}
-            runOnUiThread(()->{if(destroyed)return; inference=false; endSampling(); busy=false; result.setText(answer+"\n\n"+p.label()+"\nPSS máximo amostrado: "+peakPss+" MiB | RAM mínima: "+lowestRam+" MiB\nAntes: "+before+"\nDepois: "+ram());refresh();if(spoken&&robotOn&&turn==robotGeneration){if(answer.startsWith("Falha de inferência:")){eyes.state("idle");robotStatus.setText(answer);hear.setEnabled(true);}else{int split=answer.indexOf("\n\n");String said=split>=0?answer.substring(split+2):answer;robotAnswer.setText(said);if(voice!=null)voice.speak(said);}}if(p.keep&&foreground)handler.postDelayed(idleRelease,p.context==2048?45000:20000);});
+            runOnUiThread(()->{if(destroyed)return; inference=false; endSampling(); busy=false; result.setText("Fonte: Gemma local — resposta não verificada\n"+answer+"\n\n"+p.label()+"\nPSS máximo amostrado: "+peakPss+" MiB | RAM mínima: "+lowestRam+" MiB\nAntes: "+before+"\nDepois: "+ram());refresh();if(spoken&&robotOn&&turn==robotGeneration){if(answer.startsWith("Falha de inferência:")){eyes.state("idle");robotStatus.setText(answer);hear.setEnabled(true);}else{int split=answer.indexOf("\n\n");String said=split>=0?answer.substring(split+2):answer;robotAnswer.setText(said);if(voice!=null)voice.speak(said);}}if(p.keep&&foreground)handler.postDelayed(idleRelease,p.context==2048?45000:20000);});
         });
     }
     private boolean granted(String p){return checkSelfPermission(p)==android.content.pm.PackageManager.PERMISSION_GRANTED;}
@@ -211,7 +237,7 @@ public final class MainActivity extends Activity {
         });
         voice=new LocalVoice(this,new LocalVoice.Listener(){
             public void state(String state,String detail){if(robotOn){eyes.state(state);robotStatus.setText(detail);hear.setEnabled(!busy&&!"listening".equals(state)&&!"speaking".equals(state));if("listening".equals(state))eyes.look(0,0);}}
-            public void heard(String text){if(robotOn){hear.setEnabled(false);robotStatus.setText("Você: "+text);prompt.setText(text);inferMessage(text,true);if(!busy)hear.setEnabled(true);}}
+            public void heard(String text){if(robotOn){hear.setEnabled(false);robotStatus.setText("Você: "+text);prompt.setText(text);inferMessage(text,true);if(!busy&&!"Falando".equals(robotStatus.getText().toString()))hear.setEnabled(true);}}
             public void spoken(){if(robotOn){eyes.state("idle");hear.setEnabled(true);robotStatus.setText("Eleonor ligada");if(autoListen){final int g=robotGeneration;handler.postDelayed(()->{if(robotOn&&autoListen&&g==robotGeneration)requestListen();},350);}}}
         });
         cameraMode.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
@@ -254,8 +280,8 @@ public final class MainActivity extends Activity {
     }
     @Override public void onBackPressed(){if(robotOn)disableRobot();else super.onBackPressed();}
     private void releaseLater(){handler.removeCallbacks(idleRelease);WORK.execute(()->{try{NativeEngine.release();}catch(LinkageError ignored){}});}
-    @Override protected void onStart(){super.onStart();foreground=true;}
-    @Override protected void onStop(){foreground=false;if(robotOn)disableRobot();releaseLater();super.onStop();}
+    @Override protected void onStart(){super.onStart();foreground=true;handler.removeCallbacks(autoOta);handler.postDelayed(autoOta,1500);}
+    @Override protected void onStop(){foreground=false;handler.removeCallbacks(autoOta);if(robotOn)disableRobot();releaseLater();super.onStop();}
     @Override public void onTrimMemory(int level){
         super.onTrimMemory(level);
         if(level>=TRIM_MEMORY_RUNNING_LOW){
