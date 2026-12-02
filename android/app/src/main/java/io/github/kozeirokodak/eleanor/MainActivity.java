@@ -209,7 +209,7 @@ public final class MainActivity extends Activity {
         ota.setEnabled(!busy);power.setEnabled(!busy);voiceImport.setEnabled(!busy);whisperImport.setEnabled(!busy);
         revertModules.setEnabled(!busy);restoreModules.setEnabled(!busy);
         speechSelect.setEnabled(!busy);cameraSelect.setEnabled(!busy);faceSelect.setEnabled(!busy);
-        audioFiltersSetting.setChecked(config().audioFilters&&getPreferences(0).getBoolean("audioFilters",true));
+        audioFiltersSetting.setChecked(getPreferences(0).getBoolean("audioFilters",true));
         bargeSetting.setChecked(getPreferences(0).getBoolean("bargeIn",false));
         faceDiagnosticSetting.setChecked(getPreferences(0).getBoolean("faceDiagnostic",false));
         audioFiltersSetting.setEnabled(!busy&&config().audioFilters);bargeSetting.setEnabled(!busy&&config().audioFilters);
@@ -426,7 +426,7 @@ public final class MainActivity extends Activity {
         AdapterView.OnItemSelectedListener visionSelection=new AdapterView.OnItemSelectedListener(){
             public void onNothingSelected(AdapterView<?> p){}
             public void onItemSelected(AdapterView<?> p,View v,int pos,long id){
-                if(!robotOn||vision==null)return;
+                if(!robotOn||vision==null||(p!=cameraMode&&p!=faceMode))return;
                 String key=p==cameraMode?"cameraMode":"faceMode";
                 int prior=p==cameraMode?cameraChoice():faceChoice();
                 if(pos!=prior){getPreferences(0).edit().putInt(key,pos).apply();startVision();}
@@ -436,7 +436,7 @@ public final class MainActivity extends Activity {
         speechMode.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
             public void onNothingSelected(AdapterView<?> p){}
             public void onItemSelected(AdapterView<?> p,View v,int pos,long id){
-                if(!robotOn||pos==speechChoice.ordinal())return;
+                if(!robotOn||p!=speechMode||pos==speechChoice.ordinal())return;
                 if(busy||listenPending||confirmingSpeech||(voice!=null&&voice.isActive())){speechMode.setSelection(speechChoice.ordinal());return;}
                 speechChoice=choices[pos];getPreferences(0).edit().putString("speechChoice",speechChoice.name()).apply();
             }
