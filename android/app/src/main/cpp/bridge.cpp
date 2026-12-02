@@ -34,7 +34,7 @@ Java_io_github_kozeirokodak_eleanor_NativeEngine_run(JNIEnv* env,jclass,jbyteArr
             if(a){env->CallVoidMethod(progress,cb,a);env->DeleteLocalRef(a);}
             if(env->ExceptionCheck())throw std::runtime_error("Progress callback failed");
         },bytes(env,policy));
-        auto out="Tokens: "+std::to_string(r.tokens)+" | Carga: "+std::to_string(r.load_ms)+" ms | Primeiro token: "+std::to_string(r.first_ms)+" ms | Total: "+std::to_string(r.total_ms)+" ms | Cache: "+(r.cached?"SIM":"NÃO")+"\n\n"+r.text;
+        auto out="Tokens: "+std::to_string(r.tokens)+" | Carga: "+std::to_string(r.load_ms)+" ms | Primeiro token: "+std::to_string(r.first_ms)+" ms | Total: "+std::to_string(r.total_ms)+" ms | Cache: "+(r.cached?"SIM":"NÃO")+" | Prompt: "+std::to_string(r.prompt_tokens)+" | KV reutilizado: "+std::to_string(r.reused_tokens)+" | Contexto real: "+std::to_string(r.context)+" | Prefill: "+std::to_string(r.prefill_ms)+" ms\n\n"+r.text;
         return to_bytes(env,out);
     }catch(const std::exception& e){if(!env->ExceptionCheck())env->ThrowNew(env->FindClass("java/lang/IllegalStateException"),e.what());return nullptr;}
 }

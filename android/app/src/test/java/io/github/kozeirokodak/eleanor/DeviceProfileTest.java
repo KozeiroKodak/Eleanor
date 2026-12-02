@@ -12,4 +12,5 @@ public class DeviceProfileTest {
     @Test public void qwenE20Blocked(){assertFalse(DeviceProfile.chooseQwen(1900,1700,8,2,false,false,0,true).allowed);}
     @Test public void qwenSafety(){assertFalse(DeviceProfile.chooseQwen(8000,1599,8,4,false,false,0,true).allowed);assertFalse(DeviceProfile.chooseQwen(8000,4000,8,4,false,false,0,false).allowed);assertFalse(DeviceProfile.chooseQwen(8000,4000,8,4,false,false,4,true).allowed);}
     @Test public void qwenEco(){DeviceProfile p=DeviceProfile.chooseQwen(8000,1800,8,4,false,true,2,true);assertTrue(p.allowed);assertFalse(p.keep);assertEquals(512,p.context);}
+    @Test public void qwenAdaptiveCache(){assertTrue(DeviceProfile.chooseQwen(7377,2796,8,4,false,false,0,true).keep);assertFalse(DeviceProfile.chooseQwen(7377,2500,8,4,false,false,0,true).keep);assertFalse(DeviceProfile.chooseQwen(1900,1700,8,2,false,false,0,true).allowed);}
 }

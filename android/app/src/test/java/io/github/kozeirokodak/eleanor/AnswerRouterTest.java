@@ -18,4 +18,5 @@ public class AnswerRouterTest {
     @Test public void clock(){assertEquals("Agora são 21:39.",a("que horas são?").text);assertTrue(a("que dia é hoje?").text.contains("1 de dezembro de 2026"));}
     @Test public void vision(){assertEquals("Limite de visão",a("o que você vê?").source);}
     @Test public void generic(){assertNull(a("Qual a capital do Brasil?"));}
+    @Test public void vocativeRouting(){assertEquals("O resultado é -783.",a("Eleonor, quanto é 200-983").text);assertEquals("Calculadora local",a("E Leonor, quanto é 2+3").source);assertNull(a("Quem é Eleanor?"));}
 }
