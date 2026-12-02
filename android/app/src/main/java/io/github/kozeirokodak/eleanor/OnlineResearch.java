@@ -14,6 +14,7 @@ final class OnlineResearch {
     static final String[] IDS={"wikipedia","duckduckgo","openmeteo","gemini"};
     static final String[] NAMES={"Wikipedia","DuckDuckGo — respostas instantâneas","Open-Meteo","Gemini — Google Search"};
     
+    static String pluginName(IntegrationSpec spec,String id){int i=Arrays.asList(IDS).indexOf(id);if(i<0)throw new IllegalArgumentException("Adaptador");return spec.label(id+"_name",NAMES[i]);}
     static SharedPreferences prefs(Context c){return c.getSharedPreferences("plugins",Context.MODE_PRIVATE);}
     static boolean enabled(SharedPreferences p,String id){return p.getBoolean("enabled."+id,false);}
     static boolean allowed(SharedPreferences p){return p.getBoolean("online",false);}
@@ -33,10 +34,10 @@ final class OnlineResearch {
     private static String enc(String s)throws Exception{return URLEncoder.encode(s,"UTF-8");}
     private static String limit(String s,int max){if(s.length()<=max)return s;int end=max;if(Character.isHighSurrogate(s.charAt(end-1)))end--;return s.substring(0,end)+"…";}
     private static String safeUrl(String s){try{java.net.URI u=new java.net.URI(s);if("https".equalsIgnoreCase(u.getScheme())&&u.getHost()!=null&&u.getUserInfo()==null&&s.length()<=2048&&!s.matches("(?s).*\\s.*"))return s;}catch(Exception ignored){}return "";}
-    private static JSONObject request(String url,JSONObject post,String key,BooleanSupplier cancelled)throws Exception{
+    private static JSONObject request(String url,JSONObject post,String key,IntegrationSpec spec,BooleanSupplier cancelled)throws Exception{
         if(cancelled.getAsBoolean())throw new InterruptedIOException("Cancelado");
         HttpsURLConnection c=(HttpsURLConnection)new URL(url).openConnection();
-        c.setInstanceFollowRedirects(false);c.setUseCaches(false);c.setConnectTimeout(5000);c.setReadTimeout(post==null?7000:20000);
+        c.setInstanceFollowRedirects(false);c.setUseCaches(false);c.setConnectTimeout(spec.connectMs);c.setReadTimeout(spec.readMs);
         c.setRequestProperty("User-Agent","Eleanor-Android/0.1.15 (personal assistant; https://github.com/KozeiroKodak/Eleanor)");
         c.setRequestProperty("Accept","application/json");
         try{
@@ -50,26 +51,26 @@ final class OnlineResearch {
             }
         }finally{c.disconnect();}
     }
-    static Result lookup(Context c,String question,BooleanSupplier cancel){
+    static Result lookup(Context c,String question,IntegrationSpec spec,BooleanSupplier cancel){
         SharedPreferences p=prefs(c);
         if(!allowed(p)||SearchPolicy.sensitive(question)||SearchPolicy.query(question).trim().length()<3)return Result.fail("Pesquisa","Pesquisa não autorizada ou consulta possivelmente privada. Reformule apenas com o assunto público.");
         if(!network(c,p))return Result.fail("Pesquisa","Sem internet validada ou fora do Wi-Fi autorizado.");
         BooleanSupplier stopped=()->cancel.getAsBoolean()||!allowed(p)||!network(c,p);
         String q=SearchPolicy.query(question);
         if(SearchPolicy.weather(question)){
-            if(enabled(p,"openmeteo"))try{Result hit=meteo(question,p.getString("weather.city",""),stopped);return stopped.getAsBoolean()||!enabled(p,"openmeteo")?Result.fail("Open-Meteo","Pesquisa cancelada."):hit;}catch(Exception e){return Result.fail("Open-Meteo","Não consegui consultar a previsão. "+error(e));}
+            if(enabled(p,"openmeteo"))try{Result hit=meteo(question,p.getString("weather.city",""),spec,stopped);return stopped.getAsBoolean()||!enabled(p,"openmeteo")?Result.fail("Open-Meteo","Pesquisa cancelada."):hit;}catch(Exception e){return Result.fail("Open-Meteo","Não consegui consultar a previsão. "+error(e));}
             // Do not substitute an encyclopedia article for a forecast.
             if(!enabled(p,"gemini"))return Result.fail("Pesquisa","Ative Open-Meteo ou Gemini em Configurações > Plugins.");
         }
         boolean fresh=SearchPolicy.live(question);
         StringBuilder failures=new StringBuilder();
         // On timeless questions favor free public sources; on fresh questions require search grounding.
-        for(String id:fresh?new String[]{"gemini"}:new String[]{"wikipedia","duckduckgo","gemini"}){
+        for(String id:fresh?Collections.singletonList("gemini"):spec.research){
             if(stopped.getAsBoolean())break;if(!enabled(p,id))continue;
             try{
                 Result hit;
-                if("wikipedia".equals(id))hit=wiki(SearchPolicy.topic(q),stopped);
-                else if("duckduckgo".equals(id))hit=duck(SearchPolicy.topic(q),stopped);
+                if("wikipedia".equals(id))hit=wiki(SearchPolicy.topic(q),spec,stopped);
+                else if("duckduckgo".equals(id))hit=duck(SearchPolicy.topic(q),spec,stopped);
                 else{if(!SupabaseSession.present(p)){failures.append("Gemini: entre no Supabase. ");continue;}hit=gemini(q,p,stopped);}
                 if(stopped.getAsBoolean()||!enabled(p,id))break;
                 if(hit.ok){
@@ -87,8 +88,8 @@ final class OnlineResearch {
         if(e instanceof IOException&&e.getMessage()!=null&&e.getMessage().matches("HTTP [0-9]{3}"))return e.getMessage()+".";
         return "Consulta indisponível ou resposta inválida.";
     }
-    private static Result wiki(String q,BooleanSupplier stop)throws Exception{
-        JSONObject j=request("https://pt.wikipedia.org/w/api.php?action=query&generator=search&gsrnamespace=0&gsrlimit=3&prop=extracts%7Cinfo&exintro=1&explaintext=1&exchars=1200&inprop=url&format=json&formatversion=2&gsrsearch="+enc(q),null,null,stop);
+    private static Result wiki(String q,IntegrationSpec spec,BooleanSupplier stop)throws Exception{
+        JSONObject j=request("https://pt.wikipedia.org/w/api.php?action=query&generator=search&gsrnamespace=0&gsrlimit=3&prop=extracts%7Cinfo&exintro=1&explaintext=1&exchars=1200&inprop=url&format=json&formatversion=2&gsrsearch="+enc(q),null,null,spec,stop);
         return parseWiki(j,q);
     }
     static Result parseWiki(JSONObject j,String q){
@@ -103,18 +104,18 @@ final class OnlineResearch {
         }
         return Result.fail("Wikipedia","Nenhum trecho utilizável.");
     }
-    private static Result duck(String q,BooleanSupplier stop)throws Exception{return parseDuck(request("https://api.duckduckgo.com/?format=json&no_html=1&no_redirect=1&skip_disambig=1&q="+enc(q),null,null,stop));}
+    private static Result duck(String q,IntegrationSpec spec,BooleanSupplier stop)throws Exception{return parseDuck(request("https://api.duckduckgo.com/?format=json&no_html=1&no_redirect=1&skip_disambig=1&q="+enc(q),null,null,spec,stop));}
     static Result parseDuck(JSONObject j){
         String text=j.optString("AbstractText").trim(),url=safeUrl(j.optString("AbstractURL"));if(text.isEmpty()){text=j.optString("Answer").trim();url=safeUrl(j.optString("AnswerURL"));}
         if(text.isEmpty()||url.isEmpty())return Result.fail("DuckDuckGo","Sem resposta instantânea com fonte.");
         return new Result("DuckDuckGo","Resposta instantânea (pode não cobrir a pergunta):\n"+limit(text,900),url,"",true);
     }
-    private static Result meteo(String q,String defaultCity,BooleanSupplier stop)throws Exception{
+    private static Result meteo(String q,String defaultCity,IntegrationSpec spec,BooleanSupplier stop)throws Exception{
         String s=AnswerRouter.normalize(q);
         if(s.matches("(?s).*\\b(?:ontem|semana passada|mes passado|depois de amanha|proxima semana|proximo mes|segunda-feira|terca-feira|quarta-feira|quinta-feira|sexta-feira|sabado|domingo|as \\d+)\\b.*"))return Result.fail("Open-Meteo","Nesta versão consulte condições atuais, hoje ou amanhã.");
         String city=SearchPolicy.city(q,defaultCity);
         if(city.isEmpty())return Result.fail("Open-Meteo","Informe a cidade (ex.: previsão em Porto Alegre, RS) ou configure a cidade padrão.");
-        JSONObject g=request("https://geocoding-api.open-meteo.com/v1/search?count=5&language=pt&format=json&name="+enc(city),null,null,stop);
+        JSONObject g=request("https://geocoding-api.open-meteo.com/v1/search?count=5&language=pt&format=json&name="+enc(city),null,null,spec,stop);
         JSONArray a=g.optJSONArray("results");if(a==null||a.length()==0)return Result.fail("Open-Meteo","Cidade não localizada.");
         if(a.length()>1&&(!city.contains(",")||a.optJSONObject(0)==null||a.optJSONObject(1)==null||AnswerRouter.normalize(a.optJSONObject(0).optString("name")).equals(AnswerRouter.normalize(a.optJSONObject(1).optString("name"))))){
             StringBuilder options=new StringBuilder();for(int i=0;i<Math.min(3,a.length());i++){JSONObject x=a.optJSONObject(i);if(x!=null)options.append(x.optString("name")).append(", ").append(x.optString("admin1")).append(", ").append(x.optString("country")).append("; ");}
@@ -126,7 +127,7 @@ final class OnlineResearch {
         double lat=loc.getDouble("latitude"),lon=loc.getDouble("longitude");
         if(!Double.isFinite(lat)||!Double.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180)throw new IOException("Invalid location");
         String url="https://api.open-meteo.com/v1/forecast?latitude="+lat+"&longitude="+lon+"&current=temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=2";
-        JSONObject data=request(url,null,null,stop);
+        JSONObject data=request(url,null,null,spec,stop);
         return parseMeteo(data,loc.optString("name")+", "+loc.optString("admin1")+", "+loc.optString("country"),s.contains("amanha"),s.matches("(?s).*\\b(?:hoje|previsao|vai|chover)\\b.*"),url);
     }
     static Result parseMeteo(JSONObject data,String place,boolean tomorrow,boolean forecast,String url)throws JSONException{

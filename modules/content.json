@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "revision": 9,
-  "min_core": 15,
+  "revision": 10,
+  "min_core": 19,
   "modules": {
     "brain": {
       "version": 5,
@@ -44,7 +44,7 @@
       "entries": []
     },
     "ui": {
-      "version": 2,
+      "version": 3,
       "order": {
         "home": [
           "title",
@@ -78,6 +78,7 @@
           "face_select",
           "points",
           "connectors",
+          "plugins",
           "ota_title",
           "ota_check",
           "revert",
@@ -123,6 +124,42 @@
       "output_max": 128,
       "qwen_cache_ms": 15000,
       "gemma_cache_ms": 45000
+    },
+    "integrations": {
+      "version": 1,
+      "plugin_order": [
+        "wikipedia",
+        "duckduckgo",
+        "openmeteo",
+        "gemini"
+      ],
+      "research_order": [
+        "wikipedia",
+        "duckduckgo",
+        "gemini"
+      ],
+      "connector_order": [
+        "supabase",
+        "github"
+      ],
+      "diagnostics": [
+        {
+          "id": "generation",
+          "label": "Testar geração Gemini (sem pesquisa)"
+        },
+        {
+          "id": "catalog",
+          "label": "Verificar catálogo Gemini"
+        },
+        {
+          "id": "search",
+          "label": "Testar pesquisa Google"
+        }
+      ],
+      "labels": {},
+      "connect_ms": 5000,
+      "read_ms": 7000,
+      "ota_poll_ms": 120000
     }
   }
 }

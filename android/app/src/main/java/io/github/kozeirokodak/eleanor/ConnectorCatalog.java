@@ -14,7 +14,7 @@ final class ConnectorCatalog {
         String name();
         String target();
         String description();
-        ProbeResult probe() throws Exception;
+        ProbeResult probe(IntegrationSpec spec) throws Exception;
     }
     static final class ProbeResult {
         final boolean ok;
@@ -28,9 +28,9 @@ final class ConnectorCatalog {
         }
         public String id(){return id;} public String name(){return name;}
         public String target(){return target;} public String description(){return description;}
-        public ProbeResult probe()throws Exception{
+        public ProbeResult probe(IntegrationSpec spec)throws Exception{
             HttpsURLConnection c=(HttpsURLConnection)new URL(url).openConnection();
-            c.setInstanceFollowRedirects(false);c.setUseCaches(false);c.setConnectTimeout(5000);c.setReadTimeout(5000);
+            c.setInstanceFollowRedirects(false);c.setUseCaches(false);c.setConnectTimeout(spec.connectMs);c.setReadTimeout(spec.readMs);
             c.setRequestMethod("GET");c.setRequestProperty("Accept","application/json");
             if("supabase".equals(id))c.setRequestProperty("apikey",SUPABASE_KEY);
             else if("github".equals(id)){c.setRequestProperty("User-Agent","Eleanor-Android");c.setRequestProperty("X-GitHub-Api-Version","2022-11-28");}
@@ -49,6 +49,7 @@ final class ConnectorCatalog {
         new HttpAdapter("github","GitHub","KozeiroKodak/Eleanor","Consulta pública e somente leitura do repositório. Login e repositórios privados ainda não disponíveis.","https://api.github.com/repos/KozeiroKodak/Eleanor")
     ));
     static List<Adapter> available(){return AVAILABLE;}
+    static List<Adapter> available(IntegrationSpec spec){List<Adapter> result=new ArrayList<>();for(String id:spec.connectors)for(Adapter a:AVAILABLE)if(id.equals(a.id()))result.add(a);return Collections.unmodifiableList(result);}
     static ProbeResult interpret(String id,int status,String body){
         if(status==401)return new ProbeResult(false,"HTTP 401 — credencial inválida ou autenticação exigida.");
         if(status==403)return new ProbeResult(false,"HTTP 403 — acesso negado ou limite da API.");
@@ -59,7 +60,7 @@ final class ConnectorCatalog {
         try{
             JSONObject j=new JSONObject(body);
             if("supabase".equals(id)&&"GoTrue".equals(j.optString("name"))&&!j.optString("version").isEmpty())
-                return new ProbeResult(true,"API pública acessível; usuário não autenticado.");
+                return new ProbeResult(true,"API pública acessível; esta verificação não testa sessão de usuário.");
             if("github".equals(id)&&"KozeiroKodak/Eleanor".equals(j.optString("full_name"))&&j.has("private")&&!j.optBoolean("private",true))
                 return new ProbeResult(true,"Repositório público acessível; usuário não autenticado.");
         }catch(Exception ignored){}

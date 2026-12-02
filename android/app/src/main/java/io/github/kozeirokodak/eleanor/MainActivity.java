@@ -60,7 +60,7 @@ public final class MainActivity extends Activity {
     private void acceptModules(String envelope){if(modules==null||envelope==null||robotOn||busy||!foreground)return;try{if(modules.activate(envelope)){cognition.clear();releaseLater();applyUi();refresh();maintenance("Conteúdo OTA atualizado sem reinstalar: "+modules.label());if(!otaMessage.startsWith("OTA: erro"))otaMessage="OTA: conteúdo aplicado — "+modules.label();}}catch(Exception e){otaMessage="OTA: erro — módulos: "+e.getMessage();maintenance(otaMessage);}}
     private void recoverModules(boolean restore){if(modules==null||busy||robotOn)return;try{boolean changed=restore?modules.restore():modules.rollback();if(changed){cognition.clear();releaseLater();}applyUi();refresh();maintenance(changed?modules.label():"Nenhuma revisão para "+(restore?"restaurar":"reverter"));}catch(Exception e){maintenance("Módulos: "+e.getMessage());}}
     private long lastOtaNotice;
-    private final Runnable autoOta=new Runnable(){public void run(){if(!foreground||destroyed)return;if(!autoOtaInFlight&&!otaDownloading)checkOtaQuietly();handler.postDelayed(this,120000);}};
+    private final Runnable autoOta=new Runnable(){public void run(){if(!foreground||destroyed)return;if(!autoOtaInFlight&&!otaDownloading)checkOtaQuietly();handler.postDelayed(this,config().integrations.otaPollMs);}};
     private void beginSampling(){
         final long generation=++sampleGeneration;
         monitor=MONITOR.scheduleAtFixedRate(()->{
@@ -106,7 +106,6 @@ public final class MainActivity extends Activity {
         LinearLayout settingsHeader=page();settingsHeader.setPadding(dp(16),dp(16),dp(16),0);
         heading(settingsHeader,"Configurações",23);
         button(settingsHeader,"Voltar ao laboratório",v->showHome());
-        button(settingsHeader,"Plugins",v->{if(!busy&&!robotOn)startActivity(new Intent(this,PluginsActivity.class));});
         settingsOta=otaLabel(settingsHeader);
         settingsFeedback=new TextView(this);settingsFeedback.setTextIsSelectable(true);settingsFeedback.setVisibility(View.GONE);
         settingsFeedback.setMaxLines(4);settingsFeedback.setEllipsize(android.text.TextUtils.TruncateAt.END);settingsHeader.addView(settingsFeedback);
@@ -142,6 +141,7 @@ public final class MainActivity extends Activity {
         faceDiagnosticSetting=preference(options,"Mostrar pontos faciais","faceDiagnostic",false);
 
         button(options,"Conectores",v->{if(!busy&&!robotOn)startActivity(new Intent(this,ConnectorsActivity.class));});
+        button(options,"Plugins",v->{if(!busy&&!robotOn)startActivity(new Intent(this,PluginsActivity.class));});
 
         heading(options,"Atualizações",19);
         ota=button(options,"Verificar atualização OTA",v->checkOta());
@@ -445,7 +445,7 @@ public final class MainActivity extends Activity {
         WORK.execute(()->{
             try{NativeEngine.release();}catch(LinkageError ignored){}
             OnlineResearch.Result found;
-            try{found=OnlineResearch.lookup(this,question,()->cancelRequested||destroyed||!foreground);}catch(Exception e){found=OnlineResearch.Result.fail("Pesquisa","Consulta não concluída.");}
+            try{found=OnlineResearch.lookup(this,question,config().integrations,()->cancelRequested||destroyed||!foreground);}catch(Exception e){found=OnlineResearch.Result.fail("Pesquisa","Consulta não concluída.");}
             final OnlineResearch.Result hit=found;
             runOnUiThread(()->{
                 if(destroyed)return;busy=false;inference=false;researchActive=false;
