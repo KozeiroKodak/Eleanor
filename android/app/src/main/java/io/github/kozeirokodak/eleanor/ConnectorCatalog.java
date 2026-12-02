@@ -45,7 +45,7 @@ final class ConnectorCatalog {
         }
     }
     private static final List<Adapter> AVAILABLE=Collections.unmodifiableList(Arrays.asList(
-        new HttpAdapter("supabase","Supabase","Eleonor · ilbhnyrcgjcljxzaxuvd","Teste da API pública do projeto exclusivo. Sem sessão de usuário ou acesso às tabelas.","https://ilbhnyrcgjcljxzaxuvd.supabase.co/auth/v1/settings"),
+        new HttpAdapter("supabase","Supabase","Eleonor · ilbhnyrcgjcljxzaxuvd","Teste da API pública do projeto exclusivo. Sem sessão de usuário ou acesso às tabelas.","https://ilbhnyrcgjcljxzaxuvd.supabase.co/auth/v1/health"),
         new HttpAdapter("github","GitHub","KozeiroKodak/Eleanor","Consulta pública e somente leitura do repositório. Login e repositórios privados ainda não disponíveis.","https://api.github.com/repos/KozeiroKodak/Eleanor")
     ));
     static List<Adapter> available(){return AVAILABLE;}
@@ -58,7 +58,7 @@ final class ConnectorCatalog {
         if(status!=200)return new ProbeResult(false,"Falha HTTP "+status+".");
         try{
             JSONObject j=new JSONObject(body);
-            if("supabase".equals(id)&&j.optJSONObject("external")!=null)
+            if("supabase".equals(id)&&"GoTrue".equals(j.optString("name"))&&!j.optString("version").isEmpty())
                 return new ProbeResult(true,"API pública acessível; usuário não autenticado.");
             if("github".equals(id)&&"KozeiroKodak/Eleanor".equals(j.optString("full_name"))&&j.has("private")&&!j.optBoolean("private",true))
                 return new ProbeResult(true,"Repositório público acessível; usuário não autenticado.");
