@@ -5,7 +5,8 @@ import java.nio.charset.StandardCharsets;
 final class ModuleConfig {
     static final String[] IDS={"brain","eyes","vision","voice","knowledge"};
     final long revision;final int minCore;final String prompt;
-    final float smoothing,travelX,travelY,rate,pitch,confidenceMin,whisperVadDb;
+    final float smoothing,travelX,travelY,rate,pitch,confidenceMin,whisperVadDb,vadThreshold,bargeThreshold;
+    final boolean audioFilters;
     final int blinkMs,holdMs,color,intervalMs,faceHoldMs,alternateMs,listenMs,startSilenceMs,endSilenceMs,whisperThreadsMax;
     final Map<String,String> knowledge;final JSONObject data;
     private ModuleConfig(JSONObject d)throws JSONException{
@@ -23,7 +24,9 @@ final class ModuleConfig {
         JSONObject s=m.getJSONObject("voice");
         boolean extended=s.has("start_silence_ms")||s.has("end_silence_ms")||s.has("confidence_min");
         boolean whisper=s.has("whisper_vad_dbfs")||s.has("whisper_threads_max");
-        if(whisper){if(minCore<8)throw new JSONException("Whisper requer core 8");keys(s,"version","listen_ms","rate","pitch","start_silence_ms","end_silence_ms","confidence_min","whisper_vad_dbfs","whisper_threads_max");}
+        boolean neural=s.has("vad_threshold")||s.has("barge_threshold")||s.has("audio_filters");
+        if(neural){if(minCore<10)throw new JSONException("Áudio requer core 10");keys(s,"version","listen_ms","rate","pitch","start_silence_ms","end_silence_ms","confidence_min","whisper_vad_dbfs","whisper_threads_max","vad_threshold","barge_threshold","audio_filters");}
+        else if(whisper){if(minCore<8)throw new JSONException("Whisper requer core 8");keys(s,"version","listen_ms","rate","pitch","start_silence_ms","end_silence_ms","confidence_min","whisper_vad_dbfs","whisper_threads_max");}
         else if(extended){if(minCore<7)throw new JSONException("Voz requer core 7");keys(s,"version","listen_ms","rate","pitch","start_silence_ms","end_silence_ms","confidence_min");}
         else keys(s,"version","listen_ms","rate","pitch");
         listenMs=integer(s,"listen_ms",3000,20000);
@@ -32,6 +35,9 @@ final class ModuleConfig {
         confidenceMin=extended?number(s,"confidence_min",.5,.95):.75f;
         whisperVadDb=whisper?number(s,"whisper_vad_dbfs",-55,-25):-43f;
         whisperThreadsMax=whisper?integer(s,"whisper_threads_max",1,6):4;
+        vadThreshold=neural?number(s,"vad_threshold",.3,.9):.55f;
+        bargeThreshold=neural?number(s,"barge_threshold",.65,.95):.85f;
+        audioFilters=!neural||integer(s,"audio_filters",0,1)==1;
         rate=number(s,"rate",.7,1.3);pitch=number(s,"pitch",.7,1.3);
         JSONObject k=m.getJSONObject("knowledge");keys(k,"version","entries");JSONArray list=k.getJSONArray("entries");if(list.length()>100)throw new JSONException("Conhecimento excede limite");
         Map<String,String> found=new HashMap<>();
