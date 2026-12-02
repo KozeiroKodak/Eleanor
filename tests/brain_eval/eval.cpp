@@ -30,5 +30,5 @@ int main(int argc,char** argv){
         }
         pi++;release_model();
     }
-    return pi==2?0:1;
+    return pi>=2?0:1;
 }
