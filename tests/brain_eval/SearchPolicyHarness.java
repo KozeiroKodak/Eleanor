@@ -10,6 +10,7 @@ public class SearchPolicyHarness {
         check(!SearchPolicy.weather("Como a chuva se forma?"),"explanation");
         check(!SearchPolicy.weather("Qual a temperatura da CPU?"),"device");
         check(SearchPolicy.city("Qual a previsão em Porto Alegre, RS amanhã?","").equals("Porto Alegre, RS"),"city");
+        check(SearchPolicy.city("Qual a previsão em Porto Alegre, RS amanhã?","").equals("Porto Alegre, RS"),"accented date suffix");
         check(SearchPolicy.city("Vai chover amanhã?","Curitiba, PR").equals("Curitiba, PR"),"default");
         check(SearchPolicy.city("Qual a previsão em Paris às 17:00?","Curitiba, PR").isEmpty(),"do not substitute default");
         check(SearchPolicy.live("notícias de hoje"),"live");

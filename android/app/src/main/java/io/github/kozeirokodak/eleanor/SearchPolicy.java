@@ -26,8 +26,8 @@ final class SearchPolicy {
         return x.isEmpty()?query(q):x;
     }
     static String city(String q,String configured){
-        Matcher m=Pattern.compile("(?iu)\\b(?:em|para)\\s+([\\p{L}][\\p{L} .,-]{1,100})[?!.]*$").matcher(q.trim());
-        if(m.find()){String c=m.group(1).replaceAll("(?iu)\\b(?:hoje|amanh[ãa]|agora|nesta semana)\\b","").replaceAll("[ .,-]+$","").trim();if(!c.isEmpty())return c;}
+        Matcher m=Pattern.compile("(?iuU)\\b(?:em|para)\\s+([\\p{L}][\\p{L} .,-]{1,100})[?!.]*$").matcher(q.trim());
+        if(m.find()){String c=m.group(1).replaceAll("(?iuU)\\b(?:hoje|amanh[ãa]|agora|nesta semana)\\b","").replaceAll("[ .,-]+$","").trim();if(!c.isEmpty())return c;}
         if(norm(q).matches("(?s).*\\b(?:em|para)\\b.*"))return "";
         return configured.trim();
     }
