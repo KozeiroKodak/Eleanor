@@ -64,7 +64,7 @@ class ContentTests(unittest.TestCase):
         m["upgrade"](self.data,d)
 
     def test_brain_rollback_monotonic(self):
-        d=copy.deepcopy(self.data);d["revision"]=6;d["min_core"]=13
+        d=copy.deepcopy(self.data);d["revision"]=6;d["min_core"]=13;d["modules"]["ui"]["version"]=1;d["modules"]["ui"]["order"]["settings"].remove("connectors")
         d["modules"]["brain"]={"version":3,"prompt":"Responda em português brasileiro, com clareza e naturalidade. Entenda a intenção mesmo em fala informal. Use seu conhecimento para responder; explique ou dê um exemplo quando útil. Se faltar um detalhe, responda o que puder e peça apenas o necessário. Quando não houver base, diga o limite. Não invente fatos ou acesso à internet. Só se apresente se perguntarem."}
         m["upgrade"](d,self.data)
         self.assertGreaterEqual(self.data["min_core"],d["min_core"])
@@ -77,4 +77,12 @@ class ContentTests(unittest.TestCase):
             d=copy.deepcopy(self.data);d["modules"]["brain"][key]=2
             with self.assertRaises(ValueError):m["validate"](d)
         d=copy.deepcopy(self.data);d["min_core"]=13
+        with self.assertRaises(ValueError):m["validate"](d)
+
+    def test_connectors_ui_compatibility(self):
+        old=copy.deepcopy(self.data);old["revision"]=8;old["min_core"]=14;old["modules"]["ui"]["version"]=1;old["modules"]["ui"]["order"]["settings"].remove("connectors")
+        m["upgrade"](old,self.data)
+        d=copy.deepcopy(self.data);d["min_core"]=14
+        with self.assertRaises(ValueError):m["validate"](d)
+        d=copy.deepcopy(self.data);d["modules"]["ui"]["order"]["settings"].remove("connectors")
         with self.assertRaises(ValueError):m["validate"](d)

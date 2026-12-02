@@ -1,0 +1,75 @@
+package io.github.kozeirokodak.eleanor;
+import java.io.*;
+import java.net.*;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+import org.json.JSONObject;
+import javax.net.ssl.HttpsURLConnection;
+
+/** Read-only, explicitly invoked adapters. No model data or user secrets sent. */
+final class ConnectorCatalog {
+    static final String SUPABASE_KEY="sb_publishable_D1jToIHuWpR_UPy2BBe2Ow_Rh1oNnFu";
+    interface Adapter {
+        String id();
+        String name();
+        String target();
+        String description();
+        ProbeResult probe() throws Exception;
+    }
+    static final class ProbeResult {
+        final boolean ok;
+        final String message;
+        ProbeResult(boolean ok,String message){this.ok=ok;this.message=message;}
+    }
+    static final class HttpAdapter implements Adapter {
+        private final String id,name,target,description,url;
+        HttpAdapter(String id,String name,String target,String description,String url){
+            this.id=id;this.name=name;this.target=target;this.description=description;this.url=url;
+        }
+        public String id(){return id;} public String name(){return name;}
+        public String target(){return target;} public String description(){return description;}
+        public ProbeResult probe()throws Exception{
+            HttpsURLConnection c=(HttpsURLConnection)new URL(url).openConnection();
+            c.setInstanceFollowRedirects(false);c.setUseCaches(false);c.setConnectTimeout(5000);c.setReadTimeout(5000);
+            c.setRequestMethod("GET");c.setRequestProperty("Accept","application/json");
+            if("supabase".equals(id))c.setRequestProperty("apikey",SUPABASE_KEY);
+            else if("github".equals(id)){c.setRequestProperty("User-Agent","Eleanor-Android");c.setRequestProperty("X-GitHub-Api-Version","2022-11-28");}
+            try{
+                int status=c.getResponseCode();
+                if(status!=200)return interpret(id,status,"");
+                try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
+                    byte[] b=new byte[2048];int n;while((n=in.read(b))!=-1){if(out.size()+n>65536)throw new IOException("Limite da resposta");out.write(b,0,n);}
+                    return interpret(id,status,new String(out.toByteArray(),StandardCharsets.UTF_8));
+                }
+            }finally{c.disconnect();}
+        }
+    }
+    private static final List<Adapter> AVAILABLE=Collections.unmodifiableList(Arrays.asList(
+        new HttpAdapter("supabase","Supabase","Eleonor · ilbhnyrcgjcljxzaxuvd","Teste da API pública do projeto exclusivo. Sem sessão de usuário ou acesso às tabelas.","https://ilbhnyrcgjcljxzaxuvd.supabase.co/auth/v1/health"),
+        new HttpAdapter("github","GitHub","KozeiroKodak/Eleanor","Consulta pública e somente leitura do repositório. Login e repositórios privados ainda não disponíveis.","https://api.github.com/repos/KozeiroKodak/Eleanor")
+    ));
+    static List<Adapter> available(){return AVAILABLE;}
+    static ProbeResult interpret(String id,int status,String body){
+        if(status==401)return new ProbeResult(false,"HTTP 401 — credencial inválida ou autenticação exigida.");
+        if(status==403)return new ProbeResult(false,"HTTP 403 — acesso negado ou limite da API.");
+        if(status==404)return new ProbeResult(false,"HTTP 404 — projeto ou repositório não encontrado.");
+        if(status==429)return new ProbeResult(false,"HTTP 429 — limite de requisições; tente mais tarde.");
+        if(status>=300&&status<400)return new ProbeResult(false,"Redirecionamento rejeitado por segurança.");
+        if(status!=200)return new ProbeResult(false,"Falha HTTP "+status+".");
+        try{
+            JSONObject j=new JSONObject(body);
+            if("supabase".equals(id)&&"GoTrue".equals(j.optString("name"))&&!j.optString("version").isEmpty())
+                return new ProbeResult(true,"API pública acessível; usuário não autenticado.");
+            if("github".equals(id)&&"KozeiroKodak/Eleanor".equals(j.optString("full_name"))&&j.has("private")&&!j.optBoolean("private",true))
+                return new ProbeResult(true,"Repositório público acessível; usuário não autenticado.");
+        }catch(Exception ignored){}
+        return new ProbeResult(false,"Resposta da API inesperada; conexão não verificada.");
+    }
+    static String error(Exception e){
+        if(e instanceof SocketTimeoutException)return "Tempo limite de conexão.";
+        if(e instanceof UnknownHostException)return "Servidor não localizado; verifique a internet.";
+        if(e instanceof javax.net.ssl.SSLException)return "Falha TLS; conexão segura não estabelecida.";
+        if(e instanceof IOException)return "Falha de rede ou resposta inválida.";
+        return "Não foi possível verificar o conector.";
+    }
+}

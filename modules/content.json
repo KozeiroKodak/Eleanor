@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "revision": 8,
-  "min_core": 14,
+  "revision": 9,
+  "min_core": 15,
   "modules": {
     "brain": {
       "version": 5,
@@ -44,7 +44,7 @@
       "entries": []
     },
     "ui": {
-      "version": 1,
+      "version": 2,
       "order": {
         "home": [
           "title",
@@ -77,6 +77,7 @@
           "camera_select",
           "face_select",
           "points",
+          "connectors",
           "ota_title",
           "ota_check",
           "revert",

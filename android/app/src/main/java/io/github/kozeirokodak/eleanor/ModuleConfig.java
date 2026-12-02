@@ -15,7 +15,7 @@ final class ModuleConfig {
         revision=integer(d,"revision",0,2100000000);minCore=integer(d,"min_core",6,2100000000);
         JSONObject m=d.getJSONObject("modules");
         List<String> names=new ArrayList<>(Arrays.asList(IDS));
-        if(m.has("ui")){if(minCore<13)throw new JSONException("UI requer core 13");names.add("ui");ui=new UiSpec(m.getJSONObject("ui"));integer(m.getJSONObject("ui"),"version",1,2100000000);}
+        if(m.has("ui")){if(minCore<13)throw new JSONException("UI requer core 13");names.add("ui");int uv=integer(m.getJSONObject("ui"),"version",1,2100000000);if(uv>=2&&minCore<15)throw new JSONException("UI v2 requer core 15");ui=new UiSpec(m.getJSONObject("ui"));}
         else ui=UiSpec.defaults();
         if(m.has("runtime")){if(minCore<13)throw new JSONException("Runtime requer core 13");names.add("runtime");runtime=new RuntimeSpec(m.getJSONObject("runtime"));integer(m.getJSONObject("runtime"),"version",1,2100000000);}
         else runtime=RuntimeSpec.defaults();
