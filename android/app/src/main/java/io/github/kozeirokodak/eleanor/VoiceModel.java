@@ -27,7 +27,7 @@ final class VoiceModel {
                     }
                 }
             }
-            if(!new File(tmp,"am/final.mdl").isFile()||!new File(tmp,"conf/model.conf").isFile()||!new File(tmp,"graph/HCLr.fst").isFile())throw new IOException("Modelo incompleto");
+            if(!new File(tmp,"am/final.mdl").isFile()||!new File(tmp,"conf/model.conf").isFile()||(!new File(tmp,"graph/HCLr.fst").isFile()&&!new File(tmp,"graph/HCLG.fst").isFile()))throw new IOException("Modelo incompleto");
             new File(tmp,".ready").createNewFile();
             if(dest.exists())delete(dest);
             if(!tmp.renameTo(dest))throw new IOException("Falha ao ativar modelo");

@@ -21,7 +21,9 @@ public final class MainActivity extends Activity {
     private Spinner cameraMode;
     private VisionController vision;
     private LocalVoice voice;
-    private boolean robotOn,autoListen,voiceTurn;
+    private boolean robotOn,autoListen,listenPending;
+    private int listenTicket;
+    private Switch automatic;
     private int robotGeneration;
     private static final int PERM_CAMERA=61,PERM_MIC=62;
     private TextView status, result;
@@ -160,7 +162,7 @@ public final class MainActivity extends Activity {
     private void infer(){inferMessage(prompt.getText().toString().trim(),false);}
     private void inferMessage(String msg,boolean spoken){
         if(busy)return;
-        if(!Models.file(dir,selected).isFile()){if(spoken)robotStatus.setText("Importe primeiro o Gemma no laboratório");return;}
+        if(!Models.file(dir,selected).isFile()){if(spoken){eyes.state("idle");robotStatus.setText("Importe primeiro o Gemma no laboratório");}return;}
         final int turn=robotGeneration;
         if(msg.isEmpty()||msg.getBytes(StandardCharsets.UTF_8).length>4096){result.setText("Digite uma mensagem de até 4096 bytes.");if(spoken)robotStatus.setText("Mensagem inválida");return;}
         final DeviceProfile p=profile();
@@ -184,7 +186,7 @@ public final class MainActivity extends Activity {
             }catch(Exception|LinkageError e){out="Falha de inferência: "+e.getMessage();}
             final String answer=out;
             if(cancelRequested||destroyed||!foreground){try{NativeEngine.release();}catch(LinkageError ignored){}}
-            runOnUiThread(()->{if(destroyed)return; inference=false; endSampling(); busy=false; result.setText(answer+"\n\n"+p.label()+"\nPSS máximo amostrado: "+peakPss+" MiB | RAM mínima: "+lowestRam+" MiB\nAntes: "+before+"\nDepois: "+ram());refresh();if(spoken&&robotOn&&turn==robotGeneration){if(answer.startsWith("Falha de inferência:")){eyes.state("idle");robotStatus.setText(answer);}else{int split=answer.indexOf("\n\n");String said=split>=0?answer.substring(split+2):answer;robotAnswer.setText(said);if(voice!=null)voice.speak(said);}}if(p.keep&&foreground)handler.postDelayed(idleRelease,p.context==2048?45000:20000);});
+            runOnUiThread(()->{if(destroyed)return; inference=false; endSampling(); busy=false; result.setText(answer+"\n\n"+p.label()+"\nPSS máximo amostrado: "+peakPss+" MiB | RAM mínima: "+lowestRam+" MiB\nAntes: "+before+"\nDepois: "+ram());refresh();if(spoken&&robotOn&&turn==robotGeneration){if(answer.startsWith("Falha de inferência:")){eyes.state("idle");robotStatus.setText(answer);hear.setEnabled(true);}else{int split=answer.indexOf("\n\n");String said=split>=0?answer.substring(split+2):answer;robotAnswer.setText(said);if(voice!=null)voice.speak(said);}}if(p.keep&&foreground)handler.postDelayed(idleRelease,p.context==2048?45000:20000);});
         });
     }
     private boolean granted(String p){return checkSelfPermission(p)==android.content.pm.PackageManager.PERMISSION_GRANTED;}
@@ -199,18 +201,18 @@ public final class MainActivity extends Activity {
         cameraMode=new Spinner(this);ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Câmera frontal","Câmera traseira","Ambas","Câmeras desligadas"});cameraMode.setAdapter(adapter);robot.addView(cameraMode);
         cameraMode.setSelection(Math.max(0,Math.min(3,getPreferences(0).getInt("cameraMode",0))));
         hear=button(robot,"Ouvir minha voz",v->requestListen());
-        Switch automatic=new Switch(this);automatic.setText("Conversação automática");robot.addView(automatic);automatic.setOnCheckedChangeListener((b,on)->{autoListen=on;if(on)requestListen();else if(voice!=null)voice.stop();});
+        automatic=new Switch(this);automatic.setText("Conversação automática");robot.addView(automatic);automatic.setOnCheckedChangeListener((b,on)->{autoListen=on;if(on)requestListen();else {++listenTicket;listenPending=false;if(voice!=null)voice.stop();hear.setEnabled(!busy);eyes.state("idle");robotStatus.setText("Eleonor ligada");}});
         button(robot,"Desligar Eleonor",v->disableRobot());
         container.addView(robot,new FrameLayout.LayoutParams(-1,-1));
         getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         vision=new VisionController(this,new VisionController.Listener(){
             public void status(String text){if(robotOn)cameraStatus.setText(text);}
-            public void attention(float x,float y){if(robotOn)eyes.look(x,y);}
+            public void attention(float x,float y){if(robotOn&&!inference&&!"Ouvindo...".equals(robotStatus.getText().toString()))eyes.look(x,y);}
         });
         voice=new LocalVoice(this,new LocalVoice.Listener(){
-            public void state(String state,String detail){if(robotOn){eyes.state(state);robotStatus.setText(detail);if("listening".equals(state))eyes.look(0,0);}}
-            public void heard(String text){if(robotOn){robotStatus.setText("Você: "+text);prompt.setText(text);inferMessage(text,true);}}
-            public void spoken(){if(robotOn){eyes.state("idle");robotStatus.setText("Eleonor ligada");if(autoListen)handler.postDelayed(()->{if(robotOn&&autoListen)requestListen();},350);}}
+            public void state(String state,String detail){if(robotOn){eyes.state(state);robotStatus.setText(detail);hear.setEnabled(!busy&&!"listening".equals(state)&&!"speaking".equals(state));if("listening".equals(state))eyes.look(0,0);}}
+            public void heard(String text){if(robotOn){hear.setEnabled(false);robotStatus.setText("Você: "+text);prompt.setText(text);inferMessage(text,true);if(!busy)hear.setEnabled(true);}}
+            public void spoken(){if(robotOn){eyes.state("idle");hear.setEnabled(true);robotStatus.setText("Eleonor ligada");if(autoListen){final int g=robotGeneration;handler.postDelayed(()->{if(robotOn&&autoListen&&g==robotGeneration)requestListen();},350);}}}
         });
         cameraMode.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
             public void onNothingSelected(AdapterView<?> p){}
@@ -225,12 +227,12 @@ public final class MainActivity extends Activity {
         vision.start(mode);
     }
     private void requestListen(){
-        if(!robotOn||busy||voice==null)return;
+        if(!robotOn||busy||voice==null||listenPending)return;
         if(!VoiceModel.ready(getFilesDir())){robotStatus.setText("Importe o ZIP Vosk português nas configurações.");return;}
         if(!granted(android.Manifest.permission.RECORD_AUDIO)){requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO},PERM_MIC);return;}
         // Release cached language-model weights before allocating Vosk.
-        final int turn=robotGeneration;robotStatus.setText("Liberando memória para ouvir...");
-        WORK.execute(()->{try{NativeEngine.release();}catch(LinkageError ignored){}runOnUiThread(()->{if(robotOn&&turn==robotGeneration&&!busy&&voice!=null)voice.listen();});});
+        final int turn=robotGeneration,ticket=++listenTicket;listenPending=true;hear.setEnabled(false);robotStatus.setText("Liberando memória para ouvir...");
+        WORK.execute(()->{try{NativeEngine.release();}catch(LinkageError ignored){}runOnUiThread(()->{if(robotOn&&turn==robotGeneration&&ticket==listenTicket&&!busy&&voice!=null){listenPending=false;voice.listen();}});});
     }
     @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] grants){
         super.onRequestPermissionsResult(request,permissions,grants);
@@ -241,7 +243,7 @@ public final class MainActivity extends Activity {
     }
     private void disableRobot(){
         if(!robotOn)return;
-        robotOn=false;robotGeneration++;autoListen=false;
+        robotOn=false;robotGeneration++;autoListen=false;listenPending=false;++listenTicket;
         if(vision!=null){vision.destroy();vision=null;}
         if(voice!=null){voice.close();voice=null;}
         if(inference){cancelRequested=true;try{NativeEngine.cancel();}catch(LinkageError ignored){}}

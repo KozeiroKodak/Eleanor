@@ -25,13 +25,13 @@ final class LocalVoice {
         tts=new TextToSpeech(c,status->main.post(()->{
             if(closed||status!=TextToSpeech.SUCCESS||tts==null)return;
             Set<Voice> voices=tts.getVoices();Voice best=null;
-            if(voices!=null)for(Voice v:voices)if(!v.isNetworkConnectionRequired()&&"pt".equals(v.getLocale().getLanguage())&&"BR".equals(v.getLocale().getCountry())&&!v.getFeatures().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)){if(best==null||v.getQuality()>best.getQuality())best=v;}
+            if(voices!=null)for(Voice v:voices)if(!v.isNetworkConnectionRequired()&&"pt".equals(v.getLocale().getLanguage())&&"BR".equals(v.getLocale().getCountry())&&(v.getFeatures()==null||!v.getFeatures().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED))){if(best==null||v.getQuality()>best.getQuality())best=v;}
             if(best!=null&&tts.setVoice(best)==TextToSpeech.SUCCESS)ttsReady=true;
         }));
         tts.setOnUtteranceProgressListener(new UtteranceProgressListener(){
             public void onStart(String id){}
             public void onDone(String id){done(id);}
-            public void onError(String id){done(id);}
+            public void onError(String id){main.post(()->{if(!closed&&id.equals("eleanor-"+speakingEpoch)&&speakingEpoch==epoch)listener.state("idle","Falha na voz offline.");});}
             private void done(String id){main.post(()->{if(!closed&&id.equals("eleanor-"+speakingEpoch)&&speakingEpoch==epoch)listener.spoken();});}
         });
     }
@@ -43,9 +43,9 @@ final class LocalVoice {
     void close(){closed=true;stop();if(tts!=null){tts.shutdown();tts=null;}worker.shutdown();}
     void speak(String text){
         stop();
-        if(!ttsReady||tts==null){listener.state("idle","Instale uma voz offline pt-BR nas configurações de síntese Android.");listener.spoken();return;}
+        if(!ttsReady||tts==null){listener.state("idle","Instale uma voz offline pt-BR nas configurações de síntese Android.");return;}
         speakingEpoch=epoch;listener.state("speaking","Falando");
-        if(tts.speak(text,TextToSpeech.QUEUE_FLUSH,null,"eleanor-"+speakingEpoch)==TextToSpeech.ERROR){listener.state("idle","Falha de síntese");listener.spoken();}
+        if(tts.speak(text,TextToSpeech.QUEUE_FLUSH,null,"eleanor-"+speakingEpoch)==TextToSpeech.ERROR){listener.state("idle","Falha de síntese");}
     }
     @SuppressLint("MissingPermission")
     void listen(){
