@@ -5,6 +5,7 @@ import java.nio.charset.StandardCharsets;
 final class ModuleConfig {
     static final String[] IDS={"brain","eyes","vision","voice","knowledge"};
     final long revision;final int minCore;final String prompt;
+    final boolean plainGemma,cognitiveRetry;final int memoryTurns;
     final float smoothing,travelX,travelY,rate,pitch,confidenceMin,whisperVadDb,vadThreshold,bargeThreshold;
     final boolean audioFilters;
     final int blinkMs,holdMs,color,intervalMs,faceHoldMs,alternateMs,listenMs,startSilenceMs,endSilenceMs,whisperThreadsMax;
@@ -20,7 +21,12 @@ final class ModuleConfig {
         else runtime=RuntimeSpec.defaults();
         keys(m,names.toArray(new String[0]));
         for(String id:IDS)integer(m.getJSONObject(id),"version",0,2100000000);
-        JSONObject b=m.getJSONObject("brain");keys(b,"version","prompt");prompt=string(b,"prompt",1,1024);
+        JSONObject b=m.getJSONObject("brain");
+        boolean cognitive=b.has("plain_gemma")||b.has("retry")||b.has("memory_turns");
+        if(cognitive){if(minCore<14)throw new JSONException("Cognição requer core 14");keys(b,"version","prompt","plain_gemma","retry","memory_turns");}
+        else keys(b,"version","prompt");
+        prompt=string(b,"prompt",1,1024);plainGemma=cognitive&&integer(b,"plain_gemma",0,1)==1;
+        cognitiveRetry=cognitive&&integer(b,"retry",0,1)==1;memoryTurns=cognitive?integer(b,"memory_turns",0,1):0;
         JSONObject e=m.getJSONObject("eyes");keys(e,"version","smoothing","blink_ms","hold_ms","travel_x","travel_y","color");
         smoothing=number(e,"smoothing",.08,.5);blinkMs=integer(e,"blink_ms",2000,15000);holdMs=integer(e,"hold_ms",500,5000);
         travelX=number(e,"travel_x",.1,.65);travelY=number(e,"travel_y",.1,.55);

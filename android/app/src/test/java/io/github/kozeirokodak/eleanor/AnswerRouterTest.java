@@ -7,6 +7,10 @@ public class AnswerRouterTest {
     private AnswerRouter.Answer a(String q){return AnswerRouter.route(q,now);}
     @Test public void actualReportedWeather(){assertEquals("Limite de informação",a("qual o clima de hoje?").source);assertTrue(a("vai chover amanhã?").text.contains("offline"));}
     @Test public void generalWeatherNotBlocked(){assertNull(a("Por que chove?"));assertNull(a("O que é clima?"));}
+    @Test public void weatherExplanations(){
+        for(String q:new String[]{"Como a chuva se forma?","Como funciona a temperatura?","Como ocorre a condensação da chuva?","Eleonor, como se forma a chuva?","Me explique o clima."}) assertNull(q,a(q));
+        for(String q:new String[]{"Como está o tempo hoje?","Qual a temperatura em Porto Alegre?","Vai chover amanhã?"}) assertEquals(q,"Limite de informação",a(q).source);
+    }
     @Test public void reportedArithmetic(){assertEquals("O resultado é -530.",a("quanto é 27-557").text);}
     @Test public void precedence(){assertEquals("O resultado é 14.",a("calcule 2+3*4").text);assertEquals("O resultado é 20.",a("calcule (2+3)*4").text);}
     @Test public void spokenOps(){assertEquals("O resultado é 4.",a("quanto é 8 dividido por 2").text);}

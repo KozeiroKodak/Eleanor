@@ -54,9 +54,10 @@ public final class MainActivity extends Activity {
     private volatile boolean foreground;
     private boolean autoOtaInFlight;
     private ModuleStore modules;
+    private final CognitiveTurn cognition=new CognitiveTurn();
     private ModuleConfig config(){return modules==null?ModuleConfig.defaults():modules.config();}
-    private void acceptModules(String envelope){if(modules==null||envelope==null||robotOn||busy||!foreground)return;try{if(modules.activate(envelope)){releaseLater();applyUi();refresh();maintenance("Conteúdo OTA atualizado sem reinstalar: "+modules.label());if(!otaMessage.startsWith("OTA: erro"))otaMessage="OTA: conteúdo aplicado — "+modules.label();}}catch(Exception e){otaMessage="OTA: erro — módulos: "+e.getMessage();maintenance(otaMessage);}}
-    private void recoverModules(boolean restore){if(modules==null||busy||robotOn)return;try{boolean changed=restore?modules.restore():modules.rollback();if(changed)releaseLater();applyUi();refresh();maintenance(changed?modules.label():"Nenhuma revisão para "+(restore?"restaurar":"reverter"));}catch(Exception e){maintenance("Módulos: "+e.getMessage());}}
+    private void acceptModules(String envelope){if(modules==null||envelope==null||robotOn||busy||!foreground)return;try{if(modules.activate(envelope)){cognition.clear();releaseLater();applyUi();refresh();maintenance("Conteúdo OTA atualizado sem reinstalar: "+modules.label());if(!otaMessage.startsWith("OTA: erro"))otaMessage="OTA: conteúdo aplicado — "+modules.label();}}catch(Exception e){otaMessage="OTA: erro — módulos: "+e.getMessage();maintenance(otaMessage);}}
+    private void recoverModules(boolean restore){if(modules==null||busy||robotOn)return;try{boolean changed=restore?modules.restore():modules.rollback();if(changed){cognition.clear();releaseLater();}applyUi();refresh();maintenance(changed?modules.label():"Nenhuma revisão para "+(restore?"restaurar":"reverter"));}catch(Exception e){maintenance("Módulos: "+e.getMessage());}}
     private long lastOtaNotice;
     private final Runnable autoOta=new Runnable(){public void run(){if(!foreground||destroyed)return;if(!autoOtaInFlight&&!otaDownloading)checkOtaQuietly();handler.postDelayed(this,120000);}};
     private void beginSampling(){
@@ -116,7 +117,7 @@ public final class MainActivity extends Activity {
             Models.Quant[] choices=Models.Quant.values();String[] labels=new String[choices.length];
             for(int i=0;i<choices.length;i++)labels[i]=choices[i].label+(Models.file(dir,choices[i]).isFile()?" — importado":" — não importado");
             new AlertDialog.Builder(this).setTitle("Modelo de inteligência").setSingleChoiceItems(labels,selected.ordinal(),(d,w)->{
-                if(!busy&&selected!=choices[w]){releaseLater();selected=choices[w];save();refresh();}d.dismiss();
+                if(!busy&&selected!=choices[w]){cognition.clear();releaseLater();selected=choices[w];save();refresh();}d.dismiss();
             }).setNegativeButton("Cancelar",null).show();
         });
         import4=button(options,"Importar Gemma Q4_K_M",v->pick(PICK4));
@@ -283,7 +284,7 @@ public final class MainActivity extends Activity {
                 NativeEngine.release(); Models.install(in,dir,q); ok=true; message="Importação validada: "+q.label;
             }catch(Exception|LinkageError e){message="Falha na importação: "+e.getMessage();}
             final String msg=message; final boolean success=ok;
-            runOnUiThread(()->{if(destroyed)return; if(success){selected=q;save();} busy=false; maintenance(msg);refresh();});
+            runOnUiThread(()->{if(destroyed)return; if(success){cognition.clear();selected=q;save();} busy=false; maintenance(msg);refresh();});
         });
     }
     private void checkOtaQuietly(){requestOta(false);}
@@ -354,9 +355,14 @@ public final class MainActivity extends Activity {
         if(msg.isEmpty()||msg.getBytes(StandardCharsets.UTF_8).length>4096){result.setText("Digite uma mensagem de até 4096 bytes.");if(spoken)robotStatus.setText("Mensagem inválida");return;}
         final ModuleConfig cfg=config();
         final long routedStart=android.os.SystemClock.elapsedRealtime();
-        AnswerRouter.Answer local=AnswerRouter.route(msg,java.time.ZonedDateTime.now());
+        final String original=CognitiveTurn.clean(msg).isEmpty()?msg:CognitiveTurn.clean(msg);
+        final String modelKey=selected.name();
+        final boolean remember=cfg.memoryTurns>0;
+        final String contextual=cognition.contextualize(original,routedStart,modelKey,cfg.revision,remember);
+        AnswerRouter.Answer local=AnswerRouter.route(original,java.time.ZonedDateTime.now());
         if(local==null){String known=cfg.knowledge.get(AnswerRouter.normalize(msg));if(known!=null)local=new AnswerRouter.Answer(known,"Conhecimento local assinado");}
         if(local!=null){
+            cognition.remember(original,local.source.equals("Limite de informação")||local.source.equals("Limite de visão")?null:local.text,routedStart,modelKey,cfg.revision,remember);
             result.setText("Fonte: "+local.source+" | "+(android.os.SystemClock.elapsedRealtime()-routedStart)+" ms\n\n"+local.text);
             if(spoken&&robotOn&&turn==robotGeneration){robotAnswer.setText(local.text);if(voice!=null)voice.speak(local.text);}
             return;
@@ -375,16 +381,36 @@ public final class MainActivity extends Activity {
             try{
                 NativeEngine.reset();
                 if(cancelRequested||destroyed)throw new IllegalStateException("Cancelado");
-                byte[] response=NativeEngine.run(model.getAbsolutePath().getBytes(StandardCharsets.UTF_8),msg.getBytes(StandardCharsets.UTF_8),cfg.prompt.getBytes(StandardCharsets.UTF_8),p.threads,p.batchThreads,p.context,p.batch,p.limit,p.keep,chosen.qwen(),partial->{
+                String modelInput=contextual;
+                // Economy profile may not have enough context for history; use original in that case.
+                if(p.context==512&&modelInput.getBytes(StandardCharsets.UTF_8).length>300)modelInput=original;
+                final String firstInput=modelInput;
+                boolean plain=cfg.plainGemma&&!chosen.qwen();
+                byte[] response=NativeEngine.run(model.getAbsolutePath().getBytes(StandardCharsets.UTF_8),firstInput.getBytes(StandardCharsets.UTF_8),cfg.prompt.getBytes(StandardCharsets.UTF_8),p.threads,p.batchThreads,p.context,p.batch,p.limit,p.keep,chosen.qwen(),plain,partial->{
                     String text=new String(partial,StandardCharsets.UTF_8);
                     runOnUiThread(()->{if(!destroyed&&inference){result.setText(text);if(spoken&&robotOn&&turn==robotGeneration)robotAnswer.setText(text);}});
                 });
                 if(cancelRequested||destroyed)throw new IllegalStateException("Cancelado");
                 out=new String(response,StandardCharsets.UTF_8);
+                String firstBody=CognitiveTurn.body(out);
+                String alternative=CognitiveTurn.simplified(original);
+                // One recovery only, on a general question and no useful first answer. Never force a factual guess.
+                if(cfg.cognitiveRetry&&CognitiveTurn.general(original)&&firstInput.equals(original)&&CognitiveTurn.weak(firstBody,original)
+                        &&(!chosen.qwen()||!alternative.equals(original))&&!cancelRequested&&!destroyed&&foreground){
+                    DeviceProfile retryProfile=profile();
+                    if(retryProfile.allowed){
+                        try{
+                            byte[] retry=NativeEngine.run(model.getAbsolutePath().getBytes(StandardCharsets.UTF_8),alternative.getBytes(StandardCharsets.UTF_8),cfg.prompt.getBytes(StandardCharsets.UTF_8),retryProfile.threads,retryProfile.batchThreads,retryProfile.context,retryProfile.batch,retryProfile.limit,retryProfile.keep,chosen.qwen(),!plain&&!chosen.qwen(),null);
+                            String candidate=new String(retry,StandardCharsets.UTF_8);
+                            if(!CognitiveTurn.weak(CognitiveTurn.body(candidate),alternative))out=candidate.replaceFirst("\\n\\n"," | Recuperação: 1 tentativa (não verificada)\n\n");
+                        }catch(Exception recoveryError){if(cancelRequested||destroyed)throw recoveryError;}
+                    }
+                }
+                if(cancelRequested||destroyed)throw new IllegalStateException("Cancelado");
             }catch(Exception|LinkageError|OutOfMemoryError e){out="Falha de inferência: "+e.getClass().getSimpleName()+": "+e.getMessage();}
             final String answer=out;
             if(cancelRequested||destroyed||!foreground){try{NativeEngine.release();}catch(LinkageError ignored){}}
-            runOnUiThread(()->{if(destroyed)return; inference=false; endSampling(); busy=false; result.setText("Fonte: "+chosen.label+" local — resposta não verificada\n"+answer+"\n\n"+p.label()+"\nPSS máximo amostrado: "+peakPss+" MiB | RAM mínima: "+lowestRam+" MiB\nAntes: "+before+"\nDepois: "+ram());refresh();if(spoken&&robotOn&&turn==robotGeneration){if(answer.startsWith("Falha de inferência:")){eyes.state("idle");robotStatus.setText(answer);hear.setEnabled(true);}else{int split=answer.indexOf("\n\n");String said=split>=0?answer.substring(split+2):answer;robotAnswer.setText(said);if(voice!=null)voice.speak(said);}}if(p.keep&&foreground)handler.postDelayed(idleRelease,chosen.qwen()?cfg.runtime.qwenCacheMs:Math.min(cfg.runtime.gemmaCacheMs,p.context==2048?45000:20000));});
+            runOnUiThread(()->{if(destroyed)return; inference=false; endSampling(); busy=false; if(foreground&&!cancelRequested&&!answer.startsWith("Falha de inferência:")&&(!spoken||robotOn&&turn==robotGeneration))cognition.remember(original,null,android.os.SystemClock.elapsedRealtime(),modelKey,cfg.revision,remember); result.setText("Fonte: "+chosen.label+" local — resposta não verificada\n"+answer+"\n\n"+p.label()+"\nPSS máximo amostrado: "+peakPss+" MiB | RAM mínima: "+lowestRam+" MiB\nAntes: "+before+"\nDepois: "+ram());refresh();if(spoken&&robotOn&&turn==robotGeneration){if(answer.startsWith("Falha de inferência:")){eyes.state("idle");robotStatus.setText(answer);hear.setEnabled(true);}else{int split=answer.indexOf("\n\n");String said=split>=0?answer.substring(split+2):answer;robotAnswer.setText(said);if(voice!=null)voice.speak(said);}}if(p.keep&&foreground)handler.postDelayed(idleRelease,chosen.qwen()?cfg.runtime.qwenCacheMs:Math.min(cfg.runtime.gemmaCacheMs,p.context==2048?45000:20000));});
         });
     }
     private boolean granted(String p){return checkSelfPermission(p)==android.content.pm.PackageManager.PERMISSION_GRANTED;}
@@ -393,7 +419,7 @@ public final class MainActivity extends Activity {
     }
     private void enableRobot(){
         if(robotOn||busy)return;
-        robotOn=true;robotGeneration++;autoListen=false;settingsOpen=false;home.setVisibility(View.GONE);settings.setVisibility(View.GONE);
+        cognition.clear();robotOn=true;robotGeneration++;autoListen=false;settingsOpen=false;home.setVisibility(View.GONE);settings.setVisibility(View.GONE);
         robot=new LinearLayout(this);robot.setOrientation(LinearLayout.VERTICAL);robot.setBackgroundColor(android.graphics.Color.BLACK);
         eyes=new EyesView(this,config());robot.addView(eyes,new LinearLayout.LayoutParams(-1,0,1f));
         // Keep the original live test controls in the robot; scroll only if the screen is too short.
@@ -535,7 +561,7 @@ public final class MainActivity extends Activity {
     }
     private void disableRobot(){
         if(!robotOn)return;
-        robotOn=false;robotGeneration++;autoListen=false;listenPending=false;confirmingSpeech=false;++listenTicket;
+        cognition.clear();robotOn=false;robotGeneration++;autoListen=false;listenPending=false;confirmingSpeech=false;++listenTicket;
         if(vision!=null){vision.destroy();vision=null;}
         if(voice!=null){voice.close();voice=null;}
         if(inference){cancelRequested=true;try{NativeEngine.cancel();}catch(LinkageError ignored){}}
@@ -548,7 +574,7 @@ public final class MainActivity extends Activity {
     @Override public void onBackPressed(){if(robotOn)disableRobot();else if(settingsOpen)showHome();else super.onBackPressed();}
     private void releaseLater(){handler.removeCallbacks(idleRelease);WORK.execute(()->{try{NativeEngine.release();}catch(LinkageError ignored){}});}
     @Override protected void onStart(){super.onStart();foreground=true;handler.removeCallbacks(autoOta);handler.postDelayed(autoOta,1500);handler.post(this::drainOta);}
-    @Override protected void onStop(){foreground=false;handler.removeCallbacks(autoOta);if(robotOn)disableRobot();releaseLater();super.onStop();}
+    @Override protected void onStop(){cognition.clear();foreground=false;handler.removeCallbacks(autoOta);if(robotOn)disableRobot();releaseLater();super.onStop();}
     @Override public void onTrimMemory(int level){
         super.onTrimMemory(level);
         if(level>=TRIM_MEMORY_RUNNING_LOW){

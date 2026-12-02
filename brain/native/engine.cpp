@@ -60,7 +60,7 @@ Result generate(const std::string& path,const std::string& user,Profile p,std::a
     if (!tmpl) throw std::runtime_error("Missing chat template");
     const std::string instruction=policy.empty()?"Responda somente à pergunta abaixo, em português brasileiro. Seja breve. Não invente fatos. Se não souber, diga que não sabe. Não se apresente sem ser perguntada.":policy;
     if(instruction.size()>1024)throw std::runtime_error("Invalid policy length");
-    std::string content=instruction+"\nPergunta: "+user+"\nResposta:";
+    std::string content=p.plain_gemma ? instruction+"\n\n"+user : instruction+"\nPergunta: "+user+"\nResposta:";
     // Gemma does not accept a separate system role; Qwen uses ChatML system/user.
     llama_chat_message msg[2]={{"user",content.c_str()},{"user",user.c_str()}};
     if(p.qwen){msg[0]={"system",instruction.c_str()};}

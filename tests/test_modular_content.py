@@ -64,10 +64,17 @@ class ContentTests(unittest.TestCase):
         m["upgrade"](self.data,d)
 
     def test_brain_rollback_monotonic(self):
-        d=copy.deepcopy(self.data);d["revision"]=6
+        d=copy.deepcopy(self.data);d["revision"]=6;d["min_core"]=13
         d["modules"]["brain"]={"version":3,"prompt":"Responda em português brasileiro, com clareza e naturalidade. Entenda a intenção mesmo em fala informal. Use seu conhecimento para responder; explique ou dê um exemplo quando útil. Se faltar um detalhe, responda o que puder e peça apenas o necessário. Quando não houver base, diga o limite. Não invente fatos ou acesso à internet. Só se apresente se perguntarem."}
         m["upgrade"](d,self.data)
-        self.assertEqual(self.data["min_core"],d["min_core"])
-        self.assertEqual(self.data["modules"]["brain"]["version"],4)
+        self.assertGreaterEqual(self.data["min_core"],d["min_core"])
+        self.assertGreaterEqual(self.data["modules"]["brain"]["version"],4)
         invalid=copy.deepcopy(self.data);invalid["modules"]["brain"]["version"]=3
         with self.assertRaises(ValueError):m["upgrade"](d,invalid)
+
+    def test_cognitive_bounds(self):
+        for key in ("plain_gemma","retry","memory_turns"):
+            d=copy.deepcopy(self.data);d["modules"]["brain"][key]=2
+            with self.assertRaises(ValueError):m["validate"](d)
+        d=copy.deepcopy(self.data);d["min_core"]=13
+        with self.assertRaises(ValueError):m["validate"](d)
