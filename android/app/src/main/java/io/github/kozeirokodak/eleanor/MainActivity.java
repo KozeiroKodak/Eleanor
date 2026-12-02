@@ -12,7 +12,7 @@ import java.util.concurrent.*;
 public final class MainActivity extends Activity {
     private static final ExecutorService WORK=Executors.newSingleThreadExecutor();
     private static final ExecutorService OTA_CHECK=Executors.newSingleThreadExecutor();
-    private static final int PICK4=41, PICK8=42, PICK_VOICE=43, PICK_TINY=44,PICK_BASE=45,PICK_SMALL=46;
+    private static final int PICK4=41, PICK8=42, PICK_VOICE=43, PICK_TINY=44,PICK_BASE=45,PICK_SMALL=46,PICK_QWEN=47;
     private ScrollView settings;
     private android.widget.FrameLayout container;
     private LinearLayout robot;
@@ -33,7 +33,7 @@ public final class MainActivity extends Activity {
     private static final int PERM_CAMERA=61,PERM_MIC=62;
     private TextView status, result;
     private EditText prompt;
-    private Button import4,import8,choose,run,stop,ota;
+    private Button import4,import8,importQwen,choose,run,stop,ota;
     private volatile boolean busy, destroyed, cancelRequested, inference;
     private final Handler handler=new Handler(Looper.getMainLooper());
     private volatile long peakPss,lowestRam;
@@ -88,7 +88,14 @@ public final class MainActivity extends Activity {
         CheckBox reviewVoice=new CheckBox(this);reviewVoice.setText("Conferir toda transcrição antes de enviar");reviewVoice.setChecked(getPreferences(0).getBoolean("reviewSpeech",true));root.addView(reviewVoice);reviewVoice.setOnCheckedChangeListener((b,on)->getPreferences(0).edit().putBoolean("reviewSpeech",on).apply());
         import4=button(root,"Importar Gemma Q4_K_M",v->pick(PICK4));
         import8=button(root,"Importar Gemma Q8_0",v->pick(PICK8));
-        choose=button(root,"Alternar modelo",v->{ releaseLater(); selected=selected==Models.Quant.Q4_K_M?Models.Quant.Q8_0:Models.Quant.Q4_K_M; save(); refresh(); });
+        importQwen=button(root,"Importar Qwen2.5-Coder 1.5B Q4_K_M",v->pick(PICK_QWEN));
+        choose=button(root,"Selecionar modelo de inteligência",v->{
+            Models.Quant[] choices=Models.Quant.values();String[] labels=new String[choices.length];
+            for(int i=0;i<choices.length;i++)labels[i]=choices[i].label+(Models.file(dir,choices[i]).isFile()?" — importado":" — não importado");
+            new AlertDialog.Builder(this).setTitle("Modelo de inteligência").setSingleChoiceItems(labels,selected.ordinal(),(d,w)->{
+                if(!busy&&selected!=choices[w]){releaseLater();selected=choices[w];save();refresh();}d.dismiss();
+            }).setNegativeButton("Cancelar",null).show();
+        });
         prompt=new EditText(this); prompt.setHint("Mensagem em português"); prompt.setMinLines(2); root.addView(prompt);
         run=button(root,"Executar inferência offline",v->infer());
         stop=button(root,"Cancelar inferência",v->{cancelRequested=true;try{NativeEngine.cancel();}catch(LinkageError ignored){}});
@@ -108,12 +115,12 @@ public final class MainActivity extends Activity {
         ((ActivityManager)getSystemService(ACTIVITY_SERVICE)).getMemoryInfo(m);
         return "RAM disponível: "+m.availMem/1048576+" MiB / "+m.totalMem/1048576+" MiB | PSS: "+Debug.getPss()/1024+" MiB";
     }
-    private DeviceProfile profile(){return DeviceStats.profile(this,selected==Models.Quant.Q8_0);}
+    private DeviceProfile profile(){return DeviceStats.profile(this,selected);}
     private String installedVersion(){try{return getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(Exception e){return "?";}}
     private void refresh(){
         boolean ready=Models.file(dir,selected).isFile();
-        status.setText("Versão "+installedVersion()+"\n"+(modules==null?"Conteúdo padrão":modules.label())+"\n"+selected.name()+" | "+(ready?"Importado":"Importe o GGUF correspondente")+"\n"+ram()+"\nABI: "+String.join(", ",Build.SUPPORTED_ABIS)+"\n"+profile().label());
-        import4.setEnabled(!busy); import8.setEnabled(!busy); choose.setEnabled(!busy); run.setEnabled(!busy);
+        status.setText("Versão "+installedVersion()+"\n"+(modules==null?"Conteúdo padrão":modules.label())+"\n"+selected.label+" | "+(ready?"Importado":"Importe o GGUF correspondente")+"\n"+ram()+"\nABI: "+String.join(", ",Build.SUPPORTED_ABIS)+"\n"+profile().label());
+        import4.setEnabled(!busy); import8.setEnabled(!busy); importQwen.setEnabled(!busy); choose.setEnabled(!busy); run.setEnabled(!busy);
         stop.setEnabled(busy); ota.setEnabled(!busy); power.setEnabled(!busy);voiceImport.setEnabled(!busy);whisperImport.setEnabled(!busy);
         StringBuilder imported=new StringBuilder("Whisper: ");for(SpeechModels.Choice c:SpeechModels.Choice.values())if(c.whisper())imported.append(c.name()).append(SpeechModels.ready(getFilesDir(),c)?" ✓ ":" — ");whisperImport.setText("Importar Whisper\n"+imported);
         voiceImport.setText(VoiceModel.ready(getFilesDir())?"Voz offline importada — substituir ZIP":"Importar voz offline (Vosk PT ZIP)");
@@ -140,14 +147,14 @@ public final class MainActivity extends Activity {
                 WORK.execute(()->{String msg;try(InputStream in=getContentResolver().openInputStream(uri)){if(in==null)throw new IOException("Arquivo indisponível");VoiceModel.install(in,getFilesDir());msg="Modelo de voz importado.";}catch(Exception e){msg="Voz: "+e.getMessage();}final String s=msg;runOnUiThread(()->{if(!destroyed){busy=false;result.setText(s);refresh();}});});
             }return;
         }
-        if(code!=RESULT_OK||data==null||data.getData()==null||busy||(request!=PICK4&&request!=PICK8))return;
-        final Uri uri=data.getData(); final Models.Quant q=request==PICK4?Models.Quant.Q4_K_M:Models.Quant.Q8_0;
+        if(code!=RESULT_OK||data==null||data.getData()==null||busy||(request!=PICK4&&request!=PICK8&&request!=PICK_QWEN))return;
+        final Uri uri=data.getData(); final Models.Quant q=request==PICK4?Models.Quant.Q4_K_M:request==PICK8?Models.Quant.Q8_0:Models.Quant.QWEN_CODER_Q4_K_M;
         busy=true; refresh(); stop.setEnabled(false); result.setText("Verificando e importando GGUF...");
         WORK.execute(()->{
             String message; boolean ok=false;
             try(InputStream in=getContentResolver().openInputStream(uri)){
                 if(in==null)throw new IOException("Arquivo indisponível");
-                NativeEngine.release(); Models.install(in,dir,q); ok=true; message="Importação validada: "+q.name();
+                NativeEngine.release(); Models.install(in,dir,q); ok=true; message="Importação validada: "+q.label;
             }catch(Exception|LinkageError e){message="Falha na importação: "+e.getMessage();}
             final String msg=message; final boolean success=ok;
             runOnUiThread(()->{if(destroyed)return; if(success){selected=q;save();} busy=false; result.setText(msg);refresh();});
@@ -222,10 +229,11 @@ public final class MainActivity extends Activity {
             if(spoken&&robotOn&&turn==robotGeneration){robotAnswer.setText(local.text);if(voice!=null)voice.speak(local.text);}
             return;
         }
-        if(!Models.file(dir,selected).isFile()){if(spoken){eyes.state("idle");robotStatus.setText("Importe primeiro o Gemma no laboratório");}else result.setText("Importe primeiro o Gemma.");return;}
+        if(!Models.file(dir,selected).isFile()){String missing="Importe "+selected.label+" no laboratório.";result.setText(missing);if(spoken){eyes.state("idle");robotStatus.setText(missing);}return;}
         final DeviceProfile p=profile();
-        if(!p.allowed){result.setText("RAM ou temperatura fora do limite. Feche outros aplicativos ou aguarde esfriar. Selecione Q4 se disponível.");if(spoken){eyes.state("idle");robotStatus.setText("RAM/temperatura fora do limite.");}return;}
-        final File model=Models.file(dir,selected); final String before=ram();
+        if(!p.allowed){String blocked=selected.qwen()?"Qwen requer processo 64-bit, RAM total >= 3072 MiB e livre >= "+p.minMiB+" MiB, sem pressão crítica de RAM/temperatura. Selecione Gemma para aparelhos menores.":"RAM ou temperatura fora do limite. Feche outros aplicativos ou aguarde esfriar. Selecione Gemma Q4 se disponível.";result.setText(blocked);if(spoken){eyes.state("idle");robotStatus.setText(blocked);}return;}
+        final Models.Quant chosen=selected;
+        final File model=Models.file(dir,chosen); final String before=ram();
         ActivityManager.MemoryInfo initial=new ActivityManager.MemoryInfo();((ActivityManager)getSystemService(ACTIVITY_SERVICE)).getMemoryInfo(initial);
         peakPss=Debug.getPss()/1024;lowestRam=initial.availMem/1048576;
         if(spoken){eyes.state("thinking");robotStatus.setText("Pensando...");robotAnswer.setText("");}
@@ -235,16 +243,16 @@ public final class MainActivity extends Activity {
             try{
                 NativeEngine.reset();
                 if(cancelRequested||destroyed)throw new IllegalStateException("Cancelado");
-                byte[] response=NativeEngine.run(model.getAbsolutePath().getBytes(StandardCharsets.UTF_8),msg.getBytes(StandardCharsets.UTF_8),cfg.prompt.getBytes(StandardCharsets.UTF_8),p.threads,p.batchThreads,p.context,p.batch,p.limit,p.keep,partial->{
+                byte[] response=NativeEngine.run(model.getAbsolutePath().getBytes(StandardCharsets.UTF_8),msg.getBytes(StandardCharsets.UTF_8),cfg.prompt.getBytes(StandardCharsets.UTF_8),p.threads,p.batchThreads,p.context,p.batch,p.limit,p.keep,chosen.qwen(),partial->{
                     String text=new String(partial,StandardCharsets.UTF_8);
                     runOnUiThread(()->{if(!destroyed&&inference){result.setText(text);if(spoken&&robotOn&&turn==robotGeneration)robotAnswer.setText(text);}});
                 });
                 if(cancelRequested||destroyed)throw new IllegalStateException("Cancelado");
                 out=new String(response,StandardCharsets.UTF_8);
-            }catch(Exception|LinkageError e){out="Falha de inferência: "+e.getMessage();}
+            }catch(Exception|LinkageError|OutOfMemoryError e){out="Falha de inferência: "+e.getClass().getSimpleName()+": "+e.getMessage();}
             final String answer=out;
             if(cancelRequested||destroyed||!foreground){try{NativeEngine.release();}catch(LinkageError ignored){}}
-            runOnUiThread(()->{if(destroyed)return; inference=false; endSampling(); busy=false; result.setText("Fonte: Gemma local — resposta não verificada\n"+answer+"\n\n"+p.label()+"\nPSS máximo amostrado: "+peakPss+" MiB | RAM mínima: "+lowestRam+" MiB\nAntes: "+before+"\nDepois: "+ram());refresh();if(spoken&&robotOn&&turn==robotGeneration){if(answer.startsWith("Falha de inferência:")){eyes.state("idle");robotStatus.setText(answer);hear.setEnabled(true);}else{int split=answer.indexOf("\n\n");String said=split>=0?answer.substring(split+2):answer;robotAnswer.setText(said);if(voice!=null)voice.speak(said);}}if(p.keep&&foreground)handler.postDelayed(idleRelease,p.context==2048?45000:20000);});
+            runOnUiThread(()->{if(destroyed)return; inference=false; endSampling(); busy=false; result.setText("Fonte: "+chosen.label+" local — resposta não verificada\n"+answer+"\n\n"+p.label()+"\nPSS máximo amostrado: "+peakPss+" MiB | RAM mínima: "+lowestRam+" MiB\nAntes: "+before+"\nDepois: "+ram());refresh();if(spoken&&robotOn&&turn==robotGeneration){if(answer.startsWith("Falha de inferência:")){eyes.state("idle");robotStatus.setText(answer);hear.setEnabled(true);}else{int split=answer.indexOf("\n\n");String said=split>=0?answer.substring(split+2):answer;robotAnswer.setText(said);if(voice!=null)voice.speak(said);}}if(p.keep&&foreground)handler.postDelayed(idleRelease,p.context==2048?45000:20000);});
         });
     }
     private boolean granted(String p){return checkSelfPermission(p)==android.content.pm.PackageManager.PERMISSION_GRANTED;}

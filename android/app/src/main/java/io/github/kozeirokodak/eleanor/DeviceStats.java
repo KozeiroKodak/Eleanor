@@ -20,10 +20,11 @@ final class DeviceStats {
         int fast=0;for(long v:freqs)if(v>=max*0.85)fast++;
         return Math.max(1,fast);
     }
-    static DeviceProfile profile(Context c,boolean q8){
+    static DeviceProfile profile(Context c,Models.Quant model){
         ActivityManager a=(ActivityManager)c.getSystemService(Context.ACTIVITY_SERVICE);
         ActivityManager.MemoryInfo m=new ActivityManager.MemoryInfo();a.getMemoryInfo(m);
         PowerManager p=(PowerManager)c.getSystemService(Context.POWER_SERVICE);
-        return DeviceProfile.choose(m.totalMem/1048576,m.availMem/1048576,cores(),fastCores(),m.lowMemory,p.isPowerSaveMode(),p.getCurrentThermalStatus(),q8,Process.is64Bit());
+        if(model.qwen())return DeviceProfile.chooseQwen(m.totalMem/1048576,m.availMem/1048576,cores(),fastCores(),m.lowMemory,p.isPowerSaveMode(),p.getCurrentThermalStatus(),Process.is64Bit());
+        return DeviceProfile.choose(m.totalMem/1048576,m.availMem/1048576,cores(),fastCores(),m.lowMemory,p.isPowerSaveMode(),p.getCurrentThermalStatus(),model==Models.Quant.Q8_0,Process.is64Bit());
     }
 }
