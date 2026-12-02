@@ -32,7 +32,10 @@ def validate_runtime(s):
     require(s["context_max"] in (512,1024,2048) and s["batch_max"] in (32,64,128,256),"invalid runtime profile")
 INTEGRATION_LABELS=set(["plugins_title","plugins_back","plugins_intro","wikipedia_name","wikipedia_help","duckduckgo_name","duckduckgo_help","openmeteo_name","openmeteo_help","gemini_name","gemini_help","city","diagnostic_help","connectors_title","connectors_back","connectors_intro","active","available","empty","all_added","future_title","future_help","supabase_name","supabase_help","github_name","github_help","add","remove","test"])
 def validate_integrations(i):
-    keys(i,"version","plugin_order","research_order","connector_order","diagnostics","labels","connect_ms","read_ms","ota_poll_ms")
+    fields=("version","plugin_order","research_order","connector_order","diagnostics","labels","connect_ms","read_ms","ota_poll_ms")
+    if "general_policy" in i:
+        keys(i,*fields,"general_policy");integer(i,"version",2,2100000000);require(i["general_policy"] in ("enabled","disabled"),"invalid Gemini general policy")
+    else: keys(i,*fields)
     integer(i,"version",1,2100000000);integer(i,"connect_ms",2000,10000);integer(i,"read_ms",3000,15000);integer(i,"ota_poll_ms",120000,900000)
     for k,expected in (("plugin_order",["wikipedia","duckduckgo","openmeteo","gemini"]),("research_order",["wikipedia","duckduckgo","gemini"]),("connector_order",["supabase","github"])):
         a=i[k];require(type(a) is list and all(type(x) is str for x in a) and sorted(a)==sorted(expected),"invalid adapter order")
@@ -68,6 +71,7 @@ def validate(d):
     if "runtime" in m: validate_runtime(m["runtime"])
     if "integrations" in m:
         require(d["min_core"]>=19,"integrations need core 19");validate_integrations(m["integrations"])
+        if "general_policy" in m["integrations"]: require(d["min_core"]>=20,"Gemini general needs core 20")
     if "catalog" in m:
         require(d["min_core"]>=19,"catalog needs core 19");validate_catalog(m["catalog"])
     for k in IDS: integer(m[k],"version",1,2100000000)

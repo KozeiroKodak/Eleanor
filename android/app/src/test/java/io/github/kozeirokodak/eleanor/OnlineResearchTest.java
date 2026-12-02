@@ -3,6 +3,12 @@ import org.json.*;
 import org.junit.Test;
 import static org.junit.Assert.*;
 public class OnlineResearchTest{
+ @Test public void generalSeparateFromSearch()throws Exception{
+   JSONObject response=new JSONObject().put("answer_kind","general").put("answer","A fotossíntese converte luz em energia química.").put("model","gemini-3.5-flash-lite");
+   OnlineResearch.Result good=OnlineResearch.parseGeneral(response);assertTrue(good.ok);assertTrue(good.sources.isEmpty());assertTrue(good.suggestions.isEmpty());
+   assertFalse(OnlineResearch.parseGateway(response).ok);
+   assertFalse(OnlineResearch.parseGeneral(response.put("sources",new JSONArray().put("https://example.org"))).ok);
+ }
  @Test public void rejectsUngrounded()throws Exception{assertFalse(OnlineResearch.parseGemini(new JSONObject("{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"fake\"}]}}]}")).ok);assertFalse(OnlineResearch.parseDuck(new JSONObject("{\"AbstractText\":\"text\"}")).ok);}
  @Test public void groundedGemini()throws Exception{
   JSONObject web=new JSONObject().put("uri","https://example.org/source");

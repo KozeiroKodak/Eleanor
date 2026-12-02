@@ -107,3 +107,11 @@ class ContentTests(unittest.TestCase):
         for bad in ({"id":"Q4_K_M"},{"sha256":"bad"},{"family":"unsupported"},{"max_bytes":1200000000},{"id":"../BAD"}):
             x=copy.deepcopy(d);x["modules"]["catalog"]["gguf"][0].update(bad)
             with self.assertRaises(ValueError):m["validate"](x)
+
+    def test_general_policy_signed_and_core_gated(self):
+        d=copy.deepcopy(self.data);d["revision"]+=1;d["modules"]["integrations"]["version"]+=1;d["modules"]["integrations"]["general_policy"]="disabled"
+        m["upgrade"](self.data,d)
+        d["min_core"]=19
+        with self.assertRaises(ValueError):m["validate"](d)
+        d["min_core"]=20;d["modules"]["integrations"]["general_policy"]="force_upload"
+        with self.assertRaises(ValueError):m["validate"](d)

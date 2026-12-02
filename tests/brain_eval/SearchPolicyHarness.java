@@ -17,6 +17,11 @@ public class SearchPolicyHarness {
         check(!SearchPolicy.weather("Qual o tempo de existência do universo?"),"duration not weather");
         check(!SearchPolicy.weather("Qual a previsão financeira?"),"financial prediction not weather");
         check(SearchPolicy.query("Pesquise").isEmpty(),"empty explicit query");
+        check(SearchPolicy.directGemini("Gemini: Explique fotossíntese"),"direct");
+        check(SearchPolicy.geminiQuestion("Eleonor, Gemini: Explique fotossíntese").equals("Explique fotossíntese"),"strip direct");
+        check(SearchPolicy.generalRemote("Explique fotossíntese"),"general");
+        check(SearchPolicy.generalRemote("Crie uma história sobre um robô"),"creative");
+        for(String q:new String[]{"Como está o clima hoje?","Quem é o presidente do Brasil?","Pesquise fotossíntese","Qual o preço do dólar?","Leia meu CPF","Acesse GitHub","Envie uma mensagem","Qual a notícia de ontem?"})check(!SearchPolicy.generalRemote(q),"no general: "+q);
         System.out.println("Search policy host checks passed");
     }
 }

@@ -12,7 +12,7 @@ final class IntegrationSpec {
     final List<String> plugins,research,connectors;
     final List<Diagnostic> diagnostics;
     final Map<String,String> labels;
-    final int connectMs,readMs,otaPollMs;
+    final int connectMs,readMs,otaPollMs;final boolean generalEnabled;
     static final class Diagnostic {
         final String id,label;
         Diagnostic(String id,String label){this.id=id;this.label=label;}
@@ -22,7 +22,12 @@ final class IntegrationSpec {
         try{return new ModuleStore(context).config().integrations;}catch(Exception e){return defaults();}
     }
     IntegrationSpec(JSONObject o)throws JSONException{
-        keys(o,"version","plugin_order","research_order","connector_order","diagnostics","labels","connect_ms","read_ms","ota_poll_ms");
+        if(o.has("general_policy")){
+            keys(o,"version","plugin_order","research_order","connector_order","diagnostics","labels","connect_ms","read_ms","ota_poll_ms","general_policy");
+            if(number(o,"version",2,2100000000)<2)throw new JSONException("Versão de política");
+            String policy=string(o,"general_policy",32);if(!"enabled".equals(policy)&&!"disabled".equals(policy))throw new JSONException("Política Gemini inválida");
+            generalEnabled="enabled".equals(policy);
+        }else{keys(o,"version","plugin_order","research_order","connector_order","diagnostics","labels","connect_ms","read_ms","ota_poll_ms");generalEnabled=false;}
         number(o,"version",1,2100000000);connectMs=number(o,"connect_ms",2000,10000);readMs=number(o,"read_ms",3000,15000);otaPollMs=number(o,"ota_poll_ms",120000,900000);
         plugins=order(o.getJSONArray("plugin_order"),PLUGINS);
         research=order(o.getJSONArray("research_order"),RESEARCH);

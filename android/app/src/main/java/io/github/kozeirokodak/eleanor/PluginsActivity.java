@@ -29,6 +29,7 @@ public final class PluginsActivity extends Activity {
             if("openmeteo".equals(id)){label(spec.label("openmeteo_help","Clima atual, hoje e amanhã. Sem chave para uso pessoal."),14);button(spec.label("city","Cidade padrão")+": "+prefs.getString("weather.city","não definida"),()->editText("Cidade, estado","weather.city","",false));}
             if("gemini".equals(id)){
                 label(spec.label("gemini_help","Chave no Supabase. Seleção automática de modelos; Google Search conforme plano."),14);
+                if(spec.generalEnabled){toggle("Priorizar Gemini para perguntas gerais (envia a pergunta pública ao Gemini)","gemini.first",false);label("Sem prioridade, a geração auxilia quando o modelo local não consegue responder. Use Gemini: seguido de uma pergunta geral para testar diretamente.",14);}
                 label(SupabaseSession.present(prefs)?"Sessão local armazenada — autorização ainda precisa ser verificada":"Entre com seu usuário autorizado do Supabase Eleonor.",14);
                 if(!authStatus.isEmpty())label(authStatus,14);
                 if(!authBusy){button("Entrar no Supabase",this::login);

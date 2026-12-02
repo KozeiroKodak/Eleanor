@@ -19,6 +19,25 @@ final class OnlineResearch {
     static boolean enabled(SharedPreferences p,String id){return p.getBoolean("enabled."+id,false);}
     static boolean allowed(SharedPreferences p){return p.getBoolean("online",false);}
     static boolean auto(SharedPreferences p){return allowed(p)&&p.getBoolean("auto",false);}
+    static boolean generalAllowed(SharedPreferences p,IntegrationSpec spec,String q){
+        return spec.generalEnabled&&allowed(p)&&enabled(p,"gemini")&&SupabaseSession.present(p)&&SearchPolicy.generalRemote(q);
+    }
+    static Result general(Context c,String q,IntegrationSpec spec,BooleanSupplier cancel){
+        SharedPreferences p=prefs(c);
+        if(!generalAllowed(p,spec,q))return Result.fail("Gemini","Geração direta indisponível: verifique o plugin, sessão e se a pergunta é pública e não exige pesquisa.");
+        if(!network(c,p))return Result.fail("Gemini","Sem internet validada ou fora do Wi-Fi autorizado.");
+        BooleanSupplier stopped=()->cancel.getAsBoolean()||!generalAllowed(p,spec,q)||!network(c,p);
+        try{
+            if(stopped.getAsBoolean())return Result.fail("Gemini","Geração cancelada.");
+            Result result=parseGeneral(SupabaseSession.call(p,new JSONObject().put("mode","general").put("query",q),stopped));
+            return stopped.getAsBoolean()?Result.fail("Gemini","Geração cancelada."):result;
+        }catch(Exception e){return Result.fail("Gemini",SupabaseSession.describe(e));}
+    }
+    static Result parseGeneral(JSONObject j){
+        String answer=j.optString("answer").trim(),model=j.optString("model");
+        if(!"general".equals(j.optString("answer_kind"))||answer.isEmpty()||answer.length()>4000||!model.matches("gemini-[A-Za-z0-9.-]{1,60}")||j.has("sources")||j.has("suggestions"))return Result.fail("Gemini","Resposta geral inválida.");
+        return new Result("Gemini remoto ("+model+") — geração sem pesquisa",answer,"","",true);
+    }
     static boolean network(Context c,SharedPreferences p){
         ConnectivityManager cm=(ConnectivityManager)c.getSystemService(Context.CONNECTIVITY_SERVICE);
         android.net.Network n=cm==null?null:cm.getActiveNetwork();
@@ -71,7 +90,7 @@ final class OnlineResearch {
                 Result hit;
                 if("wikipedia".equals(id))hit=wiki(SearchPolicy.topic(q),spec,stopped);
                 else if("duckduckgo".equals(id))hit=duck(SearchPolicy.topic(q),spec,stopped);
-                else{if(!SupabaseSession.present(p)){failures.append("Gemini: entre no Supabase. ");continue;}hit=gemini(q,p,stopped);}
+                else{if(!SupabaseSession.present(p)){failures.append("Gemini: entre no Supabase. ");continue;}hit=generalAllowed(p,spec,q)&&!SearchPolicy.explicit(question)?general(c,q,spec,stopped):gemini(q,p,stopped);}
                 if(stopped.getAsBoolean()||!enabled(p,id))break;
                 if(hit.ok){
                     if(!"gemini".equals(id)&&p.getBoolean("prefer.gemini",false)&&enabled(p,"gemini")&&SupabaseSession.present(p)&&!stopped.getAsBoolean())return synthesize(q,hit,p,stopped);

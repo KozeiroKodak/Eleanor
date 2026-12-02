@@ -76,6 +76,7 @@ final class SupabaseSession {
         if(e instanceof HttpError){HttpError h=(HttpError)e;
             if("OWNER_SETUP_REQUIRED".equals(h.reason))return "Configure o proprietário no Supabase da Eleanor.";
             if("GEMINI_SETUP_REQUIRED".equals(h.reason))return "Configure a chave Gemini no Supabase.";
+            if("GENERAL_QUERY_REQUIRES_SOURCE_OR_LOCAL".equals(h.reason))return "Essa pergunta precisa de fonte atualizada ou processamento local; não será enviada à geração geral.";
             if("NO_GROUNDED_RESULT".equals(h.reason))return "Gemini não retornou fontes e evidências de pesquisa.";
             if(h.code==401)return "Sessão ausente, inválida ou expirada. Entre no Supabase.";
             if(h.code==403)return "Acesso negado: somente o proprietário autorizado.";

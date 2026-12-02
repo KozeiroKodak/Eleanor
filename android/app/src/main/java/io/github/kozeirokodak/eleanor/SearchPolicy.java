@@ -21,6 +21,13 @@ final class SearchPolicy {
         String x=clean(q).replaceFirst("(?iu)^(?:por favor[, ]+)?(?:pesquise|pesquisa|procure|busque|consulte na internet|pesquisar|buscar)(?:\\s+(?:na internet|online|sobre|por))?\\s*[: ,]*","");
         return x;
     }
+    static boolean directGemini(String q){return CognitiveTurn.clean(q).matches("(?isu)^gemini\\s*[:,!]\\s*.+");}
+    static String geminiQuestion(String q){return CognitiveTurn.clean(q).replaceFirst("(?iu)^gemini\\s*[:,!]\\s*","").trim();}
+    static boolean generalRemote(String q){
+        String s=norm(q);
+        return !sensitive(q)&&s.length()>=3&&!explicit(q)&&!live(q)&&!CognitiveTurn.followup(q)
+            &&!s.matches("(?s).*\\b(?:ontem|esta semana|preco|quanto custa|quanto vale|presidente|governador|prefeito|clima|temperatura|chuva|chover|chovendo|umidade|vento|sol|frio|calor|executar|envie|enviar|publique|publicar|compre|comprar|altere|alterar|ligue|desligue|acesse|acessar|abra|abrir|cancele|delete|deletar|remova|remover|access key)\\b.*");
+    }
     static String topic(String q){
         String x=query(q).replaceFirst("(?iu)^(?:o que (?:é|e|são|sao)|quem (?:é|e|foi)|defina|explique|qual (?:é|e) (?:a|o))\\s+","").replaceAll("[?!.]+$","").trim();
         return x.isEmpty()?query(q):x;
