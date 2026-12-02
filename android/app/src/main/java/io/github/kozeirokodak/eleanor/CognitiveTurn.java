@@ -6,7 +6,7 @@ import java.nio.charset.StandardCharsets;
 // Session-local context. No disk, no weights, no learned facts, no hidden history.
 final class CognitiveTurn {
     private static final long TTL_MS=300000;
-    private static final Pattern VOCATIVE=Pattern.compile("(?iu)^(?:eleanor|eleonor|e leon[oa]r)[,!: ]+");
+    private static final Pattern VOCATIVE=Pattern.compile("(?iu)^(?:eleanor|eleonor|e leon[oa]r)(?:[,!:]+\\s*|\\s+(?=(?:o que|qual|quais|como|por que|quanto|quando|onde|quem|me diz|me diga|me fala|me fale|calcule|explique|vai|esta|está|você|voce)\\b))");
     private static final Pattern FILLER=Pattern.compile("(?iu)^(?:me (?:diz|diga|fala|fale)(?: a[ií])?|por favor)[, :]+");
     private String previous="",verified="";
     private long at,revision;
@@ -19,11 +19,12 @@ final class CognitiveTurn {
     }
     static boolean followup(String q){
         String s=AnswerRouter.normalize(clean(q));
-        return s.matches("^(?:e\\b|entao\\b|mas\\b|por que[?!. ]*$|porque[?!. ]*$|como assim\\b|explique melhor\\b|me explica melhor\\b|qual deles\\b|qual delas\\b|para que (?:ele|ela|isso)\\b|como (?:ele|ela|isso)\\b|o que (?:ele|ela|isso)\\b|onde (?:ele|ela|isso)\\b).*");
+        String stripped=s.replaceFirst("^(?:e|entao|mas)[, ]+","");
+        return stripped.matches("^(?:por que[?!. ]*$|porque[?!. ]*$|como assim\\b|explique melhor\\b|me explica melhor\\b|qual deles\\b|qual delas\\b|para que (?:ele|ela|isso)\\b|como (?:ele|ela|isso)\\b|o que (?:ele|ela|isso)\\b|onde (?:ele|ela|isso)\\b).*");
     }
     static boolean privateOrUnknown(String q){
         String s=AnswerRouter.normalize(q);
-        return Pattern.compile("\\b(?:meu|minha|meus|minhas|nosso|nossa|senha|segredo|cpf|rg|cartao|vizinh[oa]|credencial|chave privada|token de acesso|inventei|ontem|amanha|agora|hoje|atual(?:mente)?|ultim[oa]s?|previsao|noticias|cotacao|placar)\\b").matcher(s).find();
+        return Pattern.compile("\\b(?:meu|minha|meus|minhas|senha|segredo|cpf|rg|cartao|vizinh[oa]|credencial|chave privada|token de acesso|inventei|ontem|amanha|agora|hoje|atual(?:mente)?|ultim[oa]s?|previsao|noticias|cotacao|placar)\\b").matcher(s).find();
     }
     static boolean general(String q){
         String s=AnswerRouter.normalize(simplified(q));
@@ -35,7 +36,7 @@ final class CognitiveTurn {
         if(s.isEmpty()||s.equals(q))return true;
         // Do not discard useful partial answers merely because they begin with uncertainty.
         return s.matches("(?:eu )?(?:nao sei|nao tenho certeza|nao consigo responder|nao entendi)(?: a (?:pergunta|resposta))?")
-            ||s.matches("(?:desculp[ea] )?(?:eu )?nao sei(?: responder)?")
+            ||s.matches("(?:desculp[ea] )?(?:eu )?nao sei(?: responder)?(?: (?:a )?(?:essa|esta) pergunta)?")
             ||s.matches("(?:com certeza|claro|vamos la|sim posso ajudar|com certeza vamos la)");
     }
     void clear(){previous="";verified="";at=0;revision=0;model="";}

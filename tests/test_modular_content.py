@@ -36,7 +36,7 @@ class ContentTests(unittest.TestCase):
         d=copy.deepcopy(self.data);d["min_core"]=9
         with self.assertRaises(ValueError):m["validate"](d)
     def test_previous_r3_compatible(self):
-        d=copy.deepcopy(self.data);d["min_core"]=8;d["revision"]=3;d["modules"].pop("ui");d["modules"].pop("runtime");d["modules"]["voice"]["version"]=3;d["modules"]["brain"]["version"]=1;d["modules"]["brain"]["prompt"]="Responda somente à pergunta abaixo, em português brasileiro. Seja breve. Não invente fatos. Se não souber, diga que não sabe. Não se apresente sem ser perguntada."
+        d=copy.deepcopy(self.data);d["min_core"]=8;d["revision"]=3;d["modules"].pop("ui");d["modules"].pop("runtime");d["modules"]["voice"]["version"]=3;d["modules"]["brain"]={"version":1,"prompt":"Responda somente à pergunta abaixo, em português brasileiro. Seja breve. Não invente fatos. Se não souber, diga que não sabe. Não se apresente sem ser perguntada."}
         for k in ("vad_threshold","barge_threshold","audio_filters"):d["modules"]["voice"].pop(k)
         m["validate"](d);m["upgrade"](d,self.data)
 

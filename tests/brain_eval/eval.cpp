@@ -14,6 +14,7 @@ int main(int argc,char** argv){
     if(!policies||!questions)return 2;
     int pi=0;
     while(std::getline(policies,policy)){
+        p.plain_gemma=pi==1&&!p.qwen;
         questions.clear();questions.seekg(0);
         int qi=0;
         while(std::getline(questions,question)){

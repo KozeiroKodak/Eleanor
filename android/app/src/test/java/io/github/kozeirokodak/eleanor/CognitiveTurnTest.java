@@ -4,6 +4,7 @@ import static org.junit.Assert.*;
 public class CognitiveTurnTest {
     @Test public void simplifyPreservesIntent(){
         assertEquals("qual a capital do Brasil?",CognitiveTurn.simplified("Eleonor, me diz aí, qual a capital do Brasil?"));
+        assertEquals("Eleanor é um nome?",CognitiveTurn.clean("Eleanor é um nome?"));
         assertEquals("Como não quebrar isso?",CognitiveTurn.simplified("Como não quebrar isso?"));
         assertFalse(CognitiveTurn.general("Qual a senha que inventei?"));
         assertFalse(CognitiveTurn.general("Qual a temperatura hoje?"));
@@ -23,6 +24,7 @@ public class CognitiveTurnTest {
         assertEquals("E para que ele serve?",c.contextualize("E para que ele serve?",400000,"Q4",8,true));
         assertEquals("E para que ele serve?",c.contextualize("E para que ele serve?",110,"Q8",8,true));
         assertEquals("E para que ele serve?",c.contextualize("E para que ele serve?",110,"Q4",9,true));
+        assertEquals("E qual a capital da França?",c.contextualize("E qual a capital da França?",110,"Q4",8,true));
         assertEquals("O que é chuva?",c.contextualize("O que é chuva?",110,"Q4",8,true));
         assertEquals("E para que ele serve?",c.contextualize("E para que ele serve?",110,"Q4",8,false));
         c.remember("Qual minha senha?",null,120,"Q4",8,true);

@@ -386,23 +386,30 @@ public final class MainActivity extends Activity {
                 if(p.context==512&&modelInput.getBytes(StandardCharsets.UTF_8).length>300)modelInput=original;
                 final String firstInput=modelInput;
                 boolean plain=cfg.plainGemma&&!chosen.qwen();
-                byte[] response=NativeEngine.run(model.getAbsolutePath().getBytes(StandardCharsets.UTF_8),firstInput.getBytes(StandardCharsets.UTF_8),cfg.prompt.getBytes(StandardCharsets.UTF_8),p.threads,p.batchThreads,p.context,p.batch,p.limit,p.keep,chosen.qwen(),plain,partial->{
+                byte[] response;
+                boolean firstFailed=false;
+                try{response=NativeEngine.run(model.getAbsolutePath().getBytes(StandardCharsets.UTF_8),firstInput.getBytes(StandardCharsets.UTF_8),cfg.prompt.getBytes(StandardCharsets.UTF_8),p.threads,p.batchThreads,p.context,p.batch,p.limit,p.keep,chosen.qwen(),plain,partial->{
                     String text=new String(partial,StandardCharsets.UTF_8);
                     runOnUiThread(()->{if(!destroyed&&inference){result.setText(text);if(spoken&&robotOn&&turn==robotGeneration)robotAnswer.setText(text);}});
-                });
+                });}catch(IllegalStateException ex){
+                    if(cancelRequested||destroyed||(!"Model produced no text".equals(ex.getMessage())&&!("Context limit exceeded".equals(ex.getMessage())&&!firstInput.equals(original))))throw ex;
+                    firstFailed=true;response=("Sem resposta neural: "+ex.getMessage()+"\n\nNão consegui formular uma resposta.").getBytes(StandardCharsets.UTF_8);
+                }
                 if(cancelRequested||destroyed)throw new IllegalStateException("Cancelado");
                 out=new String(response,StandardCharsets.UTF_8);
                 String firstBody=CognitiveTurn.body(out);
                 String alternative=CognitiveTurn.simplified(original);
                 // One recovery only, on a general question and no useful first answer. Never force a factual guess.
-                if(cfg.cognitiveRetry&&CognitiveTurn.general(original)&&firstInput.equals(original)&&CognitiveTurn.weak(firstBody,original)
-                        &&(!chosen.qwen()||!alternative.equals(original))&&!cancelRequested&&!destroyed&&foreground){
+                if(cfg.cognitiveRetry&&((firstFailed&&!firstInput.equals(original))||(CognitiveTurn.general(original)&&firstInput.equals(original)&&(firstFailed||CognitiveTurn.weak(firstBody,original))))
+                        &&(firstFailed||!chosen.qwen()||!alternative.equals(original))&&!cancelRequested&&!destroyed&&foreground){
                     DeviceProfile retryProfile=profile();
                     if(retryProfile.allowed){
+                        final String firstResult=out;
+                        out=firstResult.replaceFirst("\\n\\n"," | Recuperação: sem resposta melhor\n\n");
                         try{
-                            byte[] retry=NativeEngine.run(model.getAbsolutePath().getBytes(StandardCharsets.UTF_8),alternative.getBytes(StandardCharsets.UTF_8),cfg.prompt.getBytes(StandardCharsets.UTF_8),retryProfile.threads,retryProfile.batchThreads,retryProfile.context,retryProfile.batch,retryProfile.limit,retryProfile.keep,chosen.qwen(),!plain&&!chosen.qwen(),null);
+                            byte[] retry=NativeEngine.run(model.getAbsolutePath().getBytes(StandardCharsets.UTF_8),alternative.getBytes(StandardCharsets.UTF_8),cfg.prompt.getBytes(StandardCharsets.UTF_8),retryProfile.threads,retryProfile.batchThreads,retryProfile.context,retryProfile.batch,Math.min(p.limit,retryProfile.limit),retryProfile.keep,chosen.qwen(),!plain&&!chosen.qwen(),null);
                             String candidate=new String(retry,StandardCharsets.UTF_8);
-                            if(!CognitiveTurn.weak(CognitiveTurn.body(candidate),alternative))out=candidate.replaceFirst("\\n\\n"," | Recuperação: 1 tentativa (não verificada)\n\n");
+                            if(!CognitiveTurn.weak(CognitiveTurn.body(candidate),alternative)&&!CognitiveTurn.weak(CognitiveTurn.body(candidate),original))out=candidate.replaceFirst("\\n\\n"," | Recuperação: 1 tentativa (não verificada)\n\n");
                         }catch(Exception recoveryError){if(cancelRequested||destroyed)throw recoveryError;}
                     }
                 }
