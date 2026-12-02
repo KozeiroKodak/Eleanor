@@ -139,6 +139,8 @@ public final class MainActivity extends Activity {
         faceSelect=button(options,"Selecionar rastreamento facial",v->selectVision(false));
         faceDiagnosticSetting=preference(options,"Mostrar pontos faciais","faceDiagnostic",false);
 
+        button(options,"Conectores",v->{if(!busy&&!robotOn)startActivity(new Intent(this,ConnectorsActivity.class));});
+
         heading(options,"Atualizações",19);
         ota=button(options,"Verificar atualização OTA",v->checkOta());
         revertModules=button(options,"Reverter conteúdo OTA",v->recoverModules(false));

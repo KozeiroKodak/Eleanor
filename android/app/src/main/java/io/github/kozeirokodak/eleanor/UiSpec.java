@@ -4,9 +4,9 @@ import java.util.*;
 import java.nio.charset.StandardCharsets;
 final class UiSpec {
     static final String[] SCREENS={"home","settings","robot"};
-    static final String[][] IDS={{"title","power","settings","summary","ota_status","prompt","run","cancel","response_title","response"},{"brain_title","brain_select","gemma4","gemma8","qwen","voice_title","speech_select","vosk","whisper","voice_help","review","filters","barge","barge_help","vision_title","camera_select","face_select","points","ota_title","ota_check","revert","restore","system_title","system_info"},{"robot_status","camera_status","face_status","face_metrics","robot_answer","transcript","camera","face","points","speech","hear","automatic","filters","barge","ota_status","power_off"}};
+    static final String[][] IDS={{"title","power","settings","summary","ota_status","prompt","run","cancel","response_title","response"},{"brain_title","brain_select","gemma4","gemma8","qwen","voice_title","speech_select","vosk","whisper","voice_help","review","filters","barge","barge_help","vision_title","camera_select","face_select","points","connectors","ota_title","ota_check","revert","restore","system_title","system_info"},{"robot_status","camera_status","face_status","face_metrics","robot_answer","transcript","camera","face","points","speech","hear","automatic","filters","barge","ota_status","power_off"}};
     static final String[][] OPTIONAL={{"summary"},{"voice_help","barge_help"},{"face_metrics","robot_answer","transcript"}};
-    static final String[] LABELS={"title","power","settings","run","cancel","response_title","brain_title","gemma4","gemma8","qwen","voice_title","review","filters","barge","vision_title","points","ota_title","revert","restore","system_title","power_off","automatic"};
+    static final String[] LABELS={"title","power","settings","run","cancel","response_title","brain_title","gemma4","gemma8","qwen","voice_title","review","filters","barge","vision_title","points","connectors","ota_title","revert","restore","system_title","power_off","automatic"};
     final Map<String,List<String>> order=new HashMap<>();
     final Map<String,Set<String>> hidden=new HashMap<>();
     final Map<String,String> labels=new HashMap<>();
@@ -14,19 +14,23 @@ final class UiSpec {
     static UiSpec defaults(){try{return new UiSpec(new JSONObject("{\"version\":0,\"order\":{\"home\":[\"title\",\"power\",\"settings\",\"summary\",\"ota_status\",\"prompt\",\"run\",\"cancel\",\"response_title\",\"response\"],\"settings\":[\"brain_title\",\"brain_select\",\"gemma4\",\"gemma8\",\"qwen\",\"voice_title\",\"speech_select\",\"vosk\",\"whisper\",\"voice_help\",\"review\",\"filters\",\"barge\",\"barge_help\",\"vision_title\",\"camera_select\",\"face_select\",\"points\",\"ota_title\",\"ota_check\",\"revert\",\"restore\",\"system_title\",\"system_info\"],\"robot\":[\"robot_status\",\"camera_status\",\"face_status\",\"face_metrics\",\"robot_answer\",\"transcript\",\"camera\",\"face\",\"points\",\"speech\",\"hear\",\"automatic\",\"filters\",\"barge\",\"ota_status\",\"power_off\"]},\"hidden\":{\"home\":[],\"settings\":[],\"robot\":[]},\"labels\":{},\"padding_dp\":16,\"section_sp\":19,\"robot_controls_pct\":70}"));}catch(JSONException e){throw new IllegalStateException(e);}}
     UiSpec(JSONObject o)throws JSONException{
         keys(o,"version","order","hidden","labels","padding_dp","section_sp","robot_controls_pct");
-        integer(o,"version",0,2100000000);padding=integer(o,"padding_dp",8,24);sectionSp=integer(o,"section_sp",16,24);robotPct=integer(o,"robot_controls_pct",45,80);
+        int version=integer(o,"version",0,2100000000);padding=integer(o,"padding_dp",8,24);sectionSp=integer(o,"section_sp",16,24);robotPct=integer(o,"robot_controls_pct",45,80);
         JSONObject orders=o.getJSONObject("order"),hide=o.getJSONObject("hidden"),names=o.getJSONObject("labels");
         keys(orders,SCREENS);keys(hide,SCREENS);
         for(int i=0;i<SCREENS.length;i++){
             String screen=SCREENS[i];
             List<String> items=list(orders.getJSONArray(screen),IDS[i]);
+            if("settings".equals(screen)&&version<2){
+                if(items.contains("connectors"))throw new JSONException("Conectores requer UI v2");
+                int pos=items.indexOf("ota_title");if(pos<0)throw new JSONException("Atualizações ausente");items.add(pos,"connectors");
+            }
             if(items.size()!=IDS[i].length)throw new JSONException("Controles obrigatórios ausentes: "+screen);
             order.put(screen,Collections.unmodifiableList(items));
             hidden.put(screen,Collections.unmodifiableSet(new HashSet<>(list(hide.getJSONArray(screen),OPTIONAL[i]))));
         }
         Iterator<String> it=names.keys();while(it.hasNext()){
             String id=it.next();Object raw=names.get(id);
-            if(!Arrays.asList(LABELS).contains(id)||!(raw instanceof String))throw new JSONException("Rótulo UI desconhecido");
+            if(("connectors".equals(id)&&version<2)||!Arrays.asList(LABELS).contains(id)||!(raw instanceof String))throw new JSONException("Rótulo UI desconhecido");
             String s=(String)raw;
             if(s.trim().isEmpty()||s.getBytes(StandardCharsets.UTF_8).length>120||s.matches("(?s).*\\p{Cntrl}.*"))throw new JSONException("Rótulo UI inválido");
             labels.put(id,s);
