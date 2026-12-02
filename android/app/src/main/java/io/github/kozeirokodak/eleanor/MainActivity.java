@@ -284,6 +284,7 @@ public final class MainActivity extends Activity {
         });
         hear=button(robot,"Ouvir minha voz",v->{if(voice!=null&&voice.isSpeaking()){voice.interrupt();}else if(voice!=null&&voice.canFinish()){voice.finish();hear.setEnabled(false);robotStatus.setText("Finalizando fala...");}else requestListen();});
         automatic=new Switch(this);automatic.setText("Conversação automática");robot.addView(automatic);automatic.setOnCheckedChangeListener((b,on)->{autoListen=on;if(on)requestListen();else {++listenTicket;listenPending=false;if(voice!=null)voice.stop();hear.setText("Ouvir minha voz");hear.setEnabled(!busy&&!confirmingSpeech);speechMode.setEnabled(true);eyes.state("idle");robotStatus.setText("Eleonor ligada");}});
+        CheckBox filters=new CheckBox(this);filters.setText("Filtros de áudio (AEC/NS)");filters.setChecked(config().audioFilters&&getPreferences(0).getBoolean("audioFilters",true));filters.setEnabled(config().audioFilters);robot.addView(filters);filters.setOnCheckedChangeListener((b,on)->{getPreferences(0).edit().putBoolean("audioFilters",on).apply();if(voice!=null)voice.setFilters(on);});
         CheckBox barge=new CheckBox(this);barge.setText("Interrupção por voz (experimental)");robot.addView(barge);barge.setOnCheckedChangeListener((b,on)->{if(voice!=null)voice.setBargeIn(on);});
         button(robot,"Desligar Eleonor",v->disableRobot());
         container.addView(robot,new FrameLayout.LayoutParams(-1,-1));
@@ -299,9 +300,11 @@ public final class MainActivity extends Activity {
             public void state(String state,String detail){if(robotOn){eyes.state(state);robotStatus.setText(detail);boolean finish=voice!=null&&voice.canFinish();hear.setText(voice!=null&&voice.isSpeaking()?"Interromper fala":finish?"Concluir fala":"Ouvir minha voz");hear.setEnabled(!busy&&!confirmingSpeech&&(finish||(voice!=null&&(!voice.isActive()||voice.isSpeaking()))));speechMode.setEnabled(voice==null||!voice.isActive());if(autoListen&&"idle".equals(state)&&detail.startsWith("Não ouvi uma frase"))scheduleListen(1000);}}
             public void partial(String text){if(robotOn)voiceTranscript.setText("Ouvindo: "+text);}
             public void heard(VoiceTranscript t,String diagnostics){if(robotOn)reviewTranscript(t,diagnostics);}
+            public void audioNotice(String detail){if(robotOn)voiceTranscript.setText(detail);}
             public void interrupted(){if(robotOn){robotStatus.setText("Fala interrompida — pode falar após o aviso");hear.setText("Ouvir minha voz");hear.setEnabled(true);speechMode.setEnabled(true);scheduleListen(450);}}
             public void spoken(){if(robotOn){speechMode.setEnabled(true);eyes.state("idle");hear.setText("Ouvir minha voz");hear.setEnabled(true);robotStatus.setText("Eleonor ligada");if(autoListen){final int g=robotGeneration;handler.postDelayed(()->{if(robotOn&&autoListen&&g==robotGeneration)requestListen();},350);}}}
         });
+        voice.setFilters(filters.isChecked());
         faceMode.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
             public void onNothingSelected(AdapterView<?> p){}
             public void onItemSelected(AdapterView<?> p,View v,int pos,long id){if(robotOn){getPreferences(0).edit().putInt("faceMode",pos).apply();startVision();}}

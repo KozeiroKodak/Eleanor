@@ -1,5 +1,7 @@
-import struct, sys, zipfile
+import struct, sys, zipfile, hashlib
 with zipfile.ZipFile(sys.argv[1]) as z:
+    vad=z.read("assets/ggml-silero-v5.1.2.bin")
+    assert len(vad)==885098 and hashlib.sha256(vad).hexdigest()=="29940d98d42b91fbd05ce489f3ecf7c72f0a42f027e4875919a28fb4c04ea2cf","Silero asset inválido"
     expected={"arm64-v8a","armeabi-v7a","x86","x86_64"}
     libs=[n for n in z.namelist() if n.startswith("lib/") and n.endswith(".so")]
     assert {n.split("/")[1] for n in libs if n.endswith("/libeleanor.so")}==expected, libs
