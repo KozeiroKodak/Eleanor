@@ -12,7 +12,8 @@ import java.util.concurrent.*;
 public final class MainActivity extends Activity {
     private static final ExecutorService WORK=Executors.newSingleThreadExecutor();
     private static final ExecutorService OTA_CHECK=Executors.newSingleThreadExecutor();
-    private static final int PICK4=41, PICK8=42, PICK_VOICE=43, PICK_TINY=44,PICK_BASE=45,PICK_SMALL=46,PICK_QWEN=47;
+    private static final int PICK4=41, PICK8=42, PICK_VOICE=43, PICK_TINY=44,PICK_BASE=45,PICK_SMALL=46,PICK_QWEN=47,PICK_MODEL=48,PICK_SPEECH=49;
+    private String pendingModelId="",pendingModelSha="",pendingSpeechId="",pendingSpeechSha="";
     private ScrollView home;
     private LinearLayout settings;
     private boolean settingsOpen;
@@ -43,7 +44,7 @@ public final class MainActivity extends Activity {
     private static final int PERM_CAMERA=61,PERM_MIC=62;
     private TextView status, result;
     private EditText prompt;
-    private Button import4,import8,importQwen,choose,run,stop,ota,revertModules,restoreModules;
+    private Button import4,import8,importQwen,importCatalog,choose,run,stop,ota,revertModules,restoreModules;
     private volatile boolean busy, destroyed, cancelRequested, inference, researchActive;
     private AlertDialog searchSuggestionsDialog;
     private final Handler handler=new Handler(Looper.getMainLooper());
@@ -86,9 +87,8 @@ public final class MainActivity extends Activity {
         super.onCreate(state);
         dir=new File(getFilesDir(),"models");
         try{modules=new ModuleStore(this);}catch(Exception e){android.util.Log.w("EleanorOTA","Módulos indisponíveis",e);}
-        try { selected=Models.Quant.valueOf(getPreferences(0).getString("quant","Q4_K_M")); }
-        catch(Exception e) { selected=Models.Quant.Q4_K_M; }
-        speechChoice=SpeechModels.choice(getPreferences(0).getString("speechChoice","VOSK"));
+        bindModelCatalog();
+        if(state!=null){pendingModelId=state.getString("pendingModelId","");pendingModelSha=state.getString("pendingModelSha","");pendingSpeechId=state.getString("pendingSpeechId","");pendingSpeechSha=state.getString("pendingSpeechSha","");}
         LinearLayout main=page();
         heading(main,"Eleanor | Laboratório local",23);
         power=button(main,"Ligar Eleonor",v->enableRobot());
@@ -115,20 +115,21 @@ public final class MainActivity extends Activity {
         heading(options,"Inteligência",19);
         choose=button(options,"Selecionar modelo de inteligência",v->{
             if(busy)return;
-            Models.Quant[] choices=Models.Quant.values();String[] labels=new String[choices.length];
+            Models.Quant[] choices=config().modelCatalog.models();String[] labels=new String[choices.length];
             for(int i=0;i<choices.length;i++)labels[i]=choices[i].label+(Models.file(dir,choices[i]).isFile()?" — importado":" — não importado");
-            new AlertDialog.Builder(this).setTitle("Modelo de inteligência").setSingleChoiceItems(labels,selected.ordinal(),(d,w)->{
-                if(!busy&&selected!=choices[w]){cognition.clear();releaseLater();selected=choices[w];save();refresh();}d.dismiss();
+            new AlertDialog.Builder(this).setTitle("Modelo de inteligência").setSingleChoiceItems(labels,ModelCatalog.index(choices,selected),(d,w)->{
+                Models.Quant current=config().modelCatalog.findModel(choices[w].id);if(!busy&&current!=null&&current.sha.equals(choices[w].sha)&&selected!=current){cognition.clear();releaseLater();selected=current;save();refresh();}d.dismiss();
             }).setNegativeButton("Cancelar",null).show();
         });
         import4=button(options,"Importar Gemma Q4_K_M",v->pick(PICK4));
         import8=button(options,"Importar Gemma Q8_0",v->pick(PICK8));
         importQwen=button(options,"Importar Qwen2.5-Coder 1.5B Q4_K_M",v->pick(PICK_QWEN));
+        importCatalog=button(options,"Importar modelo do catálogo",v->pickCatalogModel());
 
         heading(options,"Voz e audição",19);
         speechSelect=button(options,"Selecionar motor de audição",v->selectSpeech());
         voiceImport=button(options,"Importar voz offline (Vosk PT ZIP)",v->pick(PICK_VOICE));
-        whisperImport=button(options,"Importar Whisper (Tiny, Base ou Small)",v->new AlertDialog.Builder(this).setTitle("Importar modelo Whisper").setItems(new String[]{"Tiny Q5_1","Base Q5_1","Small Q5_1"},(dialog,which)->pick(PICK_TINY+which)).show());
+        whisperImport=button(options,"Importar Whisper",v->pickCatalogSpeech());
         TextView voiceHelp=new TextView(this);voiceHelp.setText("Audição offline: Vosk ou Whisper. Síntese: voz pt-BR do Android.");options.addView(voiceHelp);
         preference(options,"Conferir toda transcrição antes de enviar","reviewSpeech",true);
         audioFiltersSetting=preference(options,"Filtros de áudio (AEC/NS)","audioFilters",true);
@@ -158,7 +159,9 @@ public final class MainActivity extends Activity {
         setContentView(container);applyUi();renderOta();
         if(state!=null&&state.getBoolean("settingsOpen",false))showSettings();else showHome();
     }
+    private void bindModelCatalog(){selected=config().modelCatalog.modelOrDefault(getPreferences(0).getString("quant","Q4_K_M"));speechChoice=config().modelCatalog.speechOrDefault(getPreferences(0).getString("speechChoice","VOSK"));}
     private void applyUi(){
+        bindModelCatalog();
         if(homeUi!=null)homeUi.apply(config().ui);
         if(settingsUi!=null)settingsUi.apply(config().ui);
     }
@@ -197,7 +200,7 @@ public final class MainActivity extends Activity {
         settingsOpen=false;settings.setVisibility(View.GONE);home.setVisibility(View.VISIBLE);refresh();
     }
     @Override protected void onSaveInstanceState(Bundle state){
-        super.onSaveInstanceState(state);state.putBoolean("settingsOpen",settingsOpen&&!robotOn);
+        super.onSaveInstanceState(state);state.putBoolean("settingsOpen",settingsOpen&&!robotOn);state.putString("pendingModelId",pendingModelId);state.putString("pendingModelSha",pendingModelSha);state.putString("pendingSpeechId",pendingSpeechId);state.putString("pendingSpeechSha",pendingSpeechSha);
     }
     private void maintenance(String message){
         settingsFeedback.setText(message);settingsFeedback.setVisibility(View.VISIBLE);
@@ -215,10 +218,10 @@ public final class MainActivity extends Activity {
     }
     private void selectSpeech(){
         if(busy||robotOn)return;
-        SpeechModels.Choice[] choices=SpeechModels.Choice.values();String[] labels=new String[choices.length];
+        SpeechModels.Choice[] choices=config().modelCatalog.speech();String[] labels=new String[choices.length];
         for(int i=0;i<choices.length;i++)labels[i]=choices[i].label+(SpeechModels.ready(getFilesDir(),choices[i])?" — importado":" — não importado");
-        new AlertDialog.Builder(this).setTitle("Motor de audição").setSingleChoiceItems(labels,speechChoice.ordinal(),(d,w)->{
-            if(!busy&&!robotOn){speechChoice=choices[w];getPreferences(0).edit().putString("speechChoice",speechChoice.name()).apply();refresh();}d.dismiss();
+        new AlertDialog.Builder(this).setTitle("Motor de audição").setSingleChoiceItems(labels,ModelCatalog.index(choices,speechChoice),(d,w)->{
+            SpeechModels.Choice current=config().modelCatalog.findSpeech(choices[w].id);if(!busy&&!robotOn&&current!=null&&current.sha.equals(choices[w].sha)){speechChoice=current;getPreferences(0).edit().putString("speechChoice",speechChoice.name()).apply();refresh();}d.dismiss();
         }).setNegativeButton("Cancelar",null).show();
     }
     private Button button(LinearLayout r,String text,View.OnClickListener l) {
@@ -235,7 +238,7 @@ public final class MainActivity extends Activity {
     private void refresh(){
         boolean ready=Models.file(dir,selected).isFile();
         status.setText("Versão "+installedVersion()+"\n"+(modules==null?"Conteúdo padrão":modules.label())+"\n"+selected.label+" | "+(ready?"Importado":"Importe o GGUF correspondente")+"\n"+ram()+"\nABI: "+String.join(", ",Build.SUPPORTED_ABIS)+"\n"+profile().label());
-        import4.setEnabled(!busy); import8.setEnabled(!busy); importQwen.setEnabled(!busy); choose.setEnabled(!busy); run.setEnabled(!busy);
+        import4.setEnabled(!busy); import8.setEnabled(!busy); importQwen.setEnabled(!busy); importCatalog.setEnabled(!busy); choose.setEnabled(!busy); run.setEnabled(!busy);
         stop.setEnabled(inference);stop.setVisibility(inference?View.VISIBLE:View.GONE);
         ota.setEnabled(!busy);power.setEnabled(!busy);voiceImport.setEnabled(!busy);whisperImport.setEnabled(!busy);
         revertModules.setEnabled(!busy);restoreModules.setEnabled(!busy);
@@ -250,9 +253,26 @@ public final class MainActivity extends Activity {
         speechSelect.setText("Motor de audição\n"+speechChoice.label+(SpeechModels.ready(getFilesDir(),speechChoice)?"":" — não importado"));
         cameraSelect.setText("Câmera\n"+CAMERA_LABELS[cameraChoice()]);
         faceSelect.setText("Rastreamento facial\n"+FaceTracker.LABELS[faceChoice()]);
-        StringBuilder imported=new StringBuilder("Whisper: ");for(SpeechModels.Choice c:SpeechModels.Choice.values())if(c.whisper())imported.append(c.name()).append(SpeechModels.ready(getFilesDir(),c)?" ✓ ":" — ");whisperImport.setText("Importar Whisper\n"+imported);
+        StringBuilder imported=new StringBuilder("Whisper: ");for(SpeechModels.Choice c:config().modelCatalog.speech())if(c.whisper())imported.append(c.name()).append(SpeechModels.ready(getFilesDir(),c)?" ✓ ":" — ");whisperImport.setText("Importar Whisper\n"+imported);
         voiceImport.setText(VoiceModel.ready(getFilesDir())?"Voz offline importada — substituir ZIP":"Importar voz offline (Vosk PT ZIP)");
         if(foreground&&!busy&&!robotOn)handler.post(this::drainOta);
+    }
+    private void pickCatalogModel(){
+        if(busy||robotOn)return;
+        Models.Quant[] list=config().modelCatalog.models();String[] names=new String[list.length];for(int i=0;i<list.length;i++)names[i]=list[i].label;
+        new AlertDialog.Builder(this).setTitle("Importar GGUF verificado").setItems(names,(dialog,which)->{
+            Models.Quant q=config().modelCatalog.findModel(list[which].id);if(q==null||!q.sha.equals(list[which].sha)||busy||robotOn)return;
+            pendingModelId=q.id;pendingModelSha=q.sha;pick(PICK_MODEL);
+        }).setNegativeButton("Cancelar",null).show();
+    }
+    private void pickCatalogSpeech(){
+        if(busy||robotOn)return;
+        SpeechModels.Choice[] list=java.util.Arrays.stream(config().modelCatalog.speech()).filter(SpeechModels.Choice::whisper).toArray(SpeechModels.Choice[]::new);
+        String[] names=new String[list.length];for(int i=0;i<list.length;i++)names[i]=list[i].label;
+        new AlertDialog.Builder(this).setTitle("Importar modelo Whisper").setItems(names,(dialog,which)->{
+            SpeechModels.Choice c=config().modelCatalog.findSpeech(list[which].id);if(c==null||!c.whisper()||!c.sha.equals(list[which].sha)||busy||robotOn)return;
+            pendingSpeechId=c.id;pendingSpeechSha=c.sha;pick(PICK_SPEECH);
+        }).setNegativeButton("Cancelar",null).show();
     }
     private void pick(int code){
         if(busy||robotOn||destroyed)return;
@@ -261,9 +281,11 @@ public final class MainActivity extends Activity {
     @Override protected void onActivityResult(int request,int code,Intent data){
         super.onActivityResult(request,code,data);
         if(request==PERM_OTA){OtaManifest r=permissionApk;permissionApk=null;if(r!=null&&getPackageManager().canRequestPackageInstalls())handler.post(()->downloadOta(new OtaUpdater(this),r));else{otaMessage="OTA: erro — permissão de instalação não concedida";renderOta();}return;}
-        if(request>=PICK_TINY&&request<=PICK_SMALL){
+        if((request>=PICK_TINY&&request<=PICK_SMALL)||request==PICK_SPEECH){
             if(code==RESULT_OK&&data!=null&&data.getData()!=null&&!busy){
-                final SpeechModels.Choice choice=SpeechModels.Choice.values()[request-PICK_TINY+1];
+                final SpeechModels.Choice choice=request==PICK_SPEECH?config().modelCatalog.findSpeech(pendingSpeechId):SpeechModels.Choice.values()[request-PICK_TINY+1];
+                if(choice==null||!choice.whisper()||(request==PICK_SPEECH&&!choice.sha.equals(pendingSpeechSha))){maintenance("Catálogo mudou; escolha o modelo novamente.");return;}
+                pendingSpeechId="";pendingSpeechSha="";
                 final Uri uri=data.getData();busy=true;refresh();maintenance("Validando "+choice.label+"...");
                 WORK.execute(()->{String message;try(InputStream in=getContentResolver().openInputStream(uri)){
                     if(in==null)throw new IOException("Arquivo indisponível");SpeechModels.install(in,getFilesDir(),choice);message="Modelo validado: "+choice.label;
@@ -278,8 +300,10 @@ public final class MainActivity extends Activity {
                 WORK.execute(()->{String msg;try(InputStream in=getContentResolver().openInputStream(uri)){if(in==null)throw new IOException("Arquivo indisponível");VoiceModel.install(in,getFilesDir());msg="Modelo de voz importado.";}catch(Exception e){msg="Voz: "+e.getMessage();}final String s=msg;runOnUiThread(()->{if(!destroyed){busy=false;maintenance(s);refresh();}});});
             }return;
         }
-        if(code!=RESULT_OK||data==null||data.getData()==null||busy||(request!=PICK4&&request!=PICK8&&request!=PICK_QWEN))return;
-        final Uri uri=data.getData(); final Models.Quant q=request==PICK4?Models.Quant.Q4_K_M:request==PICK8?Models.Quant.Q8_0:Models.Quant.QWEN_CODER_Q4_K_M;
+        if(code!=RESULT_OK||data==null||data.getData()==null||busy||(request!=PICK4&&request!=PICK8&&request!=PICK_QWEN&&request!=PICK_MODEL))return;
+        final Uri uri=data.getData(); final Models.Quant q=request==PICK_MODEL?config().modelCatalog.findModel(pendingModelId):request==PICK4?Models.Quant.Q4_K_M:request==PICK8?Models.Quant.Q8_0:Models.Quant.QWEN_CODER_Q4_K_M;
+        if(q==null||(request==PICK_MODEL&&!q.sha.equals(pendingModelSha))){maintenance("Catálogo mudou; escolha o modelo novamente.");return;}
+        pendingModelId="";pendingModelSha="";
         busy=true; refresh(); stop.setEnabled(false); maintenance("Verificando e importando GGUF...");
         WORK.execute(()->{
             String message; boolean ok=false;
@@ -504,10 +528,10 @@ public final class MainActivity extends Activity {
         eyes.diagnostic(diagnostic.isChecked());
         diagnostic.setOnCheckedChangeListener((v,on)->{getPreferences(0).edit().putBoolean("faceDiagnostic",on).apply();if(robotOn)eyes.diagnostic(on);});
         speechMode=new Spinner(this);speechMode.setContentDescription("Selecionar motor de audição");
-        SpeechModels.Choice[] choices=SpeechModels.Choice.values();String[] labels=new String[choices.length];
+        SpeechModels.Choice[] choices=config().modelCatalog.speech();String[] labels=new String[choices.length];
         for(int i=0;i<choices.length;i++)labels[i]=choices[i].label+(SpeechModels.ready(getFilesDir(),choices[i])?"":" — não importado");
         speechMode.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,labels));controls.addView(speechMode);
-        speechMode.setSelection(speechChoice.ordinal());
+        speechMode.setSelection(ModelCatalog.index(choices,speechChoice));
         hear=button(controls,"Ouvir minha voz",v->{if(voice!=null&&voice.isSpeaking()){voice.interrupt();}else if(voice!=null&&voice.canFinish()){voice.finish();hear.setEnabled(false);robotStatus.setText("Finalizando fala...");}else requestListen();});
         automatic=new Switch(this);automatic.setText("Conversação automática");controls.addView(automatic);automatic.setOnCheckedChangeListener((b,on)->{autoListen=on;if(on)requestListen();else {++listenTicket;listenPending=false;if(voice!=null)voice.stop();hear.setText("Ouvir minha voz");hear.setEnabled(!busy&&!confirmingSpeech);eyes.state("idle");robotStatus.setText("Eleonor ligada");refreshRobotSpeech();}});
         CheckBox filters=new CheckBox(this);filters.setText("Filtros de áudio (AEC/NS)");
@@ -559,8 +583,8 @@ public final class MainActivity extends Activity {
         speechMode.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
             public void onNothingSelected(AdapterView<?> p){}
             public void onItemSelected(AdapterView<?> p,View v,int pos,long id){
-                if(!robotOn||p!=speechMode||pos==speechChoice.ordinal())return;
-                if(busy||listenPending||confirmingSpeech||(voice!=null&&voice.isActive())){speechMode.setSelection(speechChoice.ordinal());return;}
+                if(!robotOn||p!=speechMode||pos==ModelCatalog.index(choices,speechChoice))return;
+                if(busy||listenPending||confirmingSpeech||(voice!=null&&voice.isActive())){speechMode.setSelection(ModelCatalog.index(choices,speechChoice));return;}
                 speechChoice=choices[pos];getPreferences(0).edit().putString("speechChoice",speechChoice.name()).apply();
             }
         });

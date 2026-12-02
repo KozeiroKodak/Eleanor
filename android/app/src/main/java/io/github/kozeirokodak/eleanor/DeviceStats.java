@@ -25,6 +25,6 @@ final class DeviceStats {
         ActivityManager.MemoryInfo m=new ActivityManager.MemoryInfo();a.getMemoryInfo(m);
         PowerManager p=(PowerManager)c.getSystemService(Context.POWER_SERVICE);
         if(model.qwen())return DeviceProfile.chooseQwen(m.totalMem/1048576,m.availMem/1048576,cores(),fastCores(),m.lowMemory,p.isPowerSaveMode(),p.getCurrentThermalStatus(),Process.is64Bit());
-        return DeviceProfile.choose(m.totalMem/1048576,m.availMem/1048576,cores(),fastCores(),m.lowMemory,p.isPowerSaveMode(),p.getCurrentThermalStatus(),model==Models.Quant.Q8_0,Process.is64Bit());
+        return DeviceProfile.choose(m.totalMem/1048576,m.availMem/1048576,cores(),fastCores(),m.lowMemory,p.isPowerSaveMode(),p.getCurrentThermalStatus(),model.heavy(),Process.is64Bit());
     }
 }

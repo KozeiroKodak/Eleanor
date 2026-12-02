@@ -8,9 +8,9 @@ def integer(x,k,lo,hi): require(type(x[k]) is int and lo<=x[k]<=hi,"invalid "+k)
 def number(x,k,lo,hi): require(type(x[k]) in (float,int) and math.isfinite(x[k]) and lo<=x[k]<=hi,"invalid "+k)
 def string(x,k,lo,hi): require(type(x[k]) is str and lo<=len(x[k].encode())<=hi and "\0" not in x[k],"invalid "+k)
 def normalize(s): return " ".join("".join(c for c in unicodedata.normalize("NFD",s) if not unicodedata.category(c).startswith("M")).lower().split())
-UI_IDS={"home":["title","power","settings","summary","ota_status","prompt","run","cancel","response_title","response"],"settings":["brain_title","brain_select","gemma4","gemma8","qwen","voice_title","speech_select","vosk","whisper","voice_help","review","filters","barge","barge_help","vision_title","camera_select","face_select","points","connectors","plugins","ota_title","ota_check","revert","restore","system_title","system_info"],"robot":["robot_status","camera_status","face_status","face_metrics","robot_answer","transcript","camera","face","points","speech","hear","automatic","filters","barge","ota_status","power_off"]}
+UI_IDS={"home":["title","power","settings","summary","ota_status","prompt","run","cancel","response_title","response"],"settings":["brain_title","brain_select","gemma4","gemma8","qwen","model_import","voice_title","speech_select","vosk","whisper","voice_help","review","filters","barge","barge_help","vision_title","camera_select","face_select","points","connectors","plugins","ota_title","ota_check","revert","restore","system_title","system_info"],"robot":["robot_status","camera_status","face_status","face_metrics","robot_answer","transcript","camera","face","points","speech","hear","automatic","filters","barge","ota_status","power_off"]}
 UI_OPTIONAL={"home":["summary"],"settings":["voice_help","barge_help"],"robot":["face_metrics","robot_answer","transcript"]}
-UI_LABELS=set(["title","power","settings","run","cancel","response_title","brain_title","gemma4","gemma8","qwen","voice_title","review","filters","barge","vision_title","points","connectors","plugins","ota_title","revert","restore","system_title","power_off","automatic"])
+UI_LABELS=set(["title","power","settings","run","cancel","response_title","brain_title","gemma4","gemma8","qwen","model_import","voice_title","review","filters","barge","vision_title","points","connectors","plugins","ota_title","revert","restore","system_title","power_off","automatic"])
 def validate_ui(u,min_core):
     keys(u,"version","order","hidden","labels","padding_dp","section_sp","robot_controls_pct")
     integer(u,"version",1,2100000000);integer(u,"padding_dp",8,24);integer(u,"section_sp",16,24);integer(u,"robot_controls_pct",45,80)
@@ -18,12 +18,12 @@ def validate_ui(u,min_core):
     for k,ids in UI_IDS.items():
         a,b=u["order"][k],u["hidden"][k]
         if k=="settings" and u["version"]<2: ids=[i for i in ids if i!="connectors"]
-        if k=="settings" and u["version"]<3: ids=[i for i in ids if i!="plugins"]
+        if k=="settings" and u["version"]<3: ids=[i for i in ids if i not in ("plugins","model_import")]
         if u["version"]>=2: require(min_core>=15,"UI v2 needs core 15")
         if u["version"]>=3: require(min_core>=19,"UI v3 needs core 19")
         require(type(a) is list and all(type(x) is str for x in a) and sorted(a)==sorted(ids),"invalid UI order "+k)
         require(type(b) is list and all(type(x) is str for x in b) and len(b)==len(set(b)) and set(b)<=set(UI_OPTIONAL[k]),"invalid UI hidden "+k)
-    require(type(u["labels"]) is dict and set(u["labels"])<=(UI_LABELS if u["version"]>=3 else UI_LABELS-({"plugins"} if u["version"]>=2 else {"plugins","connectors"})),"invalid UI labels")
+    require(type(u["labels"]) is dict and set(u["labels"])<=(UI_LABELS if u["version"]>=3 else UI_LABELS-({"plugins","model_import"} if u["version"]>=2 else {"plugins","connectors","model_import"})),"invalid UI labels")
     for k,s in u["labels"].items():
         string(u["labels"],k,1,120);require(s.strip() and not any(ord(ch)<32 or 127<=ord(ch)<=159 for ch in s),"invalid UI label")
 def validate_runtime(s):
@@ -44,17 +44,32 @@ def validate_integrations(i):
     require(type(i["labels"]) is dict and set(i["labels"])<=INTEGRATION_LABELS,"invalid integration labels")
     for k,v in i["labels"].items():
         string(i["labels"],k,1,480);require(v.strip() and not any(ord(ch)<32 or 127<=ord(ch)<=159 for ch in v),"invalid integration label")
+def validate_catalog(c):
+    keys(c,"version","gguf","whisper");integer(c,"version",1,2100000000)
+    for k,reserved in (("gguf",{"Q4_K_M","Q8_0","QWEN_CODER_Q4_K_M"}),("whisper",{"VOSK","TINY","BASE","SMALL"})):
+        a=c[k];require(type(a) is list and len(a)<=16,"invalid catalog size");ids=set(reserved)
+        for x in a:
+            keys(x,"id","label","sha256",*(("family","max_bytes") if k=="gguf" else ("max_mib","min_ram_mib")))
+            string(x,"id",2,40);require(re.fullmatch("[A-Z][A-Z0-9_]{1,39}",x["id"]) and x["id"] not in ids,"invalid catalog id");ids.add(x["id"])
+            string(x,"label",1,120);require(x["label"].strip() and not any(ord(ch)<32 or 127<=ord(ch)<=159 for ch in x["label"]),"invalid model label")
+            string(x,"sha256",64,64);require(re.fullmatch("[0-9a-f]{64}",x["sha256"]),"invalid model sha")
+            if k=="gguf":
+                require(x["family"] in ("gemma3","qwen2"),"unsupported family");integer(x,"max_bytes",1000000,1200000000 if x["family"]=="qwen2" else 350000000)
+            else:
+                integer(x,"max_mib",1,210);integer(x,"min_ram_mib",950,2048)
 def validate(d):
     keys(d,"schema","revision","min_core","modules")
     integer(d,"schema",1,1);integer(d,"revision",1,2100000000);integer(d,"min_core",6,2100000000)
     m=d["modules"]
-    extra=[k for k in ("ui","runtime","integrations") if k in m]
+    extra=[k for k in ("ui","runtime","integrations","catalog") if k in m]
     keys(m,*IDS,*extra)
     if extra: require(d["min_core"]>=13,"extra modules need core 13")
     if "ui" in m: validate_ui(m["ui"],d["min_core"])
     if "runtime" in m: validate_runtime(m["runtime"])
     if "integrations" in m:
         require(d["min_core"]>=19,"integrations need core 19");validate_integrations(m["integrations"])
+    if "catalog" in m:
+        require(d["min_core"]>=19,"catalog needs core 19");validate_catalog(m["catalog"])
     for k in IDS: integer(m[k],"version",1,2100000000)
     b=m["brain"]
     cognitive=any(k in b for k in ("plain_gemma","retry","memory_turns"))
@@ -98,7 +113,7 @@ def validate(d):
 def upgrade(old,new):
     validate(old);validate(new);require(new["revision"]>old["revision"],"revision must increase")
     require(new["min_core"]>=old["min_core"],"core floor cannot decrease")
-    for k in ("ui","runtime","integrations"):
+    for k in ("ui","runtime","integrations","catalog"):
         if k in old["modules"]:
             require(k in new["modules"],"module downgrade "+k)
             a,b=old["modules"][k],new["modules"][k]

@@ -64,6 +64,7 @@
           "gemma4",
           "gemma8",
           "qwen",
+          "model_import",
           "voice_title",
           "speech_select",
           "vosk",
@@ -160,6 +161,11 @@
       "connect_ms": 5000,
       "read_ms": 7000,
       "ota_poll_ms": 120000
+    },
+    "catalog": {
+      "version": 1,
+      "gguf": [],
+      "whisper": []
     }
   }
 }

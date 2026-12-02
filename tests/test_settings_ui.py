@@ -35,7 +35,7 @@ class SettingsLayoutTests(unittest.TestCase):
         self.assertNotIn('button(controls,"Configurações"',robot)
     def test_speech_selection_locked_during_turn(self):
         self.assertIn("!busy&&!listenPending&&!confirmingSpeech",SOURCE)
-        self.assertIn("speechMode.setSelection(speechChoice.ordinal());return;",SOURCE)
+        self.assertIn("speechMode.setSelection(ModelCatalog.index(choices,speechChoice));return;",SOURCE)
 
     def test_ui_renderer_wired_to_all_screens(self):
         for screen,container in (("home","main"),("settings","options"),("robot","controls")):

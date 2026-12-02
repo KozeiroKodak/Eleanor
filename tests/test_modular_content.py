@@ -25,7 +25,7 @@ class ContentTests(unittest.TestCase):
         d=copy.deepcopy(self.data);d["min_core"]=7
         with self.assertRaises(ValueError):m["validate"](d)
     def test_legacy_voice_compatibility(self):
-        d=copy.deepcopy(self.data);d["min_core"]=7;d["revision"]=3;d["modules"]["brain"]={"version":1,"prompt":"Responda somente à pergunta abaixo, em português brasileiro. Seja breve. Não invente fatos. Se não souber, diga que não sabe. Não se apresente sem ser perguntada."};d["modules"]["voice"]["version"]-=1;d["modules"].pop("ui");d["modules"].pop("runtime");d["modules"].pop("integrations")
+        d=copy.deepcopy(self.data);d["min_core"]=7;d["revision"]=3;d["modules"]["brain"]={"version":1,"prompt":"Responda somente à pergunta abaixo, em português brasileiro. Seja breve. Não invente fatos. Se não souber, diga que não sabe. Não se apresente sem ser perguntada."};d["modules"]["voice"]["version"]-=1;d["modules"].pop("ui");d["modules"].pop("runtime");d["modules"].pop("integrations");d["modules"].pop("catalog")
         for k in ("whisper_vad_dbfs","whisper_threads_max","vad_threshold","barge_threshold","audio_filters"):d["modules"]["voice"].pop(k)
         m["validate"](d);m["upgrade"](d,self.data)
 
@@ -36,7 +36,7 @@ class ContentTests(unittest.TestCase):
         d=copy.deepcopy(self.data);d["min_core"]=9
         with self.assertRaises(ValueError):m["validate"](d)
     def test_previous_r3_compatible(self):
-        d=copy.deepcopy(self.data);d["min_core"]=8;d["revision"]=3;d["modules"].pop("ui");d["modules"].pop("runtime");d["modules"].pop("integrations");d["modules"]["voice"]["version"]=3;d["modules"]["brain"]={"version":1,"prompt":"Responda somente à pergunta abaixo, em português brasileiro. Seja breve. Não invente fatos. Se não souber, diga que não sabe. Não se apresente sem ser perguntada."}
+        d=copy.deepcopy(self.data);d["min_core"]=8;d["revision"]=3;d["modules"].pop("ui");d["modules"].pop("runtime");d["modules"].pop("integrations");d["modules"].pop("catalog");d["modules"]["voice"]["version"]=3;d["modules"]["brain"]={"version":1,"prompt":"Responda somente à pergunta abaixo, em português brasileiro. Seja breve. Não invente fatos. Se não souber, diga que não sabe. Não se apresente sem ser perguntada."}
         for k in ("vad_threshold","barge_threshold","audio_filters"):d["modules"]["voice"].pop(k)
         m["validate"](d);m["upgrade"](d,self.data)
 
@@ -50,7 +50,7 @@ class ContentTests(unittest.TestCase):
         d=copy.deepcopy(self.data);d["modules"]["ui"]["hidden"]["robot"]=["power_off"]
         with self.assertRaises(ValueError):m["validate"](d)
     def test_ui_upgrade_from_r4(self):
-        d=copy.deepcopy(self.data);d["modules"].pop("ui");d["modules"].pop("runtime");d["modules"].pop("integrations");d["min_core"]=10;d["revision"]=4;d["modules"]["brain"]={"version":2,"prompt":"Responda em português brasileiro. Seja breve e precisa. Não invente fatos; se não souber, diga. Só se apresente se perguntarem."}
+        d=copy.deepcopy(self.data);d["modules"].pop("ui");d["modules"].pop("runtime");d["modules"].pop("integrations");d["modules"].pop("catalog");d["min_core"]=10;d["revision"]=4;d["modules"]["brain"]={"version":2,"prompt":"Responda em português brasileiro. Seja breve e precisa. Não invente fatos; se não souber, diga. Só se apresente se perguntarem."}
         m["upgrade"](d,self.data)
     def test_ui_version_required(self):
         d=copy.deepcopy(self.data);d["revision"]+=1;d["modules"]["ui"]["padding_dp"]=20
@@ -64,7 +64,7 @@ class ContentTests(unittest.TestCase):
         m["upgrade"](self.data,d)
 
     def test_brain_rollback_monotonic(self):
-        d=copy.deepcopy(self.data);d["revision"]=6;d["min_core"]=13;d["modules"]["ui"]["version"]=1;d["modules"]["ui"]["order"]["settings"].remove("connectors");d["modules"]["ui"]["order"]["settings"].remove("plugins");d["modules"].pop("integrations")
+        d=copy.deepcopy(self.data);d["revision"]=6;d["min_core"]=13;d["modules"]["ui"]["version"]=1;d["modules"]["ui"]["order"]["settings"].remove("connectors");d["modules"]["ui"]["order"]["settings"].remove("plugins");d["modules"]["ui"]["order"]["settings"].remove("model_import");d["modules"].pop("integrations");d["modules"].pop("catalog")
         d["modules"]["brain"]={"version":3,"prompt":"Responda em português brasileiro, com clareza e naturalidade. Entenda a intenção mesmo em fala informal. Use seu conhecimento para responder; explique ou dê um exemplo quando útil. Se faltar um detalhe, responda o que puder e peça apenas o necessário. Quando não houver base, diga o limite. Não invente fatos ou acesso à internet. Só se apresente se perguntarem."}
         m["upgrade"](d,self.data)
         self.assertGreaterEqual(self.data["min_core"],d["min_core"])
@@ -80,7 +80,7 @@ class ContentTests(unittest.TestCase):
         with self.assertRaises(ValueError):m["validate"](d)
 
     def test_connectors_ui_compatibility(self):
-        old=copy.deepcopy(self.data);old["revision"]=8;old["min_core"]=14;old["modules"]["ui"]["version"]=1;old["modules"]["ui"]["order"]["settings"].remove("connectors");old["modules"]["ui"]["order"]["settings"].remove("plugins");old["modules"].pop("integrations")
+        old=copy.deepcopy(self.data);old["revision"]=8;old["min_core"]=14;old["modules"]["ui"]["version"]=1;old["modules"]["ui"]["order"]["settings"].remove("connectors");old["modules"]["ui"]["order"]["settings"].remove("plugins");old["modules"]["ui"]["order"]["settings"].remove("model_import");d["modules"]["ui"]["order"]["settings"].remove("model_import");old["modules"].pop("integrations");old["modules"].pop("catalog");d["modules"].pop("catalog")
         m["upgrade"](old,self.data)
         d=copy.deepcopy(self.data);d["min_core"]=14
         with self.assertRaises(ValueError):m["validate"](d)
@@ -98,3 +98,12 @@ class ContentTests(unittest.TestCase):
             with self.assertRaises(ValueError):m["validate"](d)
         d=copy.deepcopy(self.data);d["revision"]+=1;d["modules"]["integrations"]["labels"]["gemini_name"]="new"
         with self.assertRaises(ValueError):m["upgrade"](self.data,d)
+
+    def test_catalog_add_compatible_model_without_core_bump(self):
+        d=copy.deepcopy(self.data);d["revision"]+=1;c=d["modules"]["catalog"];c["version"]+=1
+        c["gguf"].append({"id":"TEST_GGUF","label":"Test GGUF","sha256":"a"*64,"family":"gemma3","max_bytes":200000000})
+        c["whisper"].append({"id":"TEST_VOICE","label":"Test Whisper","sha256":"b"*64,"max_mib":40,"min_ram_mib":950})
+        m["upgrade"](self.data,d)
+        for bad in ({"id":"Q4_K_M"},{"sha256":"bad"},{"family":"unsupported"},{"max_bytes":1200000000},{"id":"../BAD"}):
+            x=copy.deepcopy(d);x["modules"]["catalog"]["gguf"][0].update(bad)
+            with self.assertRaises(ValueError):m["validate"](x)

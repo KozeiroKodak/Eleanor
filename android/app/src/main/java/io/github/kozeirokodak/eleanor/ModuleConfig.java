@@ -9,7 +9,7 @@ final class ModuleConfig {
     final float smoothing,travelX,travelY,rate,pitch,confidenceMin,whisperVadDb,vadThreshold,bargeThreshold;
     final boolean audioFilters;
     final int blinkMs,holdMs,color,intervalMs,faceHoldMs,alternateMs,listenMs,startSilenceMs,endSilenceMs,whisperThreadsMax;
-    final Map<String,String> knowledge;final JSONObject data;final UiSpec ui;final RuntimeSpec runtime;final IntegrationSpec integrations;
+    final Map<String,String> knowledge;final JSONObject data;final UiSpec ui;final RuntimeSpec runtime;final IntegrationSpec integrations;final ModelCatalog modelCatalog;
     private ModuleConfig(JSONObject d)throws JSONException{
         data=d;keys(d,"schema","revision","min_core","modules");integer(d,"schema",1,1);
         revision=integer(d,"revision",0,2100000000);minCore=integer(d,"min_core",6,2100000000);
@@ -21,6 +21,7 @@ final class ModuleConfig {
         else runtime=RuntimeSpec.defaults();
         if(m.has("integrations")){if(minCore<19)throw new JSONException("Integrações requerem core 19");names.add("integrations");integrations=new IntegrationSpec(m.getJSONObject("integrations"));}
         else integrations=IntegrationSpec.defaults();
+        if(m.has("catalog")){if(minCore<19)throw new JSONException("Catálogo requer core 19");names.add("catalog");modelCatalog=new ModelCatalog(m.getJSONObject("catalog"));}else modelCatalog=ModelCatalog.defaults();
         keys(m,names.toArray(new String[0]));
         for(String id:IDS)integer(m.getJSONObject(id),"version",0,2100000000);
         JSONObject b=m.getJSONObject("brain");
@@ -65,10 +66,10 @@ final class ModuleConfig {
     private static int integer(JSONObject o,String k,int min,int max)throws JSONException{Object x=o.get(k);if(!(x instanceof Integer||x instanceof Long))throw new JSONException("Inteiro inválido "+k);long n=((Number)x).longValue();if(n<min||n>max)throw new JSONException("Limite "+k);return (int)n;}
     private static float number(JSONObject o,String k,double min,double max)throws JSONException{Object x=o.get(k);if(!(x instanceof Number))throw new JSONException("Número inválido "+k);double n=((Number)x).doubleValue();if(!Double.isFinite(n)||n<min||n>max)throw new JSONException("Limite "+k);return (float)n;}
     private static String string(JSONObject o,String k,int min,int max)throws JSONException{Object x=o.get(k);if(!(x instanceof String))throw new JSONException("Texto inválido "+k);String s=(String)x;int n=s.getBytes(StandardCharsets.UTF_8).length;if(n<min||n>max||s.indexOf('\0')>=0)throw new JSONException("Limite "+k);return s;}
-    long version(String id)throws JSONException{JSONObject m=data.getJSONObject("modules");return ("ui".equals(id)||"runtime".equals(id)||"integrations".equals(id))&&!m.has(id)?0:m.getJSONObject(id).getLong("version");}
+    long version(String id)throws JSONException{JSONObject m=data.getJSONObject("modules");return ("ui".equals(id)||"runtime".equals(id)||"integrations".equals(id)||"catalog".equals(id))&&!m.has(id)?0:m.getJSONObject(id).getLong("version");}
     void validateUpgrade(ModuleConfig next)throws JSONException{
         if(next.revision<=revision||next.minCore<minCore)throw new JSONException("Revisão incompatível");
-        for(String id:new String[]{"ui","runtime","integrations"})if(version(id)>next.version(id)||(version(id)>0&&version(id)==next.version(id)&&!same(data.getJSONObject("modules").getJSONObject(id),next.data.getJSONObject("modules").getJSONObject(id))))throw new JSONException("Revisão inválida "+id);
+        for(String id:new String[]{"ui","runtime","integrations","catalog"})if(version(id)>next.version(id)||(version(id)>0&&version(id)==next.version(id)&&!same(data.getJSONObject("modules").getJSONObject(id),next.data.getJSONObject("modules").getJSONObject(id))))throw new JSONException("Revisão inválida "+id);
         for(String id:IDS){long a=version(id),b=next.version(id);if(b<a)throw new JSONException("Downgrade "+id);if(b==a&&!same(data.getJSONObject("modules").getJSONObject(id),next.data.getJSONObject("modules").getJSONObject(id)))throw new JSONException("Versão não incrementada: "+id);}
     }
     private static boolean same(Object a,Object b)throws JSONException{
@@ -77,6 +78,6 @@ final class ModuleConfig {
         if(a instanceof Number&&b instanceof Number)return Double.compare(((Number)a).doubleValue(),((Number)b).doubleValue())==0;
         return a.equals(b);
     }
-    String label(){StringBuilder s=new StringBuilder("Conteúdo r"+revision);for(String id:IDS)try{s.append(" | ").append(id).append(" v").append(version(id));}catch(JSONException ignored){}return s.append(" | ui v").append(extraVersion("ui")).append(" | runtime v").append(extraVersion("runtime")).append(" | integrations v").append(extraVersion("integrations")).toString();}
+    String label(){StringBuilder s=new StringBuilder("Conteúdo r"+revision);for(String id:IDS)try{s.append(" | ").append(id).append(" v").append(version(id));}catch(JSONException ignored){}return s.append(" | ui v").append(extraVersion("ui")).append(" | runtime v").append(extraVersion("runtime")).append(" | integrations v").append(extraVersion("integrations")).append(" | catalog v").append(extraVersion("catalog")).toString();}
     private long extraVersion(String id){try{return version(id);}catch(JSONException e){return 0;}}
 }
