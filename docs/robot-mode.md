@@ -5,3 +5,5 @@ Voz: importar o ZIP oficial https://alphacephei.com/vosk/models/vosk-model-small
 Teste físico: ligar/desligar, voltar, negar permissões, escolher cada câmera e observar modo alternado/simultâneo; testar voz em modo avião, saída de voz, ausência de eco, preservar GGUF em OTA e verificar sensores liberados ao sair. Validar memória no E20 antes de uso contínuo. Nenhum resultado físico é pressuposto pelo CI.
 
 As permissões são solicitadas apenas ao ativar câmera ou audição. O microfone é encerrado antes da inferência e da fala; erros não iniciam novo ciclo automático. A importação do ZIP é limitada e testada contra traversal e arquivos incompletos. O ZIP não está incorporado ao APK.
+
+O modelo português oficial usa o layout Vosk legado (final.mdl, mfcc.conf e grafos na raiz); a importação aceita esse formato e o formato moderno. CI exige bibliotecas de inferência e de voz em todas as quatro ABIs, além do alinhamento de 16 KiB nas ABIs de 64 bits. Vosk (Apache-2.0) e JNA (Apache-2.0/LGPL-2.1+) são dependências de terceiros.

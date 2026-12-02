@@ -13,7 +13,7 @@ public class VoiceModelTest {
     @Test public void validAndInvalidReplacement()throws Exception{
         File d=Files.createTempDirectory("voice-test").toFile();
         try{
-            VoiceModel.install(new ByteArrayInputStream(zip("am/final.mdl","conf/model.conf","graph/HCLr.fst")),d);
+            VoiceModel.install(new ByteArrayInputStream(zip("final.mdl","mfcc.conf","HCLr.fst","Gr.fst","disambig_tid.int")),d);
             assertTrue(VoiceModel.ready(d));
             try{VoiceModel.install(new ByteArrayInputStream(zip("../escape")),d);fail();}catch(IOException expected){}
             assertTrue(VoiceModel.ready(d));assertFalse(new File(d,"escape").exists());

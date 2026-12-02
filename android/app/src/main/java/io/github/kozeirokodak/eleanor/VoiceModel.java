@@ -5,6 +5,7 @@ final class VoiceModel {
     static File location(File files){return new File(files,"vosk-pt-0.3");}
     static boolean ready(File files){return new File(location(files),".ready").isFile();}
     static void delete(File f){File[] list=f.listFiles();if(list!=null)for(File x:list)delete(x);f.delete();}
+    private static boolean has(File root,String... names){for(String n:names){File f=new File(root,n);if(!f.isFile()||f.length()==0)return false;}return true;}
     static void install(InputStream in,File files)throws IOException{
         File dest=location(files),tmp=new File(files,"vosk-import.tmp");delete(tmp);
         if(!tmp.mkdirs())throw new IOException("Pasta de voz indisponível");
@@ -27,7 +28,9 @@ final class VoiceModel {
                     }
                 }
             }
-            if(!new File(tmp,"am/final.mdl").isFile()||!new File(tmp,"conf/model.conf").isFile()||(!new File(tmp,"graph/HCLr.fst").isFile()&&!new File(tmp,"graph/HCLG.fst").isFile()))throw new IOException("Modelo incompleto");
+            boolean legacy=has(tmp,"final.mdl","mfcc.conf","HCLr.fst","Gr.fst","disambig_tid.int");
+            boolean modern=has(tmp,"am/final.mdl","conf/model.conf")&&(has(tmp,"graph/HCLG.fst")||has(tmp,"graph/HCLr.fst","graph/Gr.fst"));
+            if(!legacy&&!modern)throw new IOException("Modelo incompleto");
             new File(tmp,".ready").createNewFile();
             if(dest.exists())delete(dest);
             if(!tmp.renameTo(dest))throw new IOException("Falha ao ativar modelo");
