@@ -30,12 +30,12 @@ public final class PluginsActivity extends Activity {
                 label(SupabaseSession.present(prefs)?"Sessão local armazenada — autorização ainda precisa ser verificada":"Entre com seu usuário autorizado do Supabase Eleonor.",14);
                 if(!authStatus.isEmpty())label(authStatus,14);
                 if(!authBusy){button("Entrar no Supabase",this::login);
-                    if(SupabaseSession.present(prefs)){button("Testar Gemini",this::probe);button("Sair do Supabase neste aparelho",()->{if(SupabaseSession.logout(prefs)){authStatus="Sessão local removida.";}else authStatus="Falha ao remover sessão.";render();});}}
+                    if(SupabaseSession.present(prefs)){button("Testar geração Gemini (sem pesquisa)",this::testGeneration);button("Verificar catálogo Gemini",this::probe);button("Testar pesquisa Google",this::testSearch);button("Sair do Supabase neste aparelho",()->{if(SupabaseSession.logout(prefs)){authStatus="Sessão local removida.";}else authStatus="Falha ao remover sessão.";render();});}}
                 else label("Verificando...",14);
             }
             toggle("Habilitar "+OnlineResearch.NAMES[i],"enabled."+id,false);
         }
-        label("Teste: habilite a pesquisa e uma fonte. Volte à conversa e diga 'Pesquise sobre fotossíntese' ou 'Qual a previsão em Porto Alegre, RS?'.",14);
+        label("Testes Gemini independentes: geração de texto não exige outros plugins. Pesquisa Google exige um modelo com acesso ao recurso.",14);
     }
     private void editText(String title,String name,String fallback,boolean model){
         EditText x=new EditText(this);x.setSingleLine(true);x.setText(prefs.getString(name,fallback));
@@ -52,6 +52,31 @@ public final class PluginsActivity extends Activity {
         }).show();
     }
     private void probe(){runAuth(()->{org.json.JSONObject j=SupabaseSession.call(prefs,new org.json.JSONObject().put("mode","probe"),()->closed);return j.optBoolean("ok")?"Chave e modelo verificados: "+j.optString("model")+" (pesquisa ainda não testada).":"Verificação não confirmada.";});}
+    private boolean geminiTestAllowed(){
+        if(!OnlineResearch.allowed(prefs)||!OnlineResearch.enabled(prefs,"gemini")){
+            authStatus="Habilite somente pesquisa online e Gemini para este teste.";render();return false;
+        }
+        return true;
+    }
+    private void testGeneration(){
+        if(!geminiTestAllowed())return;
+        runAuth(()->{
+            org.json.JSONObject j=SupabaseSession.call(prefs,new org.json.JSONObject().put("mode","test_generation"),()->closed);
+            String model=j.optString("model"),answer=j.optString("answer");
+            if(!model.matches("gemini-[A-Za-z0-9.-]{1,60}")||answer.isEmpty())return "Teste inconclusivo: resposta inválida.";
+            String attempts=SupabaseSession.attemptSummary(j);
+            return (j.optBoolean("ok")&&"ELEANOR_OK".equals(answer.trim())?"Geração real aprovada":"Geração retornou resposta diferente do esperado")
+                +"\nModelo: "+model+"\nResposta: "+answer.substring(0,Math.min(200,answer.length()))+attempts+"\nSem Google Search ou outros plugins.";
+        });
+    }
+    private void testSearch(){
+        if(!geminiTestAllowed())return;
+        runAuth(()->{
+            org.json.JSONObject j=SupabaseSession.call(prefs,new org.json.JSONObject().put("mode","research").put("query","Localize a página oficial da NASA e explique o objetivo da agência."),()->closed);
+            OnlineResearch.Result result=OnlineResearch.parseGateway(j);
+            return result.ok?"Google Search aprovado: "+j.optString("model")+"\n"+result.display():"Google Search inconclusivo: "+result.text;
+        });
+    }
     private interface AuthAction{String run()throws Exception;}
     private void runAuth(AuthAction action){
         if(authBusy||closed)return;

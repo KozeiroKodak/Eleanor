@@ -29,3 +29,14 @@ Deno.test("grounding must have referenced source and genuine search suggestions"
  check(parseSynthesis(raw)?.answer==="Resposta");
  raw.candidates[0].finishReason="MAX_TOKENS";check(parseSynthesis(raw)===null);
 });
+
+Deno.test("direct generation test rotates models and validates actual response",async()=>{
+ const attempts:string[]=[];
+ const result=await new ModelRouter().route("synthesize",["gemini-3.5-flash-lite","gemini-3.6-flash"],async model=>{
+   attempts.push(model);
+   if(model==="gemini-3.5-flash-lite")return {status:429};
+   const answer=parseSynthesis({candidates:[{finishReason:"STOP",content:{parts:[{text:"ELEANOR_OK"}]}}]});
+   return answer?{status:200,value:answer}:{status:422,stop:true};
+ });
+ check("value" in result&&result.model==="gemini-3.6-flash"&&result.value.answer==="ELEANOR_OK"&&attempts.length===2);
+});

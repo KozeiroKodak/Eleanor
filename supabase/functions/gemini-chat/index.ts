@@ -44,6 +44,31 @@ Deno.serve(async(req:Request)=>{
       if(!models.length)return error(422,"NO_COMPATIBLE_MODEL");
       return reply(200,{ok:true,model:models[0],models,searchModels:candidates("research",paid,preferred).filter(m=>available.has(m)),paidSearch:paid});
     }
+    if(body.mode==="test_generation"&&Object.keys(body).length===1){
+      // Explicit owner-triggered generation, not metadata or a search. No public sources, history or tools.
+      const attempts:{model:string;status:number}[]=[];
+      const result=await router.route("synthesize",candidates("synthesize",false,preferred),async(model,timeout)=>{
+        let status=504;
+        try{
+          const upstream=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent",{
+            method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":key},
+            body:JSON.stringify({contents:[{parts:[{text:"Responda somente ELEANOR_OK, sem explicação."}]}],generationConfig:{maxOutputTokens:512}}),
+            redirect:"error",signal:AbortSignal.timeout(timeout)
+          });
+          status=upstream.status;
+          if(!upstream.ok){
+            const seconds=Number(upstream.headers.get("Retry-After")??"0");
+            await upstream.body?.cancel();return {status,retryMs:Number.isFinite(seconds)?seconds*1000:0};
+          }
+          const value=parseSynthesis(await boundedJson(upstream,524288));
+          if(!value){status=422;return {status,stop:true};}
+          return {status:200,value};
+        }catch{return {status};}
+        finally{attempts.push({model,status});console.log(JSON.stringify({event:"eleanor_generation_test",model,status}));}
+      });
+      if("value" in result)return reply(200,{ok:result.value.answer.trim()==="ELEANOR_OK",answer:result.value.answer,model:result.model,attempts});
+      return reply(result.status===429?429:502,{error:result.status===429?"GEMINI_FREE_LIMIT":result.status===422?"NO_SYNTHESIS_RESULT":"GEMINI_HTTP_"+result.status,attempts});
+    }
     if(typeof body.query!=="string"||!publicQuery(body.query))return error(400,"PUBLIC_QUERY_REQUIRED");
     const mode=body.mode;
     if(mode!=="research"&&mode!=="synthesize")return error(400,"INVALID_REQUEST");

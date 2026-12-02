@@ -9,8 +9,9 @@ import java.util.function.BooleanSupplier;
 final class SupabaseSession {
     static final String BASE="https://ilbhnyrcgjcljxzaxuvd.supabase.co";
     static final class HttpError extends IOException{
-        final int code;final String reason;
-        HttpError(int code,String reason){super("HTTP "+code);this.code=code;this.reason=reason;}
+        final int code;final String reason,attempts;
+        HttpError(int code,String reason){this(code,reason,"");}
+        HttpError(int code,String reason,String attempts){super("HTTP "+code);this.code=code;this.reason=reason;this.attempts=attempts;}
     }
     private static JSONObject request(String path,JSONObject body,String token,BooleanSupplier cancel)throws Exception{
         if(cancel.getAsBoolean())throw new InterruptedIOException("Cancelado");
@@ -29,7 +30,7 @@ final class SupabaseSession {
                 while((n=in.read(b))!=-1){if(cancel.getAsBoolean()||System.nanoTime()>end||out.size()+n>262144)throw new InterruptedIOException("Limite da resposta");out.write(b,0,n);}
                 json=new JSONObject(new String(out.toByteArray(),StandardCharsets.UTF_8));
             }
-            if(status<200||status>=300){String reason=json.optString("error");throw new HttpError(status,reason.matches("[A-Z0-9_]{1,80}")?reason:"");}
+            if(status<200||status>=300){String reason=json.optString("error");throw new HttpError(status,reason.matches("[A-Z0-9_]{1,80}")?reason:"",attemptSummary(json));}
             return json;
         }finally{c.disconnect();}
     }
@@ -61,6 +62,16 @@ final class SupabaseSession {
         catch(HttpError e){if(e.code==401&&"SESSION_INVALID".equals(e.reason))PluginSecrets.clear(p);throw e;}
     }
     static synchronized boolean logout(SharedPreferences p){return PluginSecrets.clear(p);}
+    static String attemptSummary(JSONObject j){
+        JSONArray a=j.optJSONArray("attempts");if(a==null||a.length()==0)return "";
+        StringBuilder b=new StringBuilder("\nTentativas:");
+        for(int i=0;i<Math.min(8,a.length());i++){
+            JSONObject v=a.optJSONObject(i);if(v==null)continue;
+            String model=v.optString("model");int status=v.optInt("status");
+            if(model.matches("gemini-[A-Za-z0-9.-]{1,60}")&&status>=100&&status<=599)b.append("\n").append(model).append(": HTTP ").append(status);
+        }
+        return b.toString();
+    }
     static String describe(Exception e){
         if(e instanceof HttpError){HttpError h=(HttpError)e;
             if("OWNER_SETUP_REQUIRED".equals(h.reason))return "Configure o proprietário no Supabase da Eleanor.";
@@ -68,10 +79,10 @@ final class SupabaseSession {
             if("NO_GROUNDED_RESULT".equals(h.reason))return "Gemini não retornou fontes e evidências de pesquisa.";
             if(h.code==401)return "Sessão ausente, inválida ou expirada. Entre no Supabase.";
             if(h.code==403)return "Acesso negado: somente o proprietário autorizado.";
-            if("GEMINI_FREE_LIMIT".equals(h.reason))return "Limite gratuito Gemini atingido. Use fontes públicas habilitadas; pesquisa Google nos modelos novos exige plano pago.";
-            if("FREE_SEARCH_MODEL_UNAVAILABLE".equals(h.reason))return "Modelo gratuito de pesquisa Google indisponível neste projeto. Habilite fontes públicas.";
+            if("GEMINI_FREE_LIMIT".equals(h.reason))return "Limite gratuito Gemini atingido."+h.attempts;
+            if("FREE_SEARCH_MODEL_UNAVAILABLE".equals(h.reason))return "Modelo gratuito de pesquisa Google indisponível neste projeto. A geração de texto pode funcionar separadamente.";
             if(h.code==429)return "Cota ou limite Gemini atingido.";
-            return "Gateway: HTTP "+h.code+(h.reason.isEmpty()?"":" ("+h.reason+")")+".";
+            return "Gateway: HTTP "+h.code+(h.reason.isEmpty()?"":" ("+h.reason+")")+"."+h.attempts;
         }
         return OnlineResearch.error(e);
     }
