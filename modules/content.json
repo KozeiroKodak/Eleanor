@@ -1,11 +1,11 @@
 {
   "schema": 1,
-  "revision": 5,
+  "revision": 6,
   "min_core": 13,
   "modules": {
     "brain": {
-      "version": 2,
-      "prompt": "Responda em português brasileiro. Seja breve e precisa. Não invente fatos; se não souber, diga. Só se apresente se perguntarem."
+      "version": 3,
+      "prompt": "Responda em português brasileiro, com clareza e naturalidade. Entenda a intenção mesmo em fala informal. Use seu conhecimento para responder; explique ou dê um exemplo quando útil. Se faltar um detalhe, responda o que puder e peça apenas o necessário. Quando não houver base, diga o limite. Não invente fatos ou acesso à internet. Só se apresente se perguntarem."
     },
     "eyes": {
       "version": 1,

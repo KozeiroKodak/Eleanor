@@ -25,7 +25,7 @@ class ContentTests(unittest.TestCase):
         d=copy.deepcopy(self.data);d["min_core"]=7
         with self.assertRaises(ValueError):m["validate"](d)
     def test_legacy_voice_compatibility(self):
-        d=copy.deepcopy(self.data);d["min_core"]=7;d["revision"]=3;d["modules"]["voice"]["version"]-=1;d["modules"].pop("ui");d["modules"].pop("runtime")
+        d=copy.deepcopy(self.data);d["min_core"]=7;d["revision"]=3;d["modules"]["brain"]={"version":1,"prompt":"Responda somente à pergunta abaixo, em português brasileiro. Seja breve. Não invente fatos. Se não souber, diga que não sabe. Não se apresente sem ser perguntada."};d["modules"]["voice"]["version"]-=1;d["modules"].pop("ui");d["modules"].pop("runtime")
         for k in ("whisper_vad_dbfs","whisper_threads_max","vad_threshold","barge_threshold","audio_filters"):d["modules"]["voice"].pop(k)
         m["validate"](d);m["upgrade"](d,self.data)
 
@@ -50,7 +50,7 @@ class ContentTests(unittest.TestCase):
         d=copy.deepcopy(self.data);d["modules"]["ui"]["hidden"]["robot"]=["power_off"]
         with self.assertRaises(ValueError):m["validate"](d)
     def test_ui_upgrade_from_r4(self):
-        d=copy.deepcopy(self.data);d["modules"].pop("ui");d["modules"].pop("runtime");d["min_core"]=10;d["revision"]=4
+        d=copy.deepcopy(self.data);d["modules"].pop("ui");d["modules"].pop("runtime");d["min_core"]=10;d["revision"]=4;d["modules"]["brain"]={"version":2,"prompt":"Responda em português brasileiro. Seja breve e precisa. Não invente fatos; se não souber, diga. Só se apresente se perguntarem."}
         m["upgrade"](d,self.data)
     def test_ui_version_required(self):
         d=copy.deepcopy(self.data);d["revision"]+=1;d["modules"]["ui"]["padding_dp"]=20
@@ -62,3 +62,14 @@ class ContentTests(unittest.TestCase):
             with self.assertRaises(ValueError):m["validate"](d)
         d=copy.deepcopy(self.data);d["revision"]+=1;d["modules"]["runtime"]["version"]+=1;d["modules"]["runtime"]["qwen_cache_ms"]=0
         m["upgrade"](self.data,d)
+
+    def test_brain_policy_upgrade_without_core(self):
+        d=copy.deepcopy(self.data);d["revision"]=5
+        d["modules"]["brain"]={"version":2,"prompt":"Responda em português brasileiro. Seja breve e precisa. Não invente fatos; se não souber, diga. Só se apresente se perguntarem."}
+        m["upgrade"](d,self.data)
+        self.assertEqual(self.data["min_core"],d["min_core"])
+        self.assertEqual(self.data["modules"]["brain"]["version"],3)
+        self.assertIn("responda o que puder",self.data["modules"]["brain"]["prompt"])
+        self.assertIn("Não invente",self.data["modules"]["brain"]["prompt"])
+        invalid=copy.deepcopy(self.data);invalid["modules"]["brain"]["version"]=2
+        with self.assertRaises(ValueError):m["upgrade"](d,invalid)
