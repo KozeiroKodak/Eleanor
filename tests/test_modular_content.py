@@ -80,7 +80,7 @@ class ContentTests(unittest.TestCase):
         with self.assertRaises(ValueError):m["validate"](d)
 
     def test_connectors_ui_compatibility(self):
-        old=copy.deepcopy(self.data);old["revision"]=8;old["min_core"]=14;old["modules"]["ui"]["version"]=1;old["modules"]["ui"]["order"]["settings"].remove("connectors");old["modules"]["ui"]["order"]["settings"].remove("plugins");old["modules"]["ui"]["order"]["settings"].remove("model_import");d["modules"]["ui"]["order"]["settings"].remove("model_import");old["modules"].pop("integrations");old["modules"].pop("catalog");d["modules"].pop("catalog")
+        old=copy.deepcopy(self.data);old["revision"]=8;old["min_core"]=14;old["modules"]["ui"]["version"]=1;old["modules"]["ui"]["order"]["settings"].remove("connectors");old["modules"]["ui"]["order"]["settings"].remove("plugins");old["modules"]["ui"]["order"]["settings"].remove("model_import");old["modules"].pop("integrations");old["modules"].pop("catalog")
         m["upgrade"](old,self.data)
         d=copy.deepcopy(self.data);d["min_core"]=14
         with self.assertRaises(ValueError):m["validate"](d)
