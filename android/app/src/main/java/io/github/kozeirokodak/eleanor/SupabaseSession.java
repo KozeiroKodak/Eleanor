@@ -68,6 +68,8 @@ final class SupabaseSession {
             if("NO_GROUNDED_RESULT".equals(h.reason))return "Gemini não retornou fontes e evidências de pesquisa.";
             if(h.code==401)return "Sessão ausente, inválida ou expirada. Entre no Supabase.";
             if(h.code==403)return "Acesso negado: somente o proprietário autorizado.";
+            if("GEMINI_FREE_LIMIT".equals(h.reason))return "Limite gratuito Gemini atingido. Use fontes públicas habilitadas; pesquisa Google nos modelos novos exige plano pago.";
+            if("FREE_SEARCH_MODEL_UNAVAILABLE".equals(h.reason))return "Modelo gratuito de pesquisa Google indisponível neste projeto. Habilite fontes públicas.";
             if(h.code==429)return "Cota ou limite Gemini atingido.";
             return "Gateway: HTTP "+h.code+(h.reason.isEmpty()?"":" ("+h.reason+")")+".";
         }

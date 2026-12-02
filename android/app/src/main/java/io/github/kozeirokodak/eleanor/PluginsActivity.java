@@ -19,14 +19,14 @@ public final class PluginsActivity extends Activity {
         toggle("Permitir pesquisa na internet","online",false);
         toggle("Pesquisar automaticamente quando a resposta local for insuficiente ou exigir informação atual","auto",false);
         toggle("Somente Wi-Fi","wifi",true);
-        toggle("Priorizar Gemini em pesquisas gerais (pode gerar custos)","prefer.gemini",false);
+        toggle("Usar Gemini para sintetizar fontes públicas habilitadas (pode gerar custos)","prefer.gemini",false);
         for(int i=0;i<OnlineResearch.IDS.length;i++){
             String id=OnlineResearch.IDS[i];label(OnlineResearch.NAMES[i],19);
             if("duckduckgo".equals(id))label("Fonte complementar, não lista de resultados de busca.",14);
             if("wikipedia".equals(id))label("Artigos públicos em português, sem chave.",14);
             if("openmeteo".equals(id)){label("Clima atual, hoje e amanhã. Sem chave para uso pessoal.",14);button("Cidade padrão: "+prefs.getString("weather.city","não definida"),()->editText("Cidade, estado","weather.city","",false));}
             if("gemini".equals(id)){
-                label("Chave e modelo configurados somente no Supabase da Eleanor.",14);
+                label("Chave no Supabase. Seleção automática de modelos; Google Search conforme plano.",14);
                 label(SupabaseSession.present(prefs)?"Sessão local armazenada — autorização ainda precisa ser verificada":"Entre com seu usuário autorizado do Supabase Eleonor.",14);
                 if(!authStatus.isEmpty())label(authStatus,14);
                 if(!authBusy){button("Entrar no Supabase",this::login);

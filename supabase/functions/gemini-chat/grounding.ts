@@ -24,3 +24,24 @@ export function parseGrounded(raw:any):Grounded|null{
   if(!answer||answer.length>7000||!sources.size||sources.size>20||!suggestions.length||suggestions.join("\n").length>100000)return null;
   return {answer,sources:[...sources],suggestions:suggestions.join("\n")};
 }
+
+export function parseSynthesis(raw:any):{answer:string}|null{
+  const c=raw?.candidates?.[0];if(!c||c.finishReason!=="STOP"||!Array.isArray(c.content?.parts))return null;
+  const answer=c.content.parts.filter((p:any)=>p?.thought!==true&&typeof p?.text==="string").map((p:any)=>p.text).join("\n").trim();
+  return answer&&answer.length<=4000?{answer}:null;
+}
+export function parseGenerateGrounded(raw:any):Grounded|null{
+  const synthesis=parseSynthesis(raw),meta=raw?.candidates?.[0]?.groundingMetadata;
+  if(!synthesis||!meta||!Array.isArray(meta.groundingChunks)||!Array.isArray(meta.groundingSupports))return null;
+  const urls=new Set<string>();
+  for(const support of meta.groundingSupports){
+    if(!Array.isArray(support?.groundingChunkIndices))continue;
+    for(const i of support.groundingChunkIndices){
+      if(!Number.isInteger(i)||i<0||i>=meta.groundingChunks.length)continue;
+      const uri=meta.groundingChunks[i]?.web?.uri;if(https(uri))urls.add(uri);
+    }
+  }
+  const suggestions=meta.searchEntryPoint?.renderedContent;
+  if(!urls.size||urls.size>20||typeof suggestions!=="string"||!suggestions.trim()||suggestions.length>100000)return null;
+  return {answer:synthesis.answer,sources:[...urls],suggestions};
+}

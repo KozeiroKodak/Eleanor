@@ -64,14 +64,18 @@ final class OnlineResearch {
         boolean fresh=SearchPolicy.live(question);
         StringBuilder failures=new StringBuilder();
         // On timeless questions favor free public sources; on fresh questions require search grounding.
-        for(String id:fresh?new String[]{"gemini"}:p.getBoolean("prefer.gemini",false)?new String[]{"gemini","wikipedia","duckduckgo"}:new String[]{"wikipedia","duckduckgo","gemini"}){
+        for(String id:fresh?new String[]{"gemini"}:new String[]{"wikipedia","duckduckgo","gemini"}){
             if(stopped.getAsBoolean())break;if(!enabled(p,id))continue;
             try{
                 Result hit;
                 if("wikipedia".equals(id))hit=wiki(SearchPolicy.topic(q),stopped);
                 else if("duckduckgo".equals(id))hit=duck(SearchPolicy.topic(q),stopped);
                 else{if(!SupabaseSession.present(p)){failures.append("Gemini: entre no Supabase. ");continue;}hit=gemini(q,p,stopped);}
-                if(stopped.getAsBoolean()||!enabled(p,id))break;if(hit.ok)return hit;failures.append(hit.provider).append(": ").append(hit.text).append(" ");
+                if(stopped.getAsBoolean()||!enabled(p,id))break;
+                if(hit.ok){
+                    if(!"gemini".equals(id)&&p.getBoolean("prefer.gemini",false)&&enabled(p,"gemini")&&SupabaseSession.present(p)&&!stopped.getAsBoolean())return synthesize(q,hit,p,stopped);
+                    return hit;
+                }failures.append(hit.provider).append(": ").append(hit.text).append(" ");
             }catch(Exception e){failures.append(id).append(": ").append("gemini".equals(id)?SupabaseSession.describe(e):error(e)).append(" ");}
         }
         return Result.fail("Pesquisa",failures.length()==0?"Nenhuma fonte compatível habilitada.":limit(failures.toString(),450));
@@ -134,6 +138,15 @@ final class OnlineResearch {
     }
     private static Result gemini(String q,SharedPreferences prefs,BooleanSupplier stop)throws Exception{
         return parseGateway(SupabaseSession.call(prefs,new JSONObject().put("mode","research").put("query",q),stop));
+    }
+    private static Result synthesize(String q,Result source,SharedPreferences prefs,BooleanSupplier stop){
+        try{
+            JSONObject j=SupabaseSession.call(prefs,new JSONObject().put("mode","synthesize").put("query",q).put("source",source.provider).put("evidence",limit(source.text,1400)),stop);
+            String answer=j.optString("answer").trim(),model=j.optString("model");
+            if(stop.getAsBoolean()||!enabled(prefs,"gemini"))return source;
+            if(answer.isEmpty()||answer.length()>4000||!model.matches("gemini-[A-Za-z0-9.-]{1,60}"))return source;
+            return new Result("Gemini + "+source.provider,"Síntese do Gemini remoto ("+model+") com base no trecho encontrado:\n"+answer,source.sources,"",true);
+        }catch(Exception ignored){return source;}
     }
     static Result parseGateway(JSONObject j){
         String answer=j.optString("answer"),suggestions=j.optString("suggestions"),model=j.optString("model");JSONArray urls=j.optJSONArray("sources");
