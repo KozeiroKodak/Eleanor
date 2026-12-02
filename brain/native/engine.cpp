@@ -52,7 +52,7 @@ Result generate(const std::string& path,const std::string& user,Profile p,std::a
     const auto* vocab=llama_model_get_vocab(model.get());
     const char* tmpl=llama_model_chat_template(model.get(),nullptr);
     if (!tmpl) throw std::runtime_error("Missing chat template");
-    std::string content="Você é Eleanor, uma assistente feminina. Responda em português brasileiro, de forma breve e direta. Se não souber, diga que não sabe.\n"+user;
+    std::string content="Responda somente à pergunta abaixo, em português brasileiro. Seja breve. Não invente fatos. Se não souber, diga que não sabe. Não se apresente sem ser perguntada.\nPergunta: "+user+"\nResposta:";
     llama_chat_message msg{"user",content.c_str()};
     int len=llama_chat_apply_template(tmpl,&msg,1,true,nullptr,0);
     if (len<=0 || len>16384) throw std::runtime_error("Invalid chat template");
