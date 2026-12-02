@@ -1,0 +1,49 @@
+package io.github.kozeirokodak.eleanor;
+import org.json.*;
+import java.util.*;
+import java.nio.charset.StandardCharsets;
+final class ModuleConfig {
+    static final String[] IDS={"brain","eyes","vision","voice","knowledge"};
+    final long revision;final int minCore;final String prompt;
+    final float smoothing,travelX,travelY,rate,pitch;
+    final int blinkMs,holdMs,color,intervalMs,faceHoldMs,alternateMs,listenMs;
+    final Map<String,String> knowledge;final JSONObject data;
+    private ModuleConfig(JSONObject d)throws JSONException{
+        data=d;keys(d,"schema","revision","min_core","modules");integer(d,"schema",1,1);
+        revision=integer(d,"revision",0,2100000000);minCore=integer(d,"min_core",6,2100000000);
+        JSONObject m=d.getJSONObject("modules");keys(m,IDS);
+        for(String id:IDS)integer(m.getJSONObject(id),"version",0,2100000000);
+        JSONObject b=m.getJSONObject("brain");keys(b,"version","prompt");prompt=string(b,"prompt",1,1024);
+        JSONObject e=m.getJSONObject("eyes");keys(e,"version","smoothing","blink_ms","hold_ms","travel_x","travel_y","color");
+        smoothing=number(e,"smoothing",.08,.5);blinkMs=integer(e,"blink_ms",2000,15000);holdMs=integer(e,"hold_ms",500,5000);
+        travelX=number(e,"travel_x",.1,.65);travelY=number(e,"travel_y",.1,.55);
+        String c=string(e,"color",7,7);if(!c.matches("#[0-9a-fA-F]{6}"))throw new JSONException("Cor inválida");color=(int)(0xff000000L|Long.parseLong(c.substring(1),16));
+        JSONObject v=m.getJSONObject("vision");keys(v,"version","interval_ms","face_hold_ms","alternate_ms");
+        intervalMs=integer(v,"interval_ms",200,2000);faceHoldMs=integer(v,"face_hold_ms",500,5000);alternateMs=integer(v,"alternate_ms",4000,30000);
+        JSONObject s=m.getJSONObject("voice");keys(s,"version","listen_ms","rate","pitch");listenMs=integer(s,"listen_ms",3000,20000);
+        rate=number(s,"rate",.7,1.3);pitch=number(s,"pitch",.7,1.3);
+        JSONObject k=m.getJSONObject("knowledge");keys(k,"version","entries");JSONArray list=k.getJSONArray("entries");if(list.length()>100)throw new JSONException("Conhecimento excede limite");
+        Map<String,String> found=new HashMap<>();
+        for(int i=0;i<list.length();i++){JSONObject a=list.getJSONObject(i);keys(a,"question","answer");String q=AnswerRouter.normalize(string(a,"question",1,200));String answer=string(a,"answer",1,500);if(q.isEmpty()||found.put(q,answer)!=null)throw new JSONException("Pergunta duplicada");}
+        knowledge=Collections.unmodifiableMap(found);
+    }
+    static ModuleConfig parse(String json)throws JSONException{return new ModuleConfig(new JSONObject(json));}
+    static ModuleConfig defaults(){try{return parse(DEFAULT_JSON);}catch(JSONException ex){throw new IllegalStateException(ex);}}
+    private static final String DEFAULT_JSON="{\"schema\":1,\"revision\":0,\"min_core\":6,\"modules\":{\"brain\":{\"version\":0,\"prompt\":\"Responda somente à pergunta abaixo, em português brasileiro. Seja breve. Não invente fatos. Se não souber, diga que não sabe. Não se apresente sem ser perguntada.\"},\"eyes\":{\"version\":0,\"smoothing\":0.24,\"blink_ms\":5100,\"hold_ms\":2500,\"travel_x\":0.48,\"travel_y\":0.42,\"color\":\"#52dcff\"},\"vision\":{\"version\":0,\"interval_ms\":200,\"face_hold_ms\":1500,\"alternate_ms\":8000},\"voice\":{\"version\":0,\"listen_ms\":12000,\"rate\":1,\"pitch\":1},\"knowledge\":{\"version\":0,\"entries\":[]}}}";
+    private static void keys(JSONObject o,String... names)throws JSONException{if(o.length()!=names.length)throw new JSONException("Campos inesperados");for(String n:names)if(!o.has(n))throw new JSONException("Campo ausente: "+n);}
+    private static int integer(JSONObject o,String k,int min,int max)throws JSONException{Object x=o.get(k);if(!(x instanceof Integer||x instanceof Long))throw new JSONException("Inteiro inválido "+k);long n=((Number)x).longValue();if(n<min||n>max)throw new JSONException("Limite "+k);return (int)n;}
+    private static float number(JSONObject o,String k,double min,double max)throws JSONException{Object x=o.get(k);if(!(x instanceof Number))throw new JSONException("Número inválido "+k);double n=((Number)x).doubleValue();if(!Double.isFinite(n)||n<min||n>max)throw new JSONException("Limite "+k);return (float)n;}
+    private static String string(JSONObject o,String k,int min,int max)throws JSONException{Object x=o.get(k);if(!(x instanceof String))throw new JSONException("Texto inválido "+k);String s=(String)x;int n=s.getBytes(StandardCharsets.UTF_8).length;if(n<min||n>max||s.indexOf('\0')>=0)throw new JSONException("Limite "+k);return s;}
+    long version(String id)throws JSONException{return data.getJSONObject("modules").getJSONObject(id).getLong("version");}
+    void validateUpgrade(ModuleConfig next)throws JSONException{
+        if(next.revision<=revision||next.minCore<minCore)throw new JSONException("Revisão incompatível");
+        for(String id:IDS){long a=version(id),b=next.version(id);if(b<a)throw new JSONException("Downgrade "+id);if(b==a&&!same(data.getJSONObject("modules").getJSONObject(id),next.data.getJSONObject("modules").getJSONObject(id)))throw new JSONException("Versão não incrementada: "+id);}
+    }
+    private static boolean same(Object a,Object b)throws JSONException{
+        if(a instanceof JSONObject&&b instanceof JSONObject){JSONObject x=(JSONObject)a,y=(JSONObject)b;if(x.length()!=y.length())return false;Iterator<String> it=x.keys();while(it.hasNext()){String k=it.next();if(!y.has(k)||!same(x.get(k),y.get(k)))return false;}return true;}
+        if(a instanceof JSONArray&&b instanceof JSONArray){JSONArray x=(JSONArray)a,y=(JSONArray)b;if(x.length()!=y.length())return false;for(int i=0;i<x.length();i++)if(!same(x.get(i),y.get(i)))return false;return true;}
+        if(a instanceof Number&&b instanceof Number)return Double.compare(((Number)a).doubleValue(),((Number)b).doubleValue())==0;
+        return a.equals(b);
+    }
+    String label(){StringBuilder s=new StringBuilder("Conteúdo r"+revision);for(String id:IDS)try{s.append(" | ").append(id).append(" v").append(version(id));}catch(JSONException ignored){}return s.toString();}
+}

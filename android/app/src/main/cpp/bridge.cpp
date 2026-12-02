@@ -22,7 +22,7 @@ Java_io_github_kozeirokodak_eleanor_NativeEngine_cancel(JNIEnv*,jclass){cancelle
 extern "C" JNIEXPORT void JNICALL
 Java_io_github_kozeirokodak_eleanor_NativeEngine_release(JNIEnv*,jclass){release_model();}
 extern "C" JNIEXPORT jbyteArray JNICALL
-Java_io_github_kozeirokodak_eleanor_NativeEngine_run(JNIEnv* env,jclass,jbyteArray path,jbyteArray prompt,jint threads,jint bt,jint context,jint batch,jint limit,jboolean keep,jobject progress) {
+Java_io_github_kozeirokodak_eleanor_NativeEngine_run(JNIEnv* env,jclass,jbyteArray path,jbyteArray prompt,jbyteArray policy,jint threads,jint bt,jint context,jint batch,jint limit,jboolean keep,jobject progress) {
     try {
         jclass cls=progress?env->GetObjectClass(progress):nullptr;
         jmethodID cb=cls?env->GetMethodID(cls,"onBytes","([B)V"):nullptr;
@@ -33,7 +33,7 @@ Java_io_github_kozeirokodak_eleanor_NativeEngine_run(JNIEnv* env,jclass,jbyteArr
             auto a=to_bytes(env,text);
             if(a){env->CallVoidMethod(progress,cb,a);env->DeleteLocalRef(a);}
             if(env->ExceptionCheck())throw std::runtime_error("Progress callback failed");
-        });
+        },bytes(env,policy));
         auto out="Tokens: "+std::to_string(r.tokens)+" | Carga: "+std::to_string(r.load_ms)+" ms | Primeiro token: "+std::to_string(r.first_ms)+" ms | Total: "+std::to_string(r.total_ms)+" ms | Cache: "+(r.cached?"SIM":"NÃO")+"\n\n"+r.text;
         return to_bytes(env,out);
     }catch(const std::exception& e){if(!env->ExceptionCheck())env->ThrowNew(env->FindClass("java/lang/IllegalStateException"),e.what());return nullptr;}

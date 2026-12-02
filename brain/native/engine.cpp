@@ -21,7 +21,7 @@ void release_model() {
     std::lock_guard<std::mutex> lock(engine_mutex);
     cached_model.reset();cached_path.clear();
 }
-Result generate(const std::string& path,const std::string& user,Profile p,std::atomic<bool>& cancelled,Progress progress) {
+Result generate(const std::string& path,const std::string& user,Profile p,std::atomic<bool>& cancelled,Progress progress,const std::string& policy) {
     std::lock_guard<std::mutex> lock(engine_mutex);
     const int limit=p.limit;
     std::call_once(init, [] { llama_backend_init(); });
@@ -52,7 +52,9 @@ Result generate(const std::string& path,const std::string& user,Profile p,std::a
     const auto* vocab=llama_model_get_vocab(model.get());
     const char* tmpl=llama_model_chat_template(model.get(),nullptr);
     if (!tmpl) throw std::runtime_error("Missing chat template");
-    std::string content="Responda somente à pergunta abaixo, em português brasileiro. Seja breve. Não invente fatos. Se não souber, diga que não sabe. Não se apresente sem ser perguntada.\nPergunta: "+user+"\nResposta:";
+    const std::string instruction=policy.empty()?"Responda somente à pergunta abaixo, em português brasileiro. Seja breve. Não invente fatos. Se não souber, diga que não sabe. Não se apresente sem ser perguntada.":policy;
+    if(instruction.size()>1024)throw std::runtime_error("Invalid policy length");
+    std::string content=instruction+"\nPergunta: "+user+"\nResposta:";
     llama_chat_message msg{"user",content.c_str()};
     int len=llama_chat_apply_template(tmpl,&msg,1,true,nullptr,0);
     if (len<=0 || len>16384) throw std::runtime_error("Invalid chat template");

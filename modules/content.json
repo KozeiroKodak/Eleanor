@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "revision": 1,
+  "min_core": 6,
+  "modules": {
+    "brain": {
+      "version": 1,
+      "prompt": "Responda somente à pergunta abaixo, em português brasileiro. Seja breve. Não invente fatos. Se não souber, diga que não sabe. Não se apresente sem ser perguntada."
+    },
+    "eyes": {
+      "version": 1,
+      "smoothing": 0.24,
+      "blink_ms": 5100,
+      "hold_ms": 2500,
+      "travel_x": 0.48,
+      "travel_y": 0.42,
+      "color": "#52dcff"
+    },
+    "vision": {
+      "version": 1,
+      "interval_ms": 200,
+      "face_hold_ms": 1500,
+      "alternate_ms": 8000
+    },
+    "voice": {
+      "version": 1,
+      "listen_ms": 12000,
+      "rate": 1,
+      "pitch": 1
+    },
+    "knowledge": {
+      "version": 1,
+      "entries": []
+    }
+  }
+}

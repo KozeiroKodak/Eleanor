@@ -5,6 +5,7 @@ import android.os.SystemClock;
 import android.view.View;
 final class EyesView extends View {
     private final Paint paint=new Paint(3);
+    private final ModuleConfig cfg;
     private float targetX,targetY,x,y;
     private long attentionUntil;
     private String state="idle";
@@ -12,9 +13,9 @@ final class EyesView extends View {
     void diagnostic(boolean on){diagnostic=on;invalidate();}
     void face(float x,float y,float[] p){points=p;look(x,y);}
     void lost(){points=new float[0];attentionUntil=0;invalidate();}
-    EyesView(Context c){super(c);setContentDescription("Olhos animados de Eleonor");}
+    EyesView(Context c,ModuleConfig cfg){super(c);this.cfg=cfg;setContentDescription("Olhos animados de Eleonor");}
     void state(String s){state=s;invalidate();}
-    void look(float x,float y){targetX=Math.max(-1,Math.min(1,x));targetY=Math.max(-1,Math.min(1,y));attentionUntil=SystemClock.uptimeMillis()+2500;invalidate();}
+    void look(float x,float y){targetX=Math.max(-1,Math.min(1,x));targetY=Math.max(-1,Math.min(1,y));attentionUntil=SystemClock.uptimeMillis()+cfg.holdMs;invalidate();}
     @Override protected void onDraw(Canvas c){
         super.onDraw(c);c.drawColor(Color.BLACK);
         long now=SystemClock.uptimeMillis();
@@ -22,16 +23,16 @@ final class EyesView extends View {
             if("idle".equals(state)){targetX=(float)Math.sin(now/3100.0)*.55f;targetY=(float)Math.sin(now/4300.0)*.2f;}
             else{targetX=0;targetY=0;}
         }
-        x+=(targetX-x)*.24f;y+=(targetY-y)*.24f;
+        x+=(targetX-x)*cfg.smoothing;y+=(targetY-y)*cfg.smoothing;
         float w=getWidth(),h=getHeight(),size=Math.min(w*.29f,h*.54f);
-        float blink=1;long cycle=now%5100;
-        if(cycle>4800)blink=Math.max(.07f,Math.abs(cycle-4950)/150f);
+        float blink=1;long cycle=now%cfg.blinkMs;
+        if(cycle>cfg.blinkMs-300)blink=Math.max(.07f,Math.abs(cycle-(cfg.blinkMs-150))/150f);
         float eyeHeight=size*1.10f*blink;
         if("thinking".equals(state))eyeHeight*=.76f;
-        int color="listening".equals(state)?0xff8bf8ff:"speaking".equals(state)?0xff52edb6:"thinking".equals(state)?0xffa7b6ff:0xff52dcff;
+        int color="listening".equals(state)?0xff8bf8ff:"speaking".equals(state)?0xff52edb6:"thinking".equals(state)?0xffa7b6ff:cfg.color;
         paint.setColor(color);
         for(float center:new float[]{w*.30f,w*.70f}){
-            float cx=center+x*size*.48f,cy=h*.49f+y*size*.42f;
+            float cx=center+x*size*cfg.travelX,cy=h*.49f+y*size*cfg.travelY;
             c.drawRoundRect(cx-size*.40f,cy-eyeHeight*.5f,cx+size*.40f,cy+eyeHeight*.5f,size*.23f,size*.23f,paint);
         }
         if(diagnostic){
