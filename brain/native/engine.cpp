@@ -31,12 +31,14 @@ Result generate(const std::string& path,const std::string& user,Profile p,std::a
     if (cancelled.load()) throw std::runtime_error("Cancelled");
     auto mp=llama_model_default_params();
     mp.n_gpu_layers=0; mp.use_mmap=true; mp.use_mlock=false;
+    mp.progress_callback=[](float,void* data){return !static_cast<std::atomic<bool>*>(data)->load();};
+    mp.progress_callback_user_data=&cancelled;
     const bool hit=cached_model && cached_path==path;
     if(!hit){cached_model.reset();cached_path.clear();}
     ModelPtr model(nullptr,llama_model_free);
     if(hit) { model=std::move(cached_model);cached_path.clear(); }
     else model.reset(llama_model_load_from_file(path.c_str(),mp));
-    if (!model) throw std::runtime_error("Cannot load GGUF");
+    if (!model) throw std::runtime_error(cancelled.load()?"Cancelled":"Cannot load GGUF");
     const auto load=elapsed(start);
     if (cancelled.load()) throw std::runtime_error("Cancelled");
     char arch[64]{};
