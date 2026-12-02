@@ -18,7 +18,14 @@ def validate(d):
     number(e,"smoothing",.08,.5);integer(e,"blink_ms",2000,15000);integer(e,"hold_ms",500,5000)
     number(e,"travel_x",.1,.65);number(e,"travel_y",.1,.55);string(e,"color",7,7);require(re.fullmatch("#[0-9a-fA-F]{6}",e["color"]),"invalid color")
     v=m["vision"];keys(v,"version","interval_ms","face_hold_ms","alternate_ms");integer(v,"interval_ms",200,2000);integer(v,"face_hold_ms",500,5000);integer(v,"alternate_ms",4000,30000)
-    s=m["voice"];keys(s,"version","listen_ms","rate","pitch");integer(s,"listen_ms",3000,20000);number(s,"rate",.7,1.3);number(s,"pitch",.7,1.3)
+    s=m["voice"]
+    extended=any(k in s for k in ("start_silence_ms","end_silence_ms","confidence_min"))
+    if extended:
+        require(d["min_core"]>=7,"voice settings need core 7")
+        keys(s,"version","listen_ms","rate","pitch","start_silence_ms","end_silence_ms","confidence_min")
+        integer(s,"start_silence_ms",2000,10000);integer(s,"end_silence_ms",800,3000);number(s,"confidence_min",.5,.95)
+    else: keys(s,"version","listen_ms","rate","pitch")
+    integer(s,"listen_ms",3000,20000);number(s,"rate",.7,1.3);number(s,"pitch",.7,1.3)
     k=m["knowledge"];keys(k,"version","entries");require(type(k["entries"]) is list and len(k["entries"])<=100,"invalid entries")
     seen=set()
     for a in k["entries"]:

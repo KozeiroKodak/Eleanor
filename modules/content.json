@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "revision": 1,
-  "min_core": 6,
+  "revision": 2,
+  "min_core": 7,
   "modules": {
     "brain": {
       "version": 1,
@@ -23,10 +23,13 @@
       "alternate_ms": 8000
     },
     "voice": {
-      "version": 1,
-      "listen_ms": 12000,
+      "version": 2,
+      "listen_ms": 18000,
       "rate": 1,
-      "pitch": 1
+      "pitch": 1,
+      "start_silence_ms": 5000,
+      "end_silence_ms": 1600,
+      "confidence_min": 0.75
     },
     "knowledge": {
       "version": 1,
