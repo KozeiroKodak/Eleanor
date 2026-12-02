@@ -3,6 +3,18 @@ import java.time.ZonedDateTime;
 public final class RouterHarness {
     static void check(boolean ok,String q){if(!ok)throw new AssertionError(q);}
     public static void main(String[] args){
+        if(args.length>0){
+            String q=CognitiveTurn.clean(args[1]);
+            if(q.isEmpty())q=args[1];
+            switch(args[0]){
+                case "prepare":System.out.println(q);System.out.println(CognitiveTurn.simplified(q));return;
+                case "retry":System.out.println(CognitiveTurn.shouldRetry(q,q,args[2],false,Boolean.parseBoolean(args[3]))&&CognitiveTurn.acceptRecovery(args[4],q,CognitiveTurn.simplified(q)));return;
+                case "context":
+                    CognitiveTurn c=new CognitiveTurn();c.remember(q,null,1,"Q4",8,true);
+                    System.out.print(c.contextualize(args[2],2,"Q4",8,true).replace("\n"," "));return;
+                default:throw new IllegalArgumentException("mode");
+            }
+        }
         ZonedDateTime now=ZonedDateTime.parse("2026-12-01T21:39:00-03:00");
         String[] general={"Como a chuva se forma?","Como se forma a chuva?","Me explique o clima.","Por que chove?","Como funciona a temperatura?","O que é vento?"};
         for(String q:general)check(AnswerRouter.route(q,now)==null,q);
@@ -20,6 +32,9 @@ public final class RouterHarness {
         check(m.contextualize("E qual a capital da França?",2,"Q4",8,true).equals("E qual a capital da França?"),"new subject");
         check(m.contextualize("E para que ele serve?",300002,"Q4",8,true).equals("E para que ele serve?"),"expiry");
         m.clear();check(m.contextualize("E para que ele serve?",2,"Q4",8,true).equals("E para que ele serve?"),"clear");
+        check(CognitiveTurn.shouldRetry("Quantos lados tem um hexágono?","Quantos lados tem um hexágono?","Com certeza!",false,false),"retry eligible");
+        check(!CognitiveTurn.shouldRetry("Qual é o nome do meu cachorro?","Qual é o nome do meu cachorro?","Não sei.",false,false),"no personal retry");
+        check(!CognitiveTurn.acceptRecovery("Não sei.","Como chove?","Como chove?"),"reject nonanswer");
         System.out.println("Router and cognitive memory checks passed.");
     }
 }

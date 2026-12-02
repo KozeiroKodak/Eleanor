@@ -400,8 +400,7 @@ public final class MainActivity extends Activity {
                 String firstBody=CognitiveTurn.body(out);
                 String alternative=CognitiveTurn.simplified(original);
                 // One recovery only, on a general question and no useful first answer. Never force a factual guess.
-                if(cfg.cognitiveRetry&&((firstFailed&&!firstInput.equals(original))||(CognitiveTurn.general(original)&&firstInput.equals(original)&&(firstFailed||CognitiveTurn.weak(firstBody,original))))
-                        &&(firstFailed||!chosen.qwen()||!alternative.equals(original))&&!cancelRequested&&!destroyed&&foreground){
+                if(cfg.cognitiveRetry&&CognitiveTurn.shouldRetry(original,firstInput,firstBody,firstFailed,chosen.qwen())&&!cancelRequested&&!destroyed&&foreground){
                     DeviceProfile retryProfile=profile();
                     if(retryProfile.allowed){
                         final String firstResult=out;
@@ -409,7 +408,7 @@ public final class MainActivity extends Activity {
                         try{
                             byte[] retry=NativeEngine.run(model.getAbsolutePath().getBytes(StandardCharsets.UTF_8),alternative.getBytes(StandardCharsets.UTF_8),cfg.prompt.getBytes(StandardCharsets.UTF_8),retryProfile.threads,retryProfile.batchThreads,retryProfile.context,retryProfile.batch,Math.min(p.limit,retryProfile.limit),retryProfile.keep,chosen.qwen(),!plain&&!chosen.qwen(),null);
                             String candidate=new String(retry,StandardCharsets.UTF_8);
-                            if(!CognitiveTurn.weak(CognitiveTurn.body(candidate),alternative)&&!CognitiveTurn.weak(CognitiveTurn.body(candidate),original))out=candidate.replaceFirst("\\n\\n"," | Recuperação: 1 tentativa (não verificada)\n\n");
+                            if(CognitiveTurn.acceptRecovery(CognitiveTurn.body(candidate),original,alternative))out=candidate.replaceFirst("\\n\\n"," | Recuperação: 1 tentativa (não verificada)\n\nNão tenho certeza. Uma possível resposta é: ");
                         }catch(Exception recoveryError){if(cancelRequested||destroyed)throw recoveryError;}
                     }
                 }

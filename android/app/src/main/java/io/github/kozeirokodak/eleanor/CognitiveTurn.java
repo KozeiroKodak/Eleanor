@@ -20,7 +20,7 @@ final class CognitiveTurn {
     static boolean followup(String q){
         String s=AnswerRouter.normalize(clean(q));
         String stripped=s.replaceFirst("^(?:e|entao|mas)[, ]+","");
-        return stripped.matches("^(?:por que[?!. ]*$|porque[?!. ]*$|como assim\\b|explique melhor\\b|me explica melhor\\b|qual deles\\b|qual delas\\b|para que (?:ele|ela|isso)\\b|como (?:ele|ela|isso)\\b|o que (?:ele|ela|isso)\\b|onde (?:ele|ela|isso)\\b).*");
+        return stripped.matches("^(?:por que[?!. ]*$|porque[?!. ]*$|como assim\\b|explique melhor\\b|me explica melhor\\b|qual deles\\b|qual delas\\b|para que (?:ele|ela|isso)\\b|como (?:ele|ela|isso)\\b|o que (?:ele|ela|isso)\\b|onde (?:ele|ela|isso)\\b|quant[oa]s?\\b.{0,60}\\b(?:ele|ela|isso)\\b|qual (?:a|o)\\b.{0,60}\\b(?:dele|dela|disso)\\b).*");
     }
     static boolean privateOrUnknown(String q){
         String s=AnswerRouter.normalize(q);
@@ -28,16 +28,26 @@ final class CognitiveTurn {
     }
     static boolean general(String q){
         String s=AnswerRouter.normalize(simplified(q));
-        return !privateOrUnknown(s)&&s.matches("^(?:o que|qual|quais|quem|como|por que|porque|para que|explique|defina|quanto|quando|onde)\\b.*");
+        return !privateOrUnknown(s)&&s.matches("^(?:o que|qual|quais|quem|como|por que|porque|para que|explique|defina|quanto|quantos|quantas|quando|onde)\\b.*");
     }
     static boolean weak(String answer,String question){
         String s=AnswerRouter.normalize(answer).replaceAll("[\\p{Punct}\\p{P}]+"," ").trim().replaceAll("\\s+"," ");
         String q=AnswerRouter.normalize(question).replaceAll("[\\p{Punct}\\p{P}]+"," ").trim().replaceAll("\\s+"," ");
         if(s.isEmpty()||s.equals(q))return true;
+        if(s.equals("pergunta "+q)||s.equals("resposta "+q))return true;
+        if(q.matches("^(?:para que serve|como funciona|por que|explique)\\b.*")&&s.matches("\\S+"))return true;
         // Do not discard useful partial answers merely because they begin with uncertainty.
         return s.matches("(?:eu )?(?:nao sei|nao tenho certeza|nao consigo responder|nao entendi)(?: a (?:pergunta|resposta))?")
             ||s.matches("(?:desculp[ea] )?(?:eu )?nao sei(?: responder)?(?: (?:a )?(?:essa|esta) pergunta)?")
             ||s.matches("(?:com certeza|claro|vamos la|sim posso ajudar|com certeza vamos la)");
+    }
+    static boolean shouldRetry(String question,String input,String answer,boolean firstFailed,boolean qwen){
+        boolean context=!question.equals(input);
+        if(context)return firstFailed;
+        return general(question)&&(firstFailed||weak(answer,question))&&(firstFailed||!qwen||!simplified(question).equals(question));
+    }
+    static boolean acceptRecovery(String candidate,String original,String alternative){
+        return !weak(candidate,alternative)&&!weak(candidate,original);
     }
     void clear(){previous="";verified="";at=0;revision=0;model="";}
     String contextualize(String q,long now,String selected,long rev,boolean enabled){
@@ -49,7 +59,9 @@ final class CognitiveTurn {
     void remember(String q,String localAnswer,long now,String selected,long rev,boolean enabled){
         if(!enabled||privateOrUnknown(q)||q.getBytes(StandardCharsets.UTF_8).length>300){clear();return;}
         // A chain of pronouns must not replace the last explicit subject. Do not store unverified model output.
-        if(!followup(q)||previous.isEmpty()||now<at||now-at>TTL_MS||revision!=rev||!model.equals(selected)){
+        boolean valid=!previous.isEmpty()&&now>=at&&now-at<=TTL_MS&&revision==rev&&model.equals(selected);
+        if(followup(q)&&!valid){clear();return;}
+        if(!followup(q)){
             previous=q;verified=localAnswer!=null&&localAnswer.getBytes(StandardCharsets.UTF_8).length<=250?localAnswer:"";
         }
         at=now;revision=rev;model=selected;

@@ -17,6 +17,13 @@ public class CognitiveTurnTest {
         assertFalse(CognitiveTurn.weak("Não sei o valor exato, mas ele varia.","Como chove?"));
         assertFalse(CognitiveTurn.weak("A chuva vem de nuvens.","Como chove?"));
     }
+    @Test public void recoverySelection(){
+        assertTrue(CognitiveTurn.shouldRetry("Quantos lados tem um hexágono?","Quantos lados tem um hexágono?","Com certeza!",false,false));
+        assertFalse(CognitiveTurn.shouldRetry("Qual é o nome do meu cachorro?","Qual é o nome do meu cachorro?","Não sei.",false,false));
+        assertFalse(CognitiveTurn.shouldRetry("Como funciona a chuva?","Como funciona a chuva?","Não sei o detalhe, mas envolve água.",false,false));
+        assertTrue(CognitiveTurn.acceptRecovery("Seis lados.","Quantos lados tem um hexágono?","Quantos lados tem um hexágono?"));
+        assertFalse(CognitiveTurn.acceptRecovery("Não sei.","Como chove?","Como chove?"));
+    }
     @Test public void memoryIsBoundedAndIsolated(){
         CognitiveTurn c=new CognitiveTurn();
         c.remember("O que é Arduino?",null,100,"Q4",8,true);
