@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "revision": 14,
-  "min_core": 22,
+  "revision": 15,
+  "min_core": 23,
   "modules": {
     "brain": {
       "version": 5,
@@ -129,7 +129,7 @@
       "gemma_cache_ms": 45000
     },
     "integrations": {
-      "version": 5,
+      "version": 6,
       "plugin_order": [
         "wikipedia",
         "duckduckgo",
@@ -161,11 +161,19 @@
         {
           "id": "web_research",
           "label": "Testar Gemini — pesquisa web externa"
+        },
+        {
+          "id": "multi_research",
+          "label": "Testar pesquisa multimotor"
+        },
+        {
+          "id": "provider_status",
+          "label": "Verificar configuração dos motores"
         }
       ],
       "labels": {
-        "gemini_name": "Gemini — inteligência auxiliar e pesquisa",
-        "gemini_help": "Pesquisa auxiliar: Gemini planeja, Tavily busca fontes públicas e o modelo local formula a resposta. A geração direta continua separada. Não ativa serviços pagos."
+        "gemini_name": "Inteligência auxiliar — pesquisa multimotor",
+        "gemini_help": "Pesquisa via You.com MCP e Tavily sem chave; fontes especializadas conforme assunto. Gemini auxilia o cérebro local. Outros motores ficam desativados até configuração."
       },
       "connect_ms": 5000,
       "read_ms": 7000,

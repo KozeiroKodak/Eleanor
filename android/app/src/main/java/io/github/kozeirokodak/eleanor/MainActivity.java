@@ -503,7 +503,7 @@ public final class MainActivity extends Activity {
                             String response=new String(NativeEngine.run(localModel.getAbsolutePath().getBytes(StandardCharsets.UTF_8),input.getBytes(StandardCharsets.UTF_8),instructions.getBytes(StandardCharsets.UTF_8),localProfile.threads,localProfile.batchThreads,localProfile.context,localProfile.batch,localProfile.limit,false,researchModel.qwen(),researchConfig.plainGemma&&!researchModel.qwen(),null),StandardCharsets.UTF_8);
                             String body=CognitiveTurn.body(response).trim();
                             if(!stopped.getAsBoolean()&&!CognitiveTurn.weak(body,question)&&body.length()<=4000){
-                                found=new OnlineResearch.Result(researchModel.label+" local + pesquisa Gemini/Tavily","Síntese do cérebro local (não verificada independentemente):\n"+body,found.sources,"",true);
+                                found=new OnlineResearch.Result(researchModel.label+" local + "+found.provider,"Síntese do cérebro local (não verificada independentemente):\n"+body,found.sources,"",true);
                                 failure="";
                             }else failure="O cérebro local não produziu síntese utilizável.";
                         }catch(Exception|LinkageError|OutOfMemoryError e){failure="A síntese local não foi concluída.";}

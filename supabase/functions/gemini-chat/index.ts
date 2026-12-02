@@ -5,6 +5,9 @@ import {resolveDiagnostic, type DiagnosticKind} from "./diagnostics.ts";
 import {generalQuery,generalPrompt} from "./general.ts";
 import {researchRequest} from "./research.ts";
 import {auxiliaryResearch,tavilySearch} from "./auxiliary.ts";
+import {webSearch,configuredSearchIds} from "./web_providers.ts";
+import {remoteGenerate,remoteStatus} from "./remote_models.ts";
+import {multiResearch} from "./multi_research.ts";
 const router=new ModelRouter();
 const reply=(status:number,body:unknown)=>Response.json(body,{status,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
 const error=(status:number,code:string)=>reply(status,{error:code});
@@ -42,7 +45,11 @@ Deno.serve(async(req:Request)=>{
     }
     const output=(status:number,data:Record<string,unknown>)=>reply(status,kind?{...data,diagnostic_kind:kind}:data);
     const key=Deno.env.get("GEMINI_API_KEY")?.trim(),preferred=Deno.env.get("GEMINI_MODEL")?.trim();
-    if(!key)return error(503,"GEMINI_SETUP_REQUIRED");
+    const env=(name:string)=>Deno.env.get(name);
+    if(body.mode==="provider_status"&&Object.keys(body).length===1){
+      return output(200,{ok:true,summary:("Pesquisa sem chave: You.com MCP, Tavily keyless, Crossref, Stack Exchange e Wikipedia (conforme assunto).\nGemini: "+(key?"configurado":"sem chave")+"\n"+remoteStatus(env).map(x=>x.id+": "+(x.enabled?"habilitado":x.configured?"configurado, desativado":"aguarda chave")).join("\n")+"\nBusca com chave habilitada: "+(configuredSearchIds(env).join(", ")||"nenhuma")+"\nCatálogo não verifica cota real.").slice(0,2000)});
+    }
+    if(!key&&body.mode!=="research_multi")return error(503,"GEMINI_SETUP_REQUIRED");
     // Paid grounding is not enabled by default. Never switch billing or accounts.
     const paid=Deno.env.get("GEMINI_SEARCH_ALLOW_PAID")==="true";
     if(body.mode==="probe"&&Object.keys(body).length===1){
@@ -81,9 +88,10 @@ Deno.serve(async(req:Request)=>{
     }
     if(typeof body.query!=="string"||!publicQuery(body.query))return error(400,"PUBLIC_QUERY_REQUIRED");
     const mode=body.mode;
-    if(mode==="research_aux"){
+    if(mode==="research_aux"||mode==="research_multi"){
       if(Object.keys(body).some(k=>k!=="mode"&&k!=="query"))return error(400,"INVALID_REQUEST");
-      const result=await auxiliaryResearch(body.query,publicQuery,async(prompt,budget)=>{
+      const generate=async(prompt:string,budget:number)=>{
+        if(!key)return null;
         const generated=await router.route("synthesize",candidates("synthesize",false,preferred),async(model,timeout)=>{
           const res=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent",{
             method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":key},redirect:"error",signal:AbortSignal.timeout(timeout),
@@ -94,10 +102,11 @@ Deno.serve(async(req:Request)=>{
           const v=parseSynthesis(await boundedJson(res,524288));return v?{status:200,value:v.answer}:{status:422,stop:true};
         },Date.now,budget);
         return "value" in generated?{model:generated.model,text:generated.value}:null;
-      },(q,t)=>tavilySearch(q,t,boundedJson));
+      };
+      const result=mode==="research_multi"?await multiResearch(body.query,publicQuery,remoteGenerate(generate,boundedJson,env),(q,t)=>webSearch(q,t,boundedJson,env)):await auxiliaryResearch(body.query,publicQuery,generate,(q,t)=>tavilySearch(q,t,boundedJson));
       if(!result.ok){console.log(JSON.stringify({event:"eleanor_auxiliary_result",ok:false,code:result.error}));return error(result.error==="PUBLIC_QUERY_REQUIRED"?400:502,result.error);}
       console.log(JSON.stringify({event:"eleanor_auxiliary_result",ok:true,model:result.model,sources:result.sources.length}));
-      if(kind==="report")return output(200,{ok:true,model:result.model,summary:("Pesquisa web externa: Tavily (sem Google Search)\nPlanejador: "+result.planner_model+"\n"+result.answer+"\nFontes:\n"+result.sources.join("\n")).slice(0,2000)});
+      if(kind==="report")return output(200,{ok:true,model:result.model,summary:("Pesquisa web externa: "+("search_provider" in result?result.search_provider:"Tavily")+" (sem Google Search)\nPlanejador: "+result.planner_model+"\n"+result.answer+"\nFontes:\n"+result.sources.join("\n")).slice(0,2000)});
       return output(200,{...result,research_kind:"external_web"});
     }
     if(mode!=="research"&&mode!=="synthesize"&&mode!=="general")return error(400,"INVALID_REQUEST");

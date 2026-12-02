@@ -141,7 +141,7 @@ final class OnlineResearch {
                 else{
                     if(!SupabaseSession.present(p)){failures.append("Gemini: entre no Supabase. ");continue;}
                     BooleanSupplier geminiStopped=()->stopped.getAsBoolean()||!enabled(p,"gemini")||!SupabaseSession.present(p);
-                    hit=spec.auxiliaryEnabled?parseAuxiliary(SupabaseSession.call(p,new JSONObject().put("mode","research_aux").put("query",q),geminiStopped)):
+                    hit=spec.auxiliaryEnabled?parseAuxiliary(SupabaseSession.call(p,new JSONObject().put("mode","research_multi").put("query",q),geminiStopped)):
                         generalAllowed(p,spec,q)&&!SearchPolicy.explicit(question)?general(c,q,spec,geminiStopped):gemini(q,p,geminiStopped);
                 }
                 if(stopped.getAsBoolean()||!enabled(p,id))break;
@@ -254,7 +254,7 @@ final class OnlineResearch {
         JSONArray urls=j.optJSONArray("sources"),items=j.optJSONArray("evidence");
         Result invalid=Result.fail("Gemini","Pesquisa externa sem evidência válida.");
         if(!j.optBoolean("ok",false)||!"external_web".equals(j.optString("research_kind"))||answer.isEmpty()||answer.length()>2000||
-           !model.matches("gemini-[A-Za-z0-9.-]{1,60}")||!planner.matches("gemini-[A-Za-z0-9.-]{1,60}")||j.has("suggestions")||
+           !researchModelId(model,"local-evidence")||!researchModelId(planner,"local-query")||j.has("suggestions")||
            urls==null||items==null||items.length()<1||items.length()>4||urls.length()!=items.length())return invalid;
         List<Evidence> evidence=new ArrayList<>();Set<Integer> ids=new HashSet<>();Set<String> unique=new HashSet<>();
         for(int i=0;i<items.length();i++){
@@ -266,7 +266,13 @@ final class OnlineResearch {
             try{URI u=new URI(url);String host=u.getHost().toLowerCase(Locale.ROOT);if(u.getPort()!=-1||!host.contains(".")||host.matches("[0-9.]+")||host.matches(".*\\.(local|localhost|internal|test|invalid|onion)$"))return invalid;}catch(Exception ex){return invalid;}
             evidence.add(new Evidence(id,title,url,excerpt));
         }
-        return new Result("Gemini + Tavily — evidências externas","Síntese auxiliar do Gemini ("+model+"):\n"+answer,String.join("\n",uniqueInOrder(evidence)),"",true,evidence);
+        String provider=j.optString("search_provider","tavily_keyless");
+        if(!Arrays.asList("you","tavily_keyless","tavily","exa","brave","firecrawl","crossref","stackexchange","wikipedia").contains(provider))return invalid;
+        String origin=provider.equals("you")?"You.com MCP":provider.equals("tavily_keyless")?"Tavily (keyless)":provider;
+        return new Result("Pesquisa externa — "+origin,"local-evidence".equals(model)?answer:"Síntese auxiliar ("+model+"):\n"+answer,String.join("\n",uniqueInOrder(evidence)),"",true,evidence);
+    }
+    static boolean researchModelId(String model,String local){
+        return model.equals(local)||model.matches("gemini-[A-Za-z0-9.-]{1,60}")||model.matches("(groq|openrouter|xai):[A-Za-z0-9][A-Za-z0-9_./:-]{0,100}");
     }
     private static List<String> uniqueInOrder(List<Evidence> evidence){List<String> urls=new ArrayList<>();for(Evidence e:evidence)urls.add(e.url);return urls;}
     static Result parseGateway(JSONObject j){

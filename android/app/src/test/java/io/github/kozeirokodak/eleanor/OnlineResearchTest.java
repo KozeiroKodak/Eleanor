@@ -23,6 +23,13 @@ public class OnlineResearchTest{
    assertFalse(OnlineResearch.parseAuxiliary(auxiliaryFixture().put("evidence",new JSONArray())).ok);
    assertFalse(OnlineResearch.parseAuxiliary(auxiliaryFixture().put("suggestions","<script>")).ok);
  }
+ @Test public void multiProviderContract()throws Exception{
+   JSONObject j=auxiliaryFixture().put("search_provider","you").put("model","groq:openai/gpt-oss-20b").put("planner_model","local-query");
+   OnlineResearch.Result r=OnlineResearch.parseAuxiliary(j);assertTrue(r.ok);assertTrue(r.provider.contains("You.com"));assertTrue(r.text.contains("groq:"));
+   assertTrue(OnlineResearch.parseAuxiliary(j.put("model","local-evidence")).ok);
+   assertFalse(OnlineResearch.parseAuxiliary(j.put("search_provider","https://arbitrary.example")).ok);
+   assertFalse(OnlineResearch.parseAuxiliary(auxiliaryFixture().put("model","unknown:model")).ok);
+ }
  @Test public void rejectsUngrounded()throws Exception{assertFalse(OnlineResearch.parseGemini(new JSONObject("{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"fake\"}]}}]}")).ok);assertFalse(OnlineResearch.parseDuck(new JSONObject("{\"AbstractText\":\"text\"}")).ok);}
  @Test public void groundedGemini()throws Exception{
   JSONObject web=new JSONObject().put("uri","https://example.org/source");

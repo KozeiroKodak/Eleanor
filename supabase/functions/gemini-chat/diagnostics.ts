@@ -9,6 +9,8 @@ export function resolveDiagnostic(body:unknown):Diagnostic|null{
     case "catalog":return {kind:"catalog",body:{mode:"probe"}};
     case "generation":return {kind:"generation",body:{mode:"test_generation"}};
     case "web_research":return {kind:"report",body:{mode:"research_aux",query:"Localize a documentação oficial do FastAPI sobre response_model e explique sua finalidade."}};
+    case "multi_research":return {kind:"report",body:{mode:"research_multi",query:"Localize a documentação oficial do FastAPI sobre response_model e explique sua finalidade."}};
+    case "provider_status":return {kind:"report",body:{mode:"provider_status"}};
     case "search":return {kind:"search",body:{mode:"research",query:"Localize a página oficial da NASA e explique o objetivo da agência."}};
     default:return null;
   }

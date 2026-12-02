@@ -26,7 +26,7 @@ jobs:
       - name: Check Gemini gateway and grounding parser
         run: |
           deno check supabase/functions/gemini-chat/index.ts
-          deno test supabase/functions/gemini-chat/grounding_test.ts supabase/functions/gemini-chat/routing_test.ts supabase/functions/gemini-chat/diagnostics_test.ts supabase/functions/gemini-chat/general_test.ts supabase/functions/gemini-chat/research_test.ts supabase/functions/gemini-chat/auxiliary_test.ts
+          deno test supabase/functions/gemini-chat/grounding_test.ts supabase/functions/gemini-chat/routing_test.ts supabase/functions/gemini-chat/diagnostics_test.ts supabase/functions/gemini-chat/general_test.ts supabase/functions/gemini-chat/research_test.ts supabase/functions/gemini-chat/auxiliary_test.ts supabase/functions/gemini-chat/multi_research_test.ts
       - name: One-time public web research probe (no Gemini credentials)
         if: github.event_name == 'push' && contains(github.event.head_commit.message, 'probe:keyless')
         run: python3 tests/probe_keyless.py
