@@ -45,6 +45,7 @@ tasks.named('preBuild').configure { dependsOn tasks.named('fetchFaceModel') }
 def whisperOutput = layout.buildDirectory.dir('generated/whisper-jni')
 tasks.register('buildWhisperNative', Exec) {
     inputs.files(rootProject.file('../brain/whisper/CMakeLists.txt'), rootProject.file('../brain/whisper/bridge.cpp'), rootProject.file('../scripts/build-whisper-android.sh'))
+    inputs.property('whisperCommit', 'a8d002cfd879315632a579e73f0148d06959de36')
     outputs.dir(whisperOutput)
     commandLine 'bash', rootProject.file('../scripts/build-whisper-android.sh').absolutePath,
         whisperOutput.get().asFile.absolutePath, layout.buildDirectory.dir('whisper-native').get().asFile.absolutePath, android.sdkDirectory.absolutePath

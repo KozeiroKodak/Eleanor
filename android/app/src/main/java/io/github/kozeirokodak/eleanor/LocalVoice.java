@@ -18,7 +18,7 @@ import org.vosk.Recognizer;
 final class LocalVoice {
     interface Listener{void state(String state,String detail);void partial(String text);void heard(VoiceTranscript transcript,String diagnostics);void spoken();}
     private final Handler main=new Handler(Looper.getMainLooper());
-    private final ExecutorService worker=Executors.newSingleThreadExecutor();
+    private static final ExecutorService worker=Executors.newSingleThreadExecutor();
     private final Context context;
     private static final ScheduledExecutorService GUARD=Executors.newSingleThreadScheduledExecutor();
     private AtomicBoolean whisperCancel;
@@ -53,7 +53,7 @@ final class LocalVoice {
         AudioRecord a=recorder;if(a!=null)try{a.stop();}catch(RuntimeException ignored){}
         if(tts!=null)tts.stop();
     }
-    void close(){closed=true;stop();if(tts!=null){tts.shutdown();tts=null;}worker.shutdown();}
+    void close(){closed=true;stop();if(tts!=null){tts.shutdown();tts=null;}}
     void speak(String text){
         stop();
         if(!ttsReady||tts==null){listener.state("idle","Instale uma voz offline pt-BR nas configurações de síntese Android.");return;}
@@ -69,6 +69,7 @@ final class LocalVoice {
         worker.execute(()->{
             VoiceTranscript transcript=null;String error=null,reason="limite de tempo";AudioRecord audio=null;
             VoiceTranscript.AudioStats stats=new VoiceTranscript.AudioStats();long began=0;int rate=0;
+            if(e!=epoch)return;
             try(Model model=new Model(VoiceModel.location(files).getAbsolutePath());Recognizer rec=new Recognizer(model,16000f)){
                 if(e!=epoch)return;
                 rec.setWords(true);

@@ -18,3 +18,13 @@ class ContentTests(unittest.TestCase):
     def test_duplicate(self):
         d=copy.deepcopy(self.data);d["modules"]["knowledge"]["entries"]=[{"question":"Olá","answer":"Oi"},{"question":"ola","answer":"Oi"}]
         with self.assertRaises(ValueError):m["validate"](d)
+
+    def test_whisper_settings(self):
+        d=copy.deepcopy(self.data);d["modules"]["voice"]["whisper_vad_dbfs"]=-70
+        with self.assertRaises(ValueError):m["validate"](d)
+        d=copy.deepcopy(self.data);d["min_core"]=7
+        with self.assertRaises(ValueError):m["validate"](d)
+    def test_legacy_voice_compatibility(self):
+        d=copy.deepcopy(self.data);d["min_core"]=7
+        for k in ("whisper_vad_dbfs","whisper_threads_max"):d["modules"]["voice"].pop(k)
+        m["validate"](d);m["upgrade"](d,self.data) if d["revision"]<self.data["revision"] else None
