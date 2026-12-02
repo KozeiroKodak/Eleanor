@@ -8,6 +8,7 @@ export function resolveDiagnostic(body:unknown):Diagnostic|null{
   switch(v.id){
     case "catalog":return {kind:"catalog",body:{mode:"probe"}};
     case "generation":return {kind:"generation",body:{mode:"test_generation"}};
+    case "web_research":return {kind:"report",body:{mode:"research_aux",query:"Localize a documentação oficial do FastAPI sobre response_model e explique sua finalidade."}};
     case "search":return {kind:"search",body:{mode:"research",query:"Localize a página oficial da NASA e explique o objetivo da agência."}};
     default:return null;
   }

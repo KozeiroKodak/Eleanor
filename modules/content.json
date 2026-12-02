@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "revision": 12,
+  "revision": 13,
   "min_core": 21,
   "modules": {
     "brain": {
@@ -129,7 +129,7 @@
       "gemma_cache_ms": 45000
     },
     "integrations": {
-      "version": 3,
+      "version": 4,
       "plugin_order": [
         "wikipedia",
         "duckduckgo",
@@ -157,11 +157,15 @@
         {
           "id": "search",
           "label": "Testar pesquisa Google"
+        },
+        {
+          "id": "web_research",
+          "label": "Testar Gemini — pesquisa web externa"
         }
       ],
       "labels": {
         "gemini_name": "Gemini — inteligência auxiliar e pesquisa",
-        "gemini_help": "Geração de texto com alternância automática. Google Search depende do plano; a ferramenta meteorológica usa dados Open-Meteo sem pesquisa Google."
+        "gemini_help": "Geração de texto e pesquisa auxiliar. Diagnóstico web externo envia somente uma consulta pública ao Tavily (modo sem chave), sem Google Search. Nenhum serviço pago é ativado."
       },
       "connect_ms": 5000,
       "read_ms": 7000,
