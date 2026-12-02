@@ -1,0 +1,37 @@
+import json, sys, re, math, unicodedata
+from pathlib import Path
+IDS=("brain","eyes","vision","voice","knowledge")
+def require(ok,msg):
+    if not ok: raise ValueError(msg)
+def keys(x,*k): require(type(x) is dict and set(x)==set(k),"invalid keys: "+str(k))
+def integer(x,k,lo,hi): require(type(x[k]) is int and lo<=x[k]<=hi,"invalid "+k)
+def number(x,k,lo,hi): require(type(x[k]) in (float,int) and math.isfinite(x[k]) and lo<=x[k]<=hi,"invalid "+k)
+def string(x,k,lo,hi): require(type(x[k]) is str and lo<=len(x[k].encode())<=hi and "\0" not in x[k],"invalid "+k)
+def normalize(s): return " ".join("".join(c for c in unicodedata.normalize("NFD",s) if not unicodedata.category(c).startswith("M")).lower().split())
+def validate(d):
+    keys(d,"schema","revision","min_core","modules")
+    integer(d,"schema",1,1);integer(d,"revision",1,2100000000);integer(d,"min_core",6,2100000000)
+    m=d["modules"];keys(m,*IDS)
+    for k in IDS: integer(m[k],"version",1,2100000000)
+    b=m["brain"];keys(b,"version","prompt");string(b,"prompt",1,1024)
+    e=m["eyes"];keys(e,"version","smoothing","blink_ms","hold_ms","travel_x","travel_y","color")
+    number(e,"smoothing",.08,.5);integer(e,"blink_ms",2000,15000);integer(e,"hold_ms",500,5000)
+    number(e,"travel_x",.1,.65);number(e,"travel_y",.1,.55);string(e,"color",7,7);require(re.fullmatch("#[0-9a-fA-F]{6}",e["color"]),"invalid color")
+    v=m["vision"];keys(v,"version","interval_ms","face_hold_ms","alternate_ms");integer(v,"interval_ms",200,2000);integer(v,"face_hold_ms",500,5000);integer(v,"alternate_ms",4000,30000)
+    s=m["voice"];keys(s,"version","listen_ms","rate","pitch");integer(s,"listen_ms",3000,20000);number(s,"rate",.7,1.3);number(s,"pitch",.7,1.3)
+    k=m["knowledge"];keys(k,"version","entries");require(type(k["entries"]) is list and len(k["entries"])<=100,"invalid entries")
+    seen=set()
+    for a in k["entries"]:
+        keys(a,"question","answer");string(a,"question",1,200);string(a,"answer",1,500)
+        q=normalize(a["question"]);require(q and q not in seen,"duplicate question");seen.add(q)
+    require(len(json.dumps(d,ensure_ascii=False,separators=(",",":")).encode())<=80000,"payload too large")
+    return d
+def upgrade(old,new):
+    validate(old);validate(new);require(new["revision"]>old["revision"],"revision must increase")
+    require(new["min_core"]>=old["min_core"],"core floor cannot decrease")
+    for k in IDS:
+        a,b=old["modules"][k],new["modules"][k]
+        require(b["version"]>=a["version"],"module downgrade "+k)
+        require(a==b or b["version"]>a["version"],"module version unchanged "+k)
+if __name__=="__main__":
+    validate(json.loads(Path(sys.argv[1]).read_text()));print("Modules OK")

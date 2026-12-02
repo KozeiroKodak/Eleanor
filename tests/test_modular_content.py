@@ -1,0 +1,20 @@
+import copy, json, runpy, unittest
+from pathlib import Path
+ROOT=Path(__file__).resolve().parents[1]
+m=runpy.run_path(str(ROOT/"scripts/validate-modules.py"))
+class ContentTests(unittest.TestCase):
+    def setUp(self): self.data=json.loads((ROOT/"modules/content.json").read_text())
+    def test_valid(self): m["validate"](self.data)
+    def test_range(self):
+        d=copy.deepcopy(self.data);d["modules"]["vision"]["interval_ms"]=1
+        with self.assertRaises(ValueError):m["validate"](d)
+    def test_unknown_code(self):
+        d=copy.deepcopy(self.data);d["modules"]["brain"]["dex"]="payload"
+        with self.assertRaises(ValueError):m["validate"](d)
+    def test_revision(self):
+        d=copy.deepcopy(self.data);d["revision"]+=1;d["modules"]["eyes"]["color"]="#ffffff"
+        with self.assertRaises(ValueError):m["upgrade"](self.data,d)
+        d["modules"]["eyes"]["version"]+=1;m["upgrade"](self.data,d)
+    def test_duplicate(self):
+        d=copy.deepcopy(self.data);d["modules"]["knowledge"]["entries"]=[{"question":"Olá","answer":"Oi"},{"question":"ola","answer":"Oi"}]
+        with self.assertRaises(ValueError):m["validate"](d)

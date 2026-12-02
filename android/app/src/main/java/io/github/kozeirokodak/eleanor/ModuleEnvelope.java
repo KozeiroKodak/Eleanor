@@ -1,0 +1,21 @@
+package io.github.kozeirokodak.eleanor;
+import java.security.PublicKey;
+import java.security.Signature;
+import java.util.Base64;
+import java.nio.charset.StandardCharsets;
+import org.json.JSONObject;
+final class ModuleEnvelope {
+    static final int MAX=131072;
+    static ModuleConfig verify(String envelope,PublicKey key,int core)throws Exception{
+        if(envelope.getBytes(StandardCharsets.UTF_8).length>MAX)throw new SecurityException("Módulo muito grande");
+        JSONObject e=new JSONObject(envelope);if(e.length()!=2||!e.has("payload")||!e.has("signature"))throw new SecurityException("Envelope inválido");
+        byte[] payload=Base64.getDecoder().decode(e.getString("payload")),sig=Base64.getDecoder().decode(e.getString("signature"));
+        Signature verifier=Signature.getInstance("SHA256withRSA");verifier.initVerify(key);verifier.update(payload);
+        if(!verifier.verify(sig))throw new SecurityException("Assinatura de módulo inválida");
+        ModuleConfig c=ModuleConfig.parse(new String(payload,StandardCharsets.UTF_8));
+        if(c.minCore>core)throw new Incompatible();
+        if(c.revision<1)throw new SecurityException("Revisão inválida");
+        return c;
+    }
+    static final class Incompatible extends Exception {Incompatible(){super("Módulo requer APK mais recente");}}
+}
