@@ -33,3 +33,5 @@ diagnostics/output/
 vendor/
 **/.cxx/
 *.part
+
+*.bin

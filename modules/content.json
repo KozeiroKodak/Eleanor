@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "revision": 2,
-  "min_core": 7,
+  "revision": 3,
+  "min_core": 8,
   "modules": {
     "brain": {
       "version": 1,
@@ -23,13 +23,15 @@
       "alternate_ms": 8000
     },
     "voice": {
-      "version": 2,
+      "version": 3,
       "listen_ms": 18000,
       "rate": 1,
       "pitch": 1,
       "start_silence_ms": 5000,
       "end_silence_ms": 1600,
-      "confidence_min": 0.75
+      "confidence_min": 0.75,
+      "whisper_vad_dbfs": -43,
+      "whisper_threads_max": 4
     },
     "knowledge": {
       "version": 1,

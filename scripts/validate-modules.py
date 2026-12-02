@@ -20,9 +20,15 @@ def validate(d):
     v=m["vision"];keys(v,"version","interval_ms","face_hold_ms","alternate_ms");integer(v,"interval_ms",200,2000);integer(v,"face_hold_ms",500,5000);integer(v,"alternate_ms",4000,30000)
     s=m["voice"]
     extended=any(k in s for k in ("start_silence_ms","end_silence_ms","confidence_min"))
-    if extended:
+    whisper=any(k in s for k in ("whisper_vad_dbfs","whisper_threads_max"))
+    if whisper:
+        require(d["min_core"]>=8,"whisper needs core 8")
+        keys(s,"version","listen_ms","rate","pitch","start_silence_ms","end_silence_ms","confidence_min","whisper_vad_dbfs","whisper_threads_max")
+        number(s,"whisper_vad_dbfs",-55,-25);integer(s,"whisper_threads_max",1,6)
+    elif extended:
         require(d["min_core"]>=7,"voice settings need core 7")
         keys(s,"version","listen_ms","rate","pitch","start_silence_ms","end_silence_ms","confidence_min")
+    if extended:
         integer(s,"start_silence_ms",2000,10000);integer(s,"end_silence_ms",800,3000);number(s,"confidence_min",.5,.95)
     else: keys(s,"version","listen_ms","rate","pitch")
     integer(s,"listen_ms",3000,20000);number(s,"rate",.7,1.3);number(s,"pitch",.7,1.3)

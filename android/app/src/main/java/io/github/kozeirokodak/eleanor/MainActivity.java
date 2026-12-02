@@ -12,14 +12,16 @@ import java.util.concurrent.*;
 public final class MainActivity extends Activity {
     private static final ExecutorService WORK=Executors.newSingleThreadExecutor();
     private static final ExecutorService OTA_CHECK=Executors.newSingleThreadExecutor();
-    private static final int PICK4=41, PICK8=42, PICK_VOICE=43;
+    private static final int PICK4=41, PICK8=42, PICK_VOICE=43, PICK_TINY=44,PICK_BASE=45,PICK_SMALL=46;
     private ScrollView settings;
     private android.widget.FrameLayout container;
     private LinearLayout robot;
     private EyesView eyes;
     private TextView robotStatus,cameraStatus,robotAnswer,voiceTranscript;
     private boolean confirmingSpeech;
-    private Button power,hear,voiceImport;
+    private Button power,hear,voiceImport,whisperImport;
+    private Spinner speechMode;
+    private SpeechModels.Choice speechChoice;
     private Spinner cameraMode,faceMode;
     private TextView faceStatus,faceMetrics;private boolean cameraPermissionPending;
     private VisionController vision;
@@ -79,8 +81,10 @@ public final class MainActivity extends Activity {
         TextView title=new TextView(this); title.setText("Eleanor | Laboratório local"); title.setTextSize(23); root.addView(title);
         power=button(root,"Ligar Eleonor",v->enableRobot());
         status=new TextView(this); root.addView(status);
+        speechChoice=SpeechModels.choice(getPreferences(0).getString("speechChoice","VOSK"));
         voiceImport=button(root,"Importar voz offline (Vosk PT ZIP)",v->pick(PICK_VOICE));
-        TextView voiceHelp=new TextView(this);voiceHelp.setText("Voz: modelo Vosk PT 0.3 + voz pt-BR offline do Android.");root.addView(voiceHelp);
+        TextView voiceHelp=new TextView(this);voiceHelp.setText("Audição: Vosk ou Whisper offline. Síntese: voz pt-BR do Android.");root.addView(voiceHelp);
+        whisperImport=button(root,"Importar Whisper (Tiny, Base ou Small)",v->new AlertDialog.Builder(this).setTitle("Importar modelo Whisper").setItems(new String[]{"Tiny Q5_1","Base Q5_1","Small Q5_1"},(dialog,which)->pick(PICK_TINY+which)).show());
         CheckBox reviewVoice=new CheckBox(this);reviewVoice.setText("Conferir toda transcrição antes de enviar");reviewVoice.setChecked(getPreferences(0).getBoolean("reviewSpeech",true));root.addView(reviewVoice);reviewVoice.setOnCheckedChangeListener((b,on)->getPreferences(0).edit().putBoolean("reviewSpeech",on).apply());
         import4=button(root,"Importar Gemma Q4_K_M",v->pick(PICK4));
         import8=button(root,"Importar Gemma Q8_0",v->pick(PICK8));
@@ -110,7 +114,8 @@ public final class MainActivity extends Activity {
         boolean ready=Models.file(dir,selected).isFile();
         status.setText("Versão "+installedVersion()+"\n"+(modules==null?"Conteúdo padrão":modules.label())+"\n"+selected.name()+" | "+(ready?"Importado":"Importe o GGUF correspondente")+"\n"+ram()+"\nABI: "+String.join(", ",Build.SUPPORTED_ABIS)+"\n"+profile().label());
         import4.setEnabled(!busy); import8.setEnabled(!busy); choose.setEnabled(!busy); run.setEnabled(!busy);
-        stop.setEnabled(busy); ota.setEnabled(!busy); power.setEnabled(!busy);voiceImport.setEnabled(!busy);
+        stop.setEnabled(busy); ota.setEnabled(!busy); power.setEnabled(!busy);voiceImport.setEnabled(!busy);whisperImport.setEnabled(!busy);
+        StringBuilder imported=new StringBuilder("Whisper: ");for(SpeechModels.Choice c:SpeechModels.Choice.values())if(c.whisper())imported.append(c.name()).append(SpeechModels.ready(getFilesDir(),c)?" ✓ ":" — ");whisperImport.setText("Importar Whisper\n"+imported);
         voiceImport.setText(VoiceModel.ready(getFilesDir())?"Voz offline importada — substituir ZIP":"Importar voz offline (Vosk PT ZIP)");
     }
     private void pick(int code){
@@ -118,6 +123,17 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onActivityResult(int request,int code,Intent data){
         super.onActivityResult(request,code,data);
+        if(request>=PICK_TINY&&request<=PICK_SMALL){
+            if(code==RESULT_OK&&data!=null&&data.getData()!=null&&!busy){
+                final SpeechModels.Choice choice=SpeechModels.Choice.values()[request-PICK_TINY+1];
+                final Uri uri=data.getData();busy=true;refresh();result.setText("Validando "+choice.label+"...");
+                WORK.execute(()->{String message;try(InputStream in=getContentResolver().openInputStream(uri)){
+                    if(in==null)throw new IOException("Arquivo indisponível");SpeechModels.install(in,getFilesDir(),choice);message="Modelo validado: "+choice.label;
+                }catch(Exception e){message="Falha na importação: "+e.getMessage();}
+                    final String msg=message;runOnUiThread(()->{if(!destroyed){busy=false;result.setText(msg);refresh();}});
+                });
+            }return;
+        }
         if(request==PICK_VOICE){
             if(code==RESULT_OK&&data!=null&&data.getData()!=null&&!busy){
                 Uri uri=data.getData();busy=true;refresh();result.setText("Importando modelo de audição...");
@@ -242,15 +258,24 @@ public final class MainActivity extends Activity {
         faceStatus=new TextView(this);faceStatus.setGravity(17);robot.addView(faceStatus);
         faceMetrics=new TextView(this);faceMetrics.setTextSize(11);faceMetrics.setGravity(17);robot.addView(faceMetrics);
         robotAnswer=new TextView(this);robotAnswer.setGravity(17);robotAnswer.setMaxLines(4);robot.addView(robotAnswer);
-        voiceTranscript=new TextView(this);voiceTranscript.setTextSize(11);voiceTranscript.setGravity(17);voiceTranscript.setMaxLines(4);robot.addView(voiceTranscript);
+        voiceTranscript=new TextView(this);voiceTranscript.setTextSize(11);voiceTranscript.setGravity(17);voiceTranscript.setMaxLines(7);robot.addView(voiceTranscript);
         cameraMode=new Spinner(this);ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Câmera frontal","Câmera traseira","Ambas","Câmeras desligadas"});cameraMode.setAdapter(adapter);robot.addView(cameraMode);
         cameraMode.setSelection(Math.max(0,Math.min(3,getPreferences(0).getInt("cameraMode",0))));
         faceMode=new Spinner(this);
         ArrayAdapter<String> fa=new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,FaceTracker.LABELS);faceMode.setAdapter(fa);robot.addView(faceMode);
         faceMode.setSelection(Math.max(0,Math.min(2,getPreferences(0).getInt("faceMode",FaceTracker.MLKIT))));
         CheckBox diagnostic=new CheckBox(this);diagnostic.setText("Mostrar pontos faciais");robot.addView(diagnostic);diagnostic.setOnCheckedChangeListener((b,on)->eyes.diagnostic(on));
+        speechMode=new Spinner(this);
+        SpeechModels.Choice[] choices=SpeechModels.Choice.values();String[] labels=new String[choices.length];
+        for(int i=0;i<choices.length;i++)labels[i]=choices[i].label+(SpeechModels.ready(getFilesDir(),choices[i])?"":" — não importado");
+        speechMode.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,labels));robot.addView(speechMode);
+        speechMode.setSelection(speechChoice.ordinal());
+        speechMode.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
+            public void onNothingSelected(AdapterView<?> p){}
+            public void onItemSelected(AdapterView<?> p,View view,int pos,long id){speechChoice=SpeechModels.Choice.values()[pos];getPreferences(0).edit().putString("speechChoice",speechChoice.name()).apply();}
+        });
         hear=button(robot,"Ouvir minha voz",v->{if(voice!=null&&voice.canFinish()){voice.finish();hear.setEnabled(false);robotStatus.setText("Finalizando fala...");}else requestListen();});
-        automatic=new Switch(this);automatic.setText("Conversação automática");robot.addView(automatic);automatic.setOnCheckedChangeListener((b,on)->{autoListen=on;if(on)requestListen();else {++listenTicket;listenPending=false;if(voice!=null)voice.stop();hear.setText("Ouvir minha voz");hear.setEnabled(!busy&&!confirmingSpeech);eyes.state("idle");robotStatus.setText("Eleonor ligada");}});
+        automatic=new Switch(this);automatic.setText("Conversação automática");robot.addView(automatic);automatic.setOnCheckedChangeListener((b,on)->{autoListen=on;if(on)requestListen();else {++listenTicket;listenPending=false;if(voice!=null)voice.stop();hear.setText("Ouvir minha voz");hear.setEnabled(!busy&&!confirmingSpeech);speechMode.setEnabled(true);eyes.state("idle");robotStatus.setText("Eleonor ligada");}});
         button(robot,"Desligar Eleonor",v->disableRobot());
         container.addView(robot,new FrameLayout.LayoutParams(-1,-1));
         getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -262,10 +287,10 @@ public final class MainActivity extends Activity {
             public void metrics(String text){if(robotOn)faceMetrics.setText(text);}
         });
         voice=new LocalVoice(this,config(),new LocalVoice.Listener(){
-            public void state(String state,String detail){if(robotOn){eyes.state(state);robotStatus.setText(detail);boolean finish=voice!=null&&voice.canFinish();hear.setText(finish?"Concluir fala":"Ouvir minha voz");hear.setEnabled(!busy&&!confirmingSpeech&&(finish||(!"listening".equals(state)&&!"speaking".equals(state))));}}
+            public void state(String state,String detail){if(robotOn){eyes.state(state);robotStatus.setText(detail);boolean finish=voice!=null&&voice.canFinish();hear.setText(finish?"Concluir fala":"Ouvir minha voz");hear.setEnabled(!busy&&!confirmingSpeech&&(finish||(voice!=null&&!voice.isActive())));speechMode.setEnabled(voice==null||!voice.isActive());}}
             public void partial(String text){if(robotOn)voiceTranscript.setText("Ouvindo: "+text);}
             public void heard(VoiceTranscript t,String diagnostics){if(robotOn)reviewTranscript(t,diagnostics);}
-            public void spoken(){if(robotOn){eyes.state("idle");hear.setText("Ouvir minha voz");hear.setEnabled(true);robotStatus.setText("Eleonor ligada");if(autoListen){final int g=robotGeneration;handler.postDelayed(()->{if(robotOn&&autoListen&&g==robotGeneration)requestListen();},350);}}}
+            public void spoken(){if(robotOn){speechMode.setEnabled(true);eyes.state("idle");hear.setText("Ouvir minha voz");hear.setEnabled(true);robotStatus.setText("Eleonor ligada");if(autoListen){final int g=robotGeneration;handler.postDelayed(()->{if(robotOn&&autoListen&&g==robotGeneration)requestListen();},350);}}}
         });
         faceMode.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
             public void onNothingSelected(AdapterView<?> p){}
@@ -286,6 +311,7 @@ public final class MainActivity extends Activity {
     private int displayDegrees(){switch(getWindowManager().getDefaultDisplay().getRotation()){case android.view.Surface.ROTATION_90:return 90;case android.view.Surface.ROTATION_180:return 180;case android.view.Surface.ROTATION_270:return 270;default:return 0;}}
     @Override public void onConfigurationChanged(android.content.res.Configuration c){super.onConfigurationChanged(c);if(vision!=null)vision.orientation(displayDegrees());}
     private void reviewTranscript(VoiceTranscript t,String diagnostics){
+        speechMode.setEnabled(true);
         voiceTranscript.setText("Ouvi: "+t.text+"\n"+t.label()+"\n"+diagnostics);
         hear.setText("Ouvir minha voz");hear.setEnabled(false);eyes.state("idle");
         boolean uncertain=t.uncertain(config().confidenceMin);
@@ -311,11 +337,12 @@ public final class MainActivity extends Activity {
     }
     private void requestListen(){
         if(!robotOn||busy||voice==null||listenPending||confirmingSpeech||voice.isActive())return;
-        if(!VoiceModel.ready(getFilesDir())){robotStatus.setText("Importe o ZIP Vosk português nas configurações.");return;}
+        final SpeechModels.Choice choice=speechChoice;
+        if(!SpeechModels.ready(getFilesDir(),choice)){robotStatus.setText("Importe "+choice.label+" nas configurações.");return;}
         if(!granted(android.Manifest.permission.RECORD_AUDIO)){requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO},PERM_MIC);return;}
         // Release cached language-model weights before allocating Vosk.
-        final int turn=robotGeneration,ticket=++listenTicket;listenPending=true;hear.setText("Ouvir minha voz");hear.setEnabled(false);voiceTranscript.setText("");robotStatus.setText("Liberando memória para ouvir...");
-        WORK.execute(()->{try{NativeEngine.release();}catch(LinkageError ignored){}runOnUiThread(()->{if(robotOn&&turn==robotGeneration&&ticket==listenTicket&&!busy&&voice!=null){listenPending=false;voice.listen();}});});
+        final int turn=robotGeneration,ticket=++listenTicket;listenPending=true;speechMode.setEnabled(false);hear.setText("Ouvir minha voz");hear.setEnabled(false);voiceTranscript.setText("");robotStatus.setText("Liberando memória para ouvir...");
+        WORK.execute(()->{try{NativeEngine.release();}catch(LinkageError ignored){}runOnUiThread(()->{if(robotOn&&turn==robotGeneration&&ticket==listenTicket&&!busy&&voice!=null){listenPending=false;voice.listen(choice);}});});
     }
     @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] grants){
         super.onRequestPermissionsResult(request,permissions,grants);
