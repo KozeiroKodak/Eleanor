@@ -22,13 +22,19 @@ def validate_ui(u):
     require(type(u["labels"]) is dict and set(u["labels"])<=UI_LABELS,"invalid UI labels")
     for k,s in u["labels"].items():
         string(u["labels"],k,1,120);require(s.strip() and not any(ord(ch)<32 or 127<=ord(ch)<=159 for ch in s),"invalid UI label")
+def validate_runtime(s):
+    keys(s,"version","threads_max","batch_threads_max","context_max","batch_max","output_max","qwen_cache_ms","gemma_cache_ms")
+    for k,lo,hi in (("version",1,2100000000),("threads_max",1,6),("batch_threads_max",1,6),("context_max",512,2048),("batch_max",32,256),("output_max",16,128),("qwen_cache_ms",0,15000),("gemma_cache_ms",0,45000)):integer(s,k,lo,hi)
+    require(s["context_max"] in (512,1024,2048) and s["batch_max"] in (32,64,128,256),"invalid runtime profile")
 def validate(d):
     keys(d,"schema","revision","min_core","modules")
     integer(d,"schema",1,1);integer(d,"revision",1,2100000000);integer(d,"min_core",6,2100000000)
     m=d["modules"]
-    if "ui" in m:
-        require(d["min_core"]>=13,"UI needs core 13");keys(m,*IDS,"ui");validate_ui(m["ui"])
-    else: keys(m,*IDS)
+    extra=[k for k in ("ui","runtime") if k in m]
+    keys(m,*IDS,*extra)
+    if extra: require(d["min_core"]>=13,"extra modules need core 13")
+    if "ui" in m: validate_ui(m["ui"])
+    if "runtime" in m: validate_runtime(m["runtime"])
     for k in IDS: integer(m[k],"version",1,2100000000)
     b=m["brain"];keys(b,"version","prompt");string(b,"prompt",1,1024)
     e=m["eyes"];keys(e,"version","smoothing","blink_ms","hold_ms","travel_x","travel_y","color")
@@ -65,10 +71,11 @@ def validate(d):
 def upgrade(old,new):
     validate(old);validate(new);require(new["revision"]>old["revision"],"revision must increase")
     require(new["min_core"]>=old["min_core"],"core floor cannot decrease")
-    if "ui" in old["modules"]:
-        require("ui" in new["modules"],"UI downgrade")
-        a,b=old["modules"]["ui"],new["modules"]["ui"]
-        require(b["version"]>=a["version"] and (a==b or b["version"]>a["version"]),"UI version unchanged or downgrade")
+    for k in ("ui","runtime"):
+        if k in old["modules"]:
+            require(k in new["modules"],"module downgrade "+k)
+            a,b=old["modules"][k],new["modules"][k]
+            require(b["version"]>=a["version"] and (a==b or b["version"]>a["version"]),"version unchanged or downgrade "+k)
     for k in IDS:
         a,b=old["modules"][k],new["modules"][k]
         require(b["version"]>=a["version"],"module downgrade "+k)

@@ -8,13 +8,17 @@ final class ModuleConfig {
     final float smoothing,travelX,travelY,rate,pitch,confidenceMin,whisperVadDb,vadThreshold,bargeThreshold;
     final boolean audioFilters;
     final int blinkMs,holdMs,color,intervalMs,faceHoldMs,alternateMs,listenMs,startSilenceMs,endSilenceMs,whisperThreadsMax;
-    final Map<String,String> knowledge;final JSONObject data;final UiSpec ui;
+    final Map<String,String> knowledge;final JSONObject data;final UiSpec ui;final RuntimeSpec runtime;
     private ModuleConfig(JSONObject d)throws JSONException{
         data=d;keys(d,"schema","revision","min_core","modules");integer(d,"schema",1,1);
         revision=integer(d,"revision",0,2100000000);minCore=integer(d,"min_core",6,2100000000);
         JSONObject m=d.getJSONObject("modules");
-        if(m.has("ui")){if(minCore<13)throw new JSONException("UI requer core 13");keys(m,"brain","eyes","vision","voice","knowledge","ui");ui=new UiSpec(m.getJSONObject("ui"));integer(m.getJSONObject("ui"),"version",1,2100000000);}
-        else{keys(m,IDS);ui=UiSpec.defaults();}
+        List<String> names=new ArrayList<>(Arrays.asList(IDS));
+        if(m.has("ui")){if(minCore<13)throw new JSONException("UI requer core 13");names.add("ui");ui=new UiSpec(m.getJSONObject("ui"));integer(m.getJSONObject("ui"),"version",1,2100000000);}
+        else ui=UiSpec.defaults();
+        if(m.has("runtime")){if(minCore<13)throw new JSONException("Runtime requer core 13");names.add("runtime");runtime=new RuntimeSpec(m.getJSONObject("runtime"));integer(m.getJSONObject("runtime"),"version",1,2100000000);}
+        else runtime=RuntimeSpec.defaults();
+        keys(m,names.toArray(new String[0]));
         for(String id:IDS)integer(m.getJSONObject(id),"version",0,2100000000);
         JSONObject b=m.getJSONObject("brain");keys(b,"version","prompt");prompt=string(b,"prompt",1,1024);
         JSONObject e=m.getJSONObject("eyes");keys(e,"version","smoothing","blink_ms","hold_ms","travel_x","travel_y","color");
@@ -53,10 +57,10 @@ final class ModuleConfig {
     private static int integer(JSONObject o,String k,int min,int max)throws JSONException{Object x=o.get(k);if(!(x instanceof Integer||x instanceof Long))throw new JSONException("Inteiro inválido "+k);long n=((Number)x).longValue();if(n<min||n>max)throw new JSONException("Limite "+k);return (int)n;}
     private static float number(JSONObject o,String k,double min,double max)throws JSONException{Object x=o.get(k);if(!(x instanceof Number))throw new JSONException("Número inválido "+k);double n=((Number)x).doubleValue();if(!Double.isFinite(n)||n<min||n>max)throw new JSONException("Limite "+k);return (float)n;}
     private static String string(JSONObject o,String k,int min,int max)throws JSONException{Object x=o.get(k);if(!(x instanceof String))throw new JSONException("Texto inválido "+k);String s=(String)x;int n=s.getBytes(StandardCharsets.UTF_8).length;if(n<min||n>max||s.indexOf('\0')>=0)throw new JSONException("Limite "+k);return s;}
-    long version(String id)throws JSONException{JSONObject m=data.getJSONObject("modules");return "ui".equals(id)&&!m.has(id)?0:m.getJSONObject(id).getLong("version");}
+    long version(String id)throws JSONException{JSONObject m=data.getJSONObject("modules");return ("ui".equals(id)||"runtime".equals(id))&&!m.has(id)?0:m.getJSONObject(id).getLong("version");}
     void validateUpgrade(ModuleConfig next)throws JSONException{
         if(next.revision<=revision||next.minCore<minCore)throw new JSONException("Revisão incompatível");
-        if(version("ui")>next.version("ui")||(version("ui")>0&&version("ui")==next.version("ui")&&!same(data.getJSONObject("modules").getJSONObject("ui"),next.data.getJSONObject("modules").getJSONObject("ui"))))throw new JSONException("Revisão UI inválida");
+        for(String id:new String[]{"ui","runtime"})if(version(id)>next.version(id)||(version(id)>0&&version(id)==next.version(id)&&!same(data.getJSONObject("modules").getJSONObject(id),next.data.getJSONObject("modules").getJSONObject(id))))throw new JSONException("Revisão inválida "+id);
         for(String id:IDS){long a=version(id),b=next.version(id);if(b<a)throw new JSONException("Downgrade "+id);if(b==a&&!same(data.getJSONObject("modules").getJSONObject(id),next.data.getJSONObject("modules").getJSONObject(id)))throw new JSONException("Versão não incrementada: "+id);}
     }
     private static boolean same(Object a,Object b)throws JSONException{
@@ -65,6 +69,6 @@ final class ModuleConfig {
         if(a instanceof Number&&b instanceof Number)return Double.compare(((Number)a).doubleValue(),((Number)b).doubleValue())==0;
         return a.equals(b);
     }
-    String label(){StringBuilder s=new StringBuilder("Conteúdo r"+revision);for(String id:IDS)try{s.append(" | ").append(id).append(" v").append(version(id));}catch(JSONException ignored){}return s.append(" | ui v").append(uiVersion()).toString();}
-    private long uiVersion(){try{return version("ui");}catch(JSONException e){return 0;}}
+    String label(){StringBuilder s=new StringBuilder("Conteúdo r"+revision);for(String id:IDS)try{s.append(" | ").append(id).append(" v").append(version(id));}catch(JSONException ignored){}return s.append(" | ui v").append(extraVersion("ui")).append(" | runtime v").append(extraVersion("runtime")).toString();}
+    private long extraVersion(String id){try{return version(id);}catch(JSONException e){return 0;}}
 }

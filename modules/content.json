@@ -109,6 +109,16 @@
       "padding_dp": 16,
       "section_sp": 19,
       "robot_controls_pct": 70
+    },
+    "runtime": {
+      "version": 1,
+      "threads_max": 6,
+      "batch_threads_max": 6,
+      "context_max": 2048,
+      "batch_max": 256,
+      "output_max": 128,
+      "qwen_cache_ms": 15000,
+      "gemma_cache_ms": 45000
     }
   }
 }

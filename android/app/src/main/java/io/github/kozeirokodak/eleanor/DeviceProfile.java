@@ -29,5 +29,9 @@ final class DeviceProfile {
             return new DeviceProfile("Qwen desempenho",Math.min(fast,4),Math.min(cpu,6),2048,128,128,available>=2600,true,floor);
         return new DeviceProfile("Qwen equilibrado",Math.min(fast,4),Math.min(cpu,4),1024,64,96,false,true,floor);
     }
+    DeviceProfile constrained(RuntimeSpec s,boolean qwen){
+        int ctx=Math.min(context,s.context);
+        return new DeviceProfile(name,Math.min(threads,s.threads),Math.min(batchThreads,s.batchThreads),ctx,Math.min(batch,s.batch),Math.min(limit,s.output),keep&&(qwen?s.qwenCacheMs:s.gemmaCacheMs)>0,allowed,minMiB);
+    }
     String label(){return name+" | "+threads+"/"+batchThreads+" threads | "+context+" contexto | "+batch+" batch | "+limit+" saída"+(keep?" | cache":" | descarrega");}
 }
