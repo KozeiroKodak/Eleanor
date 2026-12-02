@@ -105,6 +105,7 @@ public final class MainActivity extends Activity {
         LinearLayout settingsHeader=page();settingsHeader.setPadding(dp(16),dp(16),dp(16),0);
         heading(settingsHeader,"Configurações",23);
         button(settingsHeader,"Voltar ao laboratório",v->showHome());
+        button(settingsHeader,"Plugins",v->{if(!busy&&!robotOn)startActivity(new Intent(this,PluginsActivity.class));});
         settingsOta=otaLabel(settingsHeader);
         settingsFeedback=new TextView(this);settingsFeedback.setTextIsSelectable(true);settingsFeedback.setVisibility(View.GONE);
         settingsFeedback.setMaxLines(4);settingsFeedback.setEllipsize(android.text.TextUtils.TruncateAt.END);settingsHeader.addView(settingsFeedback);
@@ -363,6 +364,11 @@ public final class MainActivity extends Activity {
         final String contextual=cognition.contextualize(original,routedStart,modelKey,cfg.revision,remember);
         AnswerRouter.Answer local=AnswerRouter.route(original,java.time.ZonedDateTime.now());
         if(local==null){String known=cfg.knowledge.get(AnswerRouter.normalize(msg));if(known!=null)local=new AnswerRouter.Answer(known,"Conhecimento local assinado");}
+        final SharedPreferences pluginPrefs=OnlineResearch.prefs(this);
+        final boolean onlineRequest=SearchPolicy.explicit(original)||(OnlineResearch.auto(pluginPrefs)&&SearchPolicy.live(original));
+        if(OnlineResearch.allowed(pluginPrefs)&&onlineRequest&&(local==null||"Limite de informação".equals(local.source)||SearchPolicy.explicit(original))){
+            researchTurn(original,spoken,turn,null);return;
+        }
         if(local!=null){
             cognition.remember(original,local.source.equals("Limite de informação")||local.source.equals("Limite de visão")?null:local.text,routedStart,modelKey,cfg.revision,remember);
             result.setText("Fonte: "+local.source+" | "+(android.os.SystemClock.elapsedRealtime()-routedStart)+" ms\n\n"+local.text);
@@ -417,9 +423,51 @@ public final class MainActivity extends Activity {
                 if(cancelRequested||destroyed)throw new IllegalStateException("Cancelado");
             }catch(Exception|LinkageError|OutOfMemoryError e){out="Falha de inferência: "+e.getClass().getSimpleName()+": "+e.getMessage();}
             final String answer=out;
+            if(!cancelRequested&&!destroyed&&foreground&&OnlineResearch.auto(pluginPrefs)&&!SearchPolicy.sensitive(original)&&CognitiveTurn.general(original)&&
+                (CognitiveTurn.weak(CognitiveTurn.body(answer),original)||answer.startsWith("Falha de inferência:")||answer.contains("Recuperação: sem resposta melhor"))){
+                try{NativeEngine.release();}catch(LinkageError ignored){}
+                runOnUiThread(()->{if(destroyed)return;inference=false;endSampling();busy=false;if(!foreground||cancelRequested||(spoken&&(!robotOn||turn!=robotGeneration))){refresh();return;}researchTurn(original,spoken,turn,answer);});
+                return;
+            }
             if(cancelRequested||destroyed||!foreground){try{NativeEngine.release();}catch(LinkageError ignored){}}
             runOnUiThread(()->{if(destroyed)return; inference=false; endSampling(); busy=false; if(foreground&&!cancelRequested&&!answer.startsWith("Falha de inferência:")&&(!spoken||robotOn&&turn==robotGeneration))cognition.remember(original,null,android.os.SystemClock.elapsedRealtime(),modelKey,cfg.revision,remember); result.setText("Fonte: "+chosen.label+" local — resposta não verificada\n"+answer+"\n\n"+p.label()+"\nPSS máximo amostrado: "+peakPss+" MiB | RAM mínima: "+lowestRam+" MiB\nAntes: "+before+"\nDepois: "+ram());refresh();if(spoken&&robotOn&&turn==robotGeneration){if(answer.startsWith("Falha de inferência:")){eyes.state("idle");robotStatus.setText(answer);hear.setEnabled(true);}else{int split=answer.indexOf("\n\n");String said=split>=0?answer.substring(split+2):answer;robotAnswer.setText(said);if(voice!=null)voice.speak(said);}}if(p.keep&&foreground)handler.postDelayed(idleRelease,chosen.qwen()?cfg.runtime.qwenCacheMs:Math.min(cfg.runtime.gemmaCacheMs,p.context==2048?45000:20000));});
         });
+    }
+    private void researchTurn(String question,boolean spoken,int turn,String fallback){
+        if(busy||destroyed)return;
+        busy=true;inference=true;cancelRequested=false;handler.removeCallbacks(idleRelease);refresh();
+        result.setText("Pesquisando fontes online...");if(spoken&&robotOn){eyes.state("thinking");robotStatus.setText("Pesquisando...");}
+        WORK.execute(()->{
+            try{NativeEngine.release();}catch(LinkageError ignored){}
+            OnlineResearch.Result found;
+            try{found=OnlineResearch.lookup(this,question,()->cancelRequested||destroyed||!foreground);}catch(Exception e){found=OnlineResearch.Result.fail("Pesquisa","Consulta não concluída.");}
+            final OnlineResearch.Result hit=found;
+            runOnUiThread(()->{
+                if(destroyed)return;busy=false;inference=false;
+                boolean valid=foreground&&!cancelRequested&&(!spoken||robotOn&&turn==robotGeneration);
+                if(!valid){result.setText("Pesquisa cancelada.");refresh();return;}
+                cognition.clear();
+                String answer=hit.ok?hit.display():"Não consegui pesquisar online: "+hit.text+(fallback==null?"":"\n\nResposta local não verificada:\n"+CognitiveTurn.body(fallback));
+                result.setText("Fonte: "+hit.provider+"\n\n"+answer);refresh();
+                if(spoken&&robotOn){robotAnswer.setText(answer);if(voice!=null)voice.speak(hit.ok?hit.text:"Não consegui pesquisar online. "+hit.text);}
+                if(hit.ok&&!hit.suggestions.isEmpty())showSearchSuggestions(hit.suggestions);
+            });
+        });
+    }
+    private void showSearchSuggestions(String html){
+        android.webkit.WebView w=new android.webkit.WebView(this);
+        w.getSettings().setJavaScriptEnabled(false);w.getSettings().setAllowFileAccess(false);w.getSettings().setAllowContentAccess(false);w.getSettings().setBlockNetworkLoads(true);
+        w.setWebViewClient(new android.webkit.WebViewClient(){
+            @Override public boolean shouldOverrideUrlLoading(android.webkit.WebView v,android.webkit.WebResourceRequest req){
+                android.net.Uri u=req.getUrl();String host=u.getHost();
+                if("https".equalsIgnoreCase(u.getScheme())&&("www.google.com".equals(host)||"google.com".equals(host))&&req.isForMainFrame())
+                    try{startActivity(new Intent(Intent.ACTION_VIEW,u));}catch(Exception ignored){}
+                return true;
+            }
+        });
+        w.loadDataWithBaseURL("https://www.google.com/",html,"text/html","UTF-8",null);
+        AlertDialog d=new AlertDialog.Builder(this).setTitle("Sugestões do Google Search").setView(w).setPositiveButton("Fechar",null).create();
+        d.setOnDismissListener(v->w.destroy());d.show();
     }
     private boolean granted(String p){return checkSelfPermission(p)==android.content.pm.PackageManager.PERMISSION_GRANTED;}
     private void refreshRobotSpeech(){
