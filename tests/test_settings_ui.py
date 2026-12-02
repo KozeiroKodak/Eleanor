@@ -36,3 +36,16 @@ class SettingsLayoutTests(unittest.TestCase):
     def test_speech_selection_locked_during_turn(self):
         self.assertIn("!busy&&!listenPending&&!confirmingSpeech",SOURCE)
         self.assertIn("speechMode.setSelection(speechChoice.ordinal());return;",SOURCE)
+
+    def test_ui_renderer_wired_to_all_screens(self):
+        for screen,container in (("home","main"),("settings","options"),("robot","controls")):
+            self.assertIn('new UiRenderer('+container+',"'+screen+'")',SOURCE)
+        self.assertIn("applyUi();refresh();",SOURCE)
+        self.assertIn("config().ui.robotPct/100f",SOURCE)
+    def test_ota_checks_while_robot_active_and_defers_apply(self):
+        self.assertIn("if(!autoOtaInFlight&&!otaDownloading)checkOtaQuietly()",SOURCE)
+        self.assertIn("if(envelope!=null)pendingContent=envelope",SOURCE)
+        self.assertIn("if(release!=null&&(pendingApk==null||release.code>=pendingApk.code))pendingApk=release",SOURCE)
+        self.assertIn("if(manual){manualOta=true;lastOtaNotice=0;}",SOURCE)
+        self.assertIn("handler.postDelayed(autoOta,30000)",SOURCE)
+        self.assertIn("PERM_OTA",SOURCE)

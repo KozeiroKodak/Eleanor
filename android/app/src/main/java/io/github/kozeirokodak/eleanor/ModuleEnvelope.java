@@ -12,8 +12,11 @@ final class ModuleEnvelope {
         byte[] payload=Base64.getDecoder().decode(e.getString("payload")),sig=Base64.getDecoder().decode(e.getString("signature"));
         Signature verifier=Signature.getInstance("SHA256withRSA");verifier.initVerify(key);verifier.update(payload);
         if(!verifier.verify(sig))throw new SecurityException("Assinatura de módulo inválida");
-        ModuleConfig c=ModuleConfig.parse(new String(payload,StandardCharsets.UTF_8));
-        if(c.minCore>core)throw new Incompatible();
+        String json=new String(payload,StandardCharsets.UTF_8);
+        Object floor=new JSONObject(json).get("min_core");
+        if(!(floor instanceof Integer||floor instanceof Long))throw new SecurityException("Core mínimo inválido");
+        if(((Number)floor).longValue()>core)throw new Incompatible();
+        ModuleConfig c=ModuleConfig.parse(json);
         if(c.revision<1)throw new SecurityException("Revisão inválida");
         return c;
     }

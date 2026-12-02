@@ -1,0 +1,33 @@
+package io.github.kozeirokodak.eleanor;
+import org.json.*;
+import org.junit.Test;
+import static org.junit.Assert.*;
+public class UiSpecTest{
+    private JSONObject data()throws Exception{
+        JSONObject d=new JSONObject(ModuleConfig.defaults().data.toString());d.put("revision",5);d.put("min_core",13);
+        JSONObject u=new JSONObject().put("version",1).put("padding_dp",16).put("section_sp",19).put("robot_controls_pct",70);
+        JSONObject order=new JSONObject(),hidden=new JSONObject();
+        for(int i=0;i<UiSpec.SCREENS.length;i++){order.put(UiSpec.SCREENS[i],new JSONArray(java.util.Arrays.asList(UiSpec.IDS[i])));hidden.put(UiSpec.SCREENS[i],new JSONArray());}
+        u.put("order",order).put("hidden",hidden).put("labels",new JSONObject());
+        d.getJSONObject("modules").put("ui",u);return d;
+    }
+    @Test public void legacyAndNew()throws Exception{
+        ModuleConfig old=ModuleConfig.defaults(),next=ModuleConfig.parse(data().toString());old.validateUpgrade(next);
+        assertEquals(70,next.ui.robotPct);assertEquals(1,next.version("ui"));
+    }
+    @Test public void cannotHidePowerOff()throws Exception{
+        JSONObject d=data();d.getJSONObject("modules").getJSONObject("ui").getJSONObject("hidden").put("robot",new JSONArray().put("power_off"));
+        try{ModuleConfig.parse(d.toString());fail();}catch(JSONException expected){}
+    }
+    @Test public void unknownActionAndMissingControlsRejected()throws Exception{
+        JSONObject d=data();d.getJSONObject("modules").getJSONObject("ui").getJSONObject("order").put("home",new JSONArray().put("execute"));
+        try{ModuleConfig.parse(d.toString());fail();}catch(JSONException expected){}
+    }
+    @Test public void revisionsAndRollbackCompatibility()throws Exception{
+        JSONObject d=data();ModuleConfig a=ModuleConfig.parse(d.toString());
+        d.put("revision",6);d.getJSONObject("modules").getJSONObject("ui").put("padding_dp",20);
+        try{a.validateUpgrade(ModuleConfig.parse(d.toString()));fail();}catch(JSONException expected){}
+        d.getJSONObject("modules").getJSONObject("ui").put("version",2);
+        a.validateUpgrade(ModuleConfig.parse(d.toString()));
+    }
+}

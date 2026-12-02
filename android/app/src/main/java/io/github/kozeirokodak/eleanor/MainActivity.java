@@ -164,7 +164,7 @@ public final class MainActivity extends Activity {
     }
     private void renderOta(){
         String msg=otaMessage;
-        if(pendingApk!=null&&!otaDownloading)msg="OTA disponível: "+pendingApk.version+(robotOn?" — desligue Eleonor para instalar":" — toque para verificar/instalar");
+        if(pendingApk!=null&&!otaDownloading)msg="OTA disponível: "+pendingApk.version+(robotOn?" — desligue Eleonor para instalar":" — toque para verificar/instalar")+(otaMessage.startsWith("OTA: erro")?" | "+otaMessage:"");
         if(pendingContent!=null&&robotOn)msg+=" | Conteúdo aguardando fim da sessão";
         if(homeOta!=null)homeOta.setText(msg);
         if(settingsOta!=null)settingsOta.setText(msg);
@@ -290,7 +290,7 @@ public final class MainActivity extends Activity {
     private void checkOta(){requestOta(true);}
     private void requestOta(boolean manual){
         if(destroyed||otaDownloading)return;
-        if(manual)manualOta=true;
+        if(manual){manualOta=true;lastOtaNotice=0;}
         if(autoOtaInFlight){if(manual){otaMessage="OTA: consultando (consulta já iniciada)";renderOta();}return;}
         autoOtaInFlight=true;
         if(manual){otaMessage="OTA: consultando canal...";renderOta();}
@@ -312,7 +312,7 @@ public final class MainActivity extends Activity {
         });
     }
     private void drainOta(){
-        if(destroyed||!foreground||robotOn||busy||otaDownloading||permissionApk!=null)return;
+        if(destroyed||!foreground||robotOn||busy||otaDownloading||permissionApk!=null||autoOtaInFlight)return;
         if(pendingContent!=null){String next=pendingContent;pendingContent=null;acceptModules(next);renderOta();}
         if(otaDialog)return;
         boolean manual=manualOta;manualOta=false;
