@@ -22,3 +22,17 @@ class SettingsLayoutTests(unittest.TestCase):
         self.assertIn('voice.setBargeIn(getPreferences(0).getBoolean("bargeIn",false))',SOURCE)
         self.assertIn('voice.setFilters(getPreferences(0).getBoolean("audioFilters",true))',SOURCE)
         self.assertIn("stop.setVisibility(inference?View.VISIBLE:View.GONE)",SOURCE)
+
+    def test_live_robot_test_controls_preserved(self):
+        robot=SOURCE.split("private void enableRobot(){",1)[1].split("private void startVision(){",1)[0]
+        for s in ("cameraMode=new Spinner(this)","faceMode=new Spinner(this)","speechMode=new Spinner(this)",'diagnostic.setText("Mostrar pontos faciais")','filters.setText("Filtros de áudio (AEC/NS)")','barge.setText("Interrupção por voz (experimental)")','automatic.setText("Conversação automática")','button(controls,"Ouvir minha voz"','button(controls,"Desligar Eleonor"'):
+            self.assertIn(s,robot)
+        self.assertIn("cameraMode.setOnItemSelectedListener(visionSelection)",robot)
+        self.assertIn("faceMode.setOnItemSelectedListener(visionSelection)",robot)
+        self.assertIn("speechMode.setOnItemSelectedListener",robot)
+        self.assertIn('putString("speechChoice",speechChoice.name())',robot)
+        self.assertIn("testControls.addView(controls)",robot)
+        self.assertNotIn('button(controls,"Configurações"',robot)
+    def test_speech_selection_locked_during_turn(self):
+        self.assertIn("!busy&&!listenPending&&!confirmingSpeech",SOURCE)
+        self.assertIn("speechMode.setSelection(speechChoice.ordinal());return;",SOURCE)
