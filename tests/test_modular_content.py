@@ -124,3 +124,12 @@ class ContentTests(unittest.TestCase):
         with self.assertRaises(ValueError):m["validate"](d)
         d["min_core"]=21;d["modules"]["integrations"]["weather_tool"]="force"
         with self.assertRaises(ValueError):m["validate"](d)
+
+    def test_auxiliary_policy_modular_and_core_gated(self):
+        d=copy.deepcopy(self.data);d["revision"]+=1;d["modules"]["integrations"]["version"]+=1
+        d["modules"]["integrations"]["auxiliary_policy"]="disabled"
+        m["upgrade"](self.data,d)
+        d["min_core"]=21
+        with self.assertRaises(ValueError):m["validate"](d)
+        d["min_core"]=22;d["modules"]["integrations"]["auxiliary_policy"]="force"
+        with self.assertRaises(ValueError):m["validate"](d)
