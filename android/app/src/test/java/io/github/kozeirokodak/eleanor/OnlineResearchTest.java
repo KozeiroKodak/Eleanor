@@ -9,6 +9,20 @@ public class OnlineResearchTest{
    assertFalse(OnlineResearch.parseGateway(response).ok);
    assertFalse(OnlineResearch.parseGeneral(response.put("sources",new JSONArray().put("https://example.org"))).ok);
  }
+ private JSONObject auxiliaryFixture()throws Exception{
+   JSONObject e=new JSONObject().put("id",1).put("title","FastAPI docs").put("url","https://fastapi.tiangolo.com/tutorial/response-model/").put("excerpt","A response model validates and serializes output returned by a path operation.");
+   return new JSONObject().put("ok",true).put("research_kind","external_web").put("answer","Valida a saída.").put("model","gemini-3.5-flash-lite").put("planner_model","gemini-3.5-flash-lite").put("sources",new JSONArray().put(e.getString("url"))).put("evidence",new JSONArray().put(e));
+ }
+ @Test public void auxiliaryEvidenceIsSeparateAndBounded()throws Exception{
+   OnlineResearch.Result r=OnlineResearch.parseAuxiliary(auxiliaryFixture());
+   assertTrue(r.ok);assertEquals(1,r.evidence.size());assertTrue(r.suggestions.isEmpty());
+   String input=OnlineResearch.localInput("Para que serve response_model?",r,512);
+   assertTrue(input.contains("response_model"));assertTrue(input.contains("validates and serializes"));assertTrue(input.getBytes(java.nio.charset.StandardCharsets.UTF_8).length<=480);
+   assertFalse(OnlineResearch.parseGateway(auxiliaryFixture()).ok);
+   assertFalse(OnlineResearch.parseAuxiliary(auxiliaryFixture().put("sources",new JSONArray().put("https://example.org/"))).ok);
+   assertFalse(OnlineResearch.parseAuxiliary(auxiliaryFixture().put("evidence",new JSONArray())).ok);
+   assertFalse(OnlineResearch.parseAuxiliary(auxiliaryFixture().put("suggestions","<script>")).ok);
+ }
  @Test public void rejectsUngrounded()throws Exception{assertFalse(OnlineResearch.parseGemini(new JSONObject("{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"fake\"}]}}]}")).ok);assertFalse(OnlineResearch.parseDuck(new JSONObject("{\"AbstractText\":\"text\"}")).ok);}
  @Test public void groundedGemini()throws Exception{
   JSONObject web=new JSONObject().put("uri","https://example.org/source");
