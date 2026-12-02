@@ -11,6 +11,7 @@ import java.util.concurrent.*;
 
 public final class MainActivity extends Activity {
     private static final ExecutorService WORK=Executors.newSingleThreadExecutor();
+    private static final ExecutorService OTA_CHECK=Executors.newSingleThreadExecutor();
     private static final int PICK4=41, PICK8=42, PICK_VOICE=43;
     private ScrollView settings;
     private android.widget.FrameLayout container;
@@ -94,9 +95,10 @@ public final class MainActivity extends Activity {
         return "RAM disponível: "+m.availMem/1048576+" MiB / "+m.totalMem/1048576+" MiB | PSS: "+Debug.getPss()/1024+" MiB";
     }
     private DeviceProfile profile(){return DeviceStats.profile(this,selected==Models.Quant.Q8_0);}
+    private String installedVersion(){try{return getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(Exception e){return "?";}}
     private void refresh(){
         boolean ready=Models.file(dir,selected).isFile();
-        status.setText(selected.name()+" | "+(ready?"Importado":"Importe o GGUF correspondente")+"\n"+ram()+"\nABI: "+String.join(", ",Build.SUPPORTED_ABIS)+"\n"+profile().label());
+        status.setText("Versão "+installedVersion()+"\n"+selected.name()+" | "+(ready?"Importado":"Importe o GGUF correspondente")+"\n"+ram()+"\nABI: "+String.join(", ",Build.SUPPORTED_ABIS)+"\n"+profile().label());
         import4.setEnabled(!busy); import8.setEnabled(!busy); choose.setEnabled(!busy); run.setEnabled(!busy);
         stop.setEnabled(busy); ota.setEnabled(!busy); power.setEnabled(!busy);voiceImport.setEnabled(!busy);
         voiceImport.setText(VoiceModel.ready(getFilesDir())?"Voz offline importada — substituir ZIP":"Importar voz offline (Vosk PT ZIP)");
@@ -128,7 +130,7 @@ public final class MainActivity extends Activity {
     private void checkOtaQuietly(){
         autoOtaInFlight=true;
         OtaUpdater updater=new OtaUpdater(this);
-        WORK.execute(()->{
+        OTA_CHECK.execute(()->{
             OtaManifest found=null;try{found=updater.check();}catch(Exception ignored){}
             final OtaManifest release=found;
             runOnUiThread(()->{autoOtaInFlight=false;if(destroyed||!foreground||robotOn||busy||release==null||lastOtaNotice==release.code)return;

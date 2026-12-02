@@ -1,6 +1,6 @@
 # Respostas verificáveis — 0.1.3-alpha
 O roteador determinístico precede o modelo nas entradas digitadas e faladas.
-- Calculadora decimal local, quatro operações e parênteses, arredondamento de precisão limitada; entrada restrita, sem avaliação de código.
+- Calculadora decimal local, quatro operações e parênteses, operações exatas quando possível, divisão não terminante sinalizada como aproximação; entrada restrita, sem avaliação de código.
 - Hora e data provenientes do relógio do aparelho (sem confirmar sincronização externa).
 - Identidade local e limites explícitos de visão e dados ao vivo.
 - Perguntas meteorológicas atuais e outros exemplos de dados voláteis são interceptados por padrões PT-BR. Não há serviço meteorológico nem localização externa nesta versão. Os padrões não cobrem todas as paráfrases e não garantem exatidão geral.

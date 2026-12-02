@@ -25,11 +25,11 @@ final class AnswerRouter {
         if(s.isEmpty())return null;
         // Only current information is blocked. General questions (e.g. how rain forms)
         // still go to the language model.
-        boolean weather=has(s,"\\b(clima|tempo|previsao|temperatura|chuva|chover|chovendo|sol|frio|calor|umidade|vento)\\b");
+        boolean weather=has(s,"\\b(clima|temperatura|chuva|chover|chovendo|sol|frio|calor|umidade|vento)\\b")||has(s,"\\b(?:previsao (?:do tempo|meteorologica)|tempo (?:de hoje|hoje|amanha|agora|em [a-z]+))\\b")||has(s,"^(?:como (?:esta|ta|vai ficar) o tempo|qual (?:e )?o tempo)\\b");
         boolean live=has(s,"\\b(hoje|agora|amanha|atual(?:mente)?|neste momento|esta semana|ontem|vai|sera|proxim[oa]s?)\\b");
         boolean weatherRequest=has(s,"^(?:qual|como|quanto|me diga|me informe|me fale|vai|esta|ta|tem)\\b.*\\b(?:clima|tempo|previsao|temperatura|chover|chuva|chovendo|frio|calor|umidade|vento)\\b")
             ||has(s,"^(?:previsao do tempo|clima em|temperatura em|tempo em)\\b");
-        if(weather&&(live||weatherRequest)&&!has(s,"\\b(?:do celular|do aparelho|do processador|da cpu|da bateria|de inferencia|de execucao|verbal|gramatical|historico|clima organizacional)\\b"))
+        if(weather&&(live||weatherRequest)&&!has(s,"\\b(?:do celular|do aparelho|do processador|da cpu|da bateria|de inferencia|de execucao|verbal|gramatical|historico|clima organizacional|tempo de viagem|tempo de espera)\\b"))
             return new Answer("Não consigo confirmar o tempo atual ou a previsão sem uma fonte meteorológica. Estou funcionando offline.","Limite de informação");
         if(has(s,"\\b(cotacao|dolar|euro|bitcoin|acao|acoes|preco|noticia|noticias|placar|resultado do jogo|transito|trafego)\\b")&&(live||has(s,"\\b(quanto custa|quanto vale|ultim[oa]s?)\\b")))
             return new Answer("Não tenho uma fonte atualizada para confirmar essa informação. Não vou inventar um valor.","Limite de informação");
@@ -50,8 +50,9 @@ final class AnswerRouter {
         if(expression.length()<=128&&expression.matches("[0-9\\s.,+*/()\\-]+")&&has(expression,"\\d")
                 &&has(expression,"[+*/\\-]")){
             try{
-                BigDecimal value=new Parser(expression.replace(',','.')).parse();
-                return new Answer("O resultado é "+value.stripTrailingZeros().toPlainString().replace('.',',')+".","Calculadora local");
+                Parser parser=new Parser(expression.replace(',','.'));
+                BigDecimal value=parser.parse();
+                return new Answer((parser.approximate?"O resultado é aproximadamente ":"O resultado é ")+value.stripTrailingZeros().toPlainString().replace('.',',')+".","Calculadora local");
             }catch(ArithmeticException ex){return new Answer("Não é possível dividir por zero ou calcular esse valor com os limites disponíveis.","Calculadora local");}
             catch(IllegalArgumentException ex){return new Answer("Não consegui interpretar a expressão. Use números, +, -, ×, ÷ e parênteses.","Calculadora local");}
         }
@@ -61,22 +62,23 @@ final class AnswerRouter {
     }
     private static final class Parser {
         private static final MathContext MC=new MathContext(24,RoundingMode.HALF_UP);
-        final String s;int i,depth;
+        final String s;int i,depth;boolean approximate;
         Parser(String s){this.s=s;}
         void ws(){while(i<s.length()&&Character.isWhitespace(s.charAt(i)))i++;}
         boolean eat(char c){ws();if(i<s.length()&&s.charAt(i)==c){i++;return true;}return false;}
         BigDecimal parse(){BigDecimal n=expr();ws();if(i!=s.length())throw new IllegalArgumentException();return n;}
-        BigDecimal expr(){BigDecimal n=term();while(true){if(eat('+'))n=n.add(term(),MC);else if(eat('-'))n=n.subtract(term(),MC);else return n;}}
-        BigDecimal term(){BigDecimal n=factor();while(true){if(eat('*'))n=n.multiply(factor(),MC);else if(eat('/'))n=n.divide(factor(),MC);else return n;}}
+        BigDecimal expr(){BigDecimal n=term();while(true){if(eat('+'))n=n.add(term());else if(eat('-'))n=n.subtract(term());else return n;}}
+        BigDecimal term(){BigDecimal n=factor();while(true){if(eat('*'))n=n.multiply(factor());else if(eat('/'))n=divide(n,factor());else return n;}}
+        BigDecimal divide(BigDecimal a,BigDecimal b){if(b.signum()==0)throw new ArithmeticException("zero");try{return a.divide(b);}catch(ArithmeticException nonTerminating){approximate=true;return a.divide(b,MC);}}
         BigDecimal factor(){
             if(++depth>32)throw new IllegalArgumentException();
             try{
                 if(eat('+'))return factor();
-                if(eat('-'))return factor().negate(MC);
+                if(eat('-'))return factor().negate();
                 if(eat('(')){BigDecimal n=expr();if(!eat(')'))throw new IllegalArgumentException();return n;}
                 ws();int start=i;while(i<s.length()&&(Character.isDigit(s.charAt(i))||s.charAt(i)=='.'))i++;
                 if(i==start||i-start>32)throw new IllegalArgumentException();
-                try{return new BigDecimal(s.substring(start,i),MC);}catch(NumberFormatException e){throw new IllegalArgumentException();}
+                try{return new BigDecimal(s.substring(start,i));}catch(NumberFormatException e){throw new IllegalArgumentException();}
             }finally{depth--;}
         }
     }

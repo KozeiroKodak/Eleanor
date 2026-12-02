@@ -11,6 +11,8 @@ public class AnswerRouterTest {
     @Test public void precedence(){assertEquals("O resultado é 14.",a("calcule 2+3*4").text);assertEquals("O resultado é 20.",a("calcule (2+3)*4").text);}
     @Test public void spokenOps(){assertEquals("O resultado é 4.",a("quanto é 8 dividido por 2").text);}
     @Test public void decimals(){assertEquals("O resultado é 4,5.",a("quanto é 1,5 + 3").text);}
+    @Test public void noInventedPrecision(){assertTrue(a("1/3").text.contains("aproximadamente"));assertEquals("O resultado é 0,125.",a("1/8").text);}
+    @Test public void durationNotWeather(){assertNull(a("quanto tempo demora para carregar?"));}
     @Test public void divideZero(){assertTrue(a("10/0").text.contains("zero"));}
     @Test public void invalid(){assertTrue(a("calcule 1++").text.contains("interpretar"));assertNull(a("Tenho 2 filhos e 3 cães"));}
     @Test public void clock(){assertEquals("Agora são 21:39.",a("que horas são?").text);assertTrue(a("que dia é hoje?").text.contains("1 de dezembro de 2026"));}
