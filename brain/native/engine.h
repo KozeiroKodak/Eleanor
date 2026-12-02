@@ -13,5 +13,5 @@ struct Profile {
     bool keep=false;
 };
 using Progress=std::function<void(const std::string&)>;
-Result generate(const std::string& path,const std::string& user,Profile profile,std::atomic<bool>& cancelled,Progress progress={});
+Result generate(const std::string& path,const std::string& user,Profile profile,std::atomic<bool>& cancelled,Progress progress={},const std::string& policy="");
 void release_model();

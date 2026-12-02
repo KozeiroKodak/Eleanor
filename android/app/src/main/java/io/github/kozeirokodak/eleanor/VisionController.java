@@ -22,6 +22,7 @@ final class VisionController {
     interface Listener{void status(String text);void attention(float x,float y);void face(float x,float y,float[] points,String text);void metrics(String text);void lost();}
     private final CameraManager manager;
     private final Context context;
+    private final ModuleConfig cfg;
     private final ExecutorService detector=Executors.newSingleThreadExecutor();
     private final AtomicBoolean processing=new AtomicBoolean();
     private FaceTracker tracker;
@@ -50,7 +51,7 @@ final class VisionController {
         Slot(String id,boolean front,CameraCharacteristics c){this.id=id;this.front=front;chars=c;}
         void close(){if(session!=null)session.close();if(camera!=null)camera.close();if(reader!=null)reader.close();session=null;camera=null;reader=null;}
     }
-    VisionController(Context c,Listener l){context=c.getApplicationContext();manager=(CameraManager)c.getSystemService(Context.CAMERA_SERVICE);listener=l;thread.start();worker=new Handler(thread.getLooper());}
+    VisionController(Context c,ModuleConfig cfg,Listener l){this.cfg=cfg;context=c.getApplicationContext();manager=(CameraManager)c.getSystemService(Context.CAMERA_SERVICE);listener=l;thread.start();worker=new Handler(thread.getLooper());}
     void start(int mode,int engine,int degrees){
         displayDegrees=degrees;String key=mode+":"+engine;
         if(active&&key.equals(config))return;
@@ -99,7 +100,7 @@ final class VisionController {
                 add(id,id.equals(front));status(e,alternating?"Ambas: alternando ("+(id.equals(front)?"frontal":"traseira")+")":(id.equals(front)?"Frontal":"Traseira")+" ativa");
             }
             for(Slot s:new ArrayList<>(slots))openDevice(s,e);
-            if(alternating){worker.postDelayed(()->{if(valid(e)&&wanted==2&&alternating){frontTurn=!frontTurn;open(e,2,false);}},8000);}
+            if(alternating){worker.postDelayed(()->{if(valid(e)&&wanted==2&&alternating){frontTurn=!frontTurn;open(e,2,false);}},cfg.alternateMs);}
         }catch(Exception ex){fail(e,"Câmera: "+ex.getMessage());}
     }
     private void add(String id,boolean front)throws CameraAccessException{slots.add(new Slot(id,front,manager.getCameraCharacteristics(id)));}
@@ -179,7 +180,7 @@ final class VisionController {
                 if(s.previous!=null&&Math.abs(v-s.previous[at])>25){changed++;sx+=x;sy+=y;}
             }
             s.previous=next;
-            if(now-s.lastFace>1500&&changed>=4&&changed<150)point(s,e,(sx/(float)changed-7.5f)/7.5f,(sy/(float)changed-5.5f)/5.5f);
+            if(now-s.lastFace>cfg.faceHoldMs&&changed>=4&&changed<150)point(s,e,(sx/(float)changed-7.5f)/7.5f,(sy/(float)changed-5.5f)/5.5f);
         }catch(RuntimeException ignored){}
     }
     private void faceFrame(Slot s,ImageReader reader,int e){
@@ -187,7 +188,7 @@ final class VisionController {
         try(Image img=reader.acquireLatestImage()){
             if(img==null||!valid(e)||!slots.contains(s)||trackerFailed)return;
             long now=SystemClock.uptimeMillis();
-            if(now-lastProcessed<200||!processing.compareAndSet(false,true))return;
+            if(now-lastProcessed<cfg.intervalMs||!processing.compareAndSet(false,true))return;
             claimed=true;lastProcessed=now;
             ActivityManager am=(ActivityManager)context.getSystemService(Context.ACTIVITY_SERVICE);
             ActivityManager.MemoryInfo mi=new ActivityManager.MemoryInfo();am.getMemoryInfo(mi);
@@ -220,12 +221,12 @@ final class VisionController {
                     long t=SystemClock.uptimeMillis();
                     if(target!=null){
                         s.lastFace=t;if(frontal)lastFrontFace=t;
-                        if(frontal||t-lastFrontFace>1500){
+                        if(frontal||t-lastFrontFace>cfg.faceHoldMs){
                             float x=FaceGeometry.x(target.x,frontal),y=FaceGeometry.y(target.y);
                             float[] points=FaceGeometry.debug(target.points,frontal);
                             ui.post(()->{if(valid(e))listener.face(x,y,points,(frontal?"Frontal: ":"Traseira: ")+target.kind+" • "+points.length/2+" pontos");});
                         }
-                    }else if(slots.stream().noneMatch(slot->t-slot.lastFace<1500)){ui.post(()->{if(valid(e))listener.lost();});}
+                    }else if(slots.stream().noneMatch(slot->t-slot.lastFace<cfg.faceHoldMs)){ui.post(()->{if(valid(e))listener.lost();});}
                 });
             }catch(Exception|LinkageError|OutOfMemoryError ex){
                 if(valid(e)){worker.post(()->{if(valid(e)){trackerFailed=true;metrics(e,FaceTracker.LABELS[mode]+" indisponível: "+ex.getClass().getSimpleName()+": "+ex.getMessage());}});}

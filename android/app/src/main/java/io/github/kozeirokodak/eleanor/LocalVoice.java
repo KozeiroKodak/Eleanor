@@ -15,18 +15,19 @@ final class LocalVoice {
     interface Listener{void state(String state,String detail);void heard(String text);void spoken();}
     private final Handler main=new Handler(Looper.getMainLooper());
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
-    private final File files;private final Listener listener;
+    private final File files;private final Listener listener;private final ModuleConfig cfg;
     private volatile int epoch;
     private volatile AudioRecord recorder;
     private TextToSpeech tts;private boolean ttsReady,closed;
     private int speakingEpoch=-1;
-    LocalVoice(Context c,Listener l){
+    LocalVoice(Context c,ModuleConfig cfg,Listener l){
+        this.cfg=cfg;
         files=c.getFilesDir();listener=l;
         tts=new TextToSpeech(c,status->main.post(()->{
             if(closed||status!=TextToSpeech.SUCCESS||tts==null)return;
             Set<Voice> voices=tts.getVoices();Voice best=null;
             if(voices!=null)for(Voice v:voices)if(!v.isNetworkConnectionRequired()&&"pt".equals(v.getLocale().getLanguage())&&"BR".equals(v.getLocale().getCountry())&&(v.getFeatures()==null||!v.getFeatures().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED))){if(best==null||v.getQuality()>best.getQuality())best=v;}
-            if(best!=null&&tts.setVoice(best)==TextToSpeech.SUCCESS)ttsReady=true;
+            if(best!=null&&tts.setVoice(best)==TextToSpeech.SUCCESS){tts.setSpeechRate(cfg.rate);tts.setPitch(cfg.pitch);ttsReady=true;}
         }));
         tts.setOnUtteranceProgressListener(new UtteranceProgressListener(){
             public void onStart(String id){}
@@ -63,7 +64,7 @@ final class LocalVoice {
                 audio.startRecording();
                 if(audio.getRecordingState()!=AudioRecord.RECORDSTATE_RECORDING)throw new IllegalStateException("Microfone indisponível");
                 main.post(()->{if(e==epoch)listener.state("listening","Ouvindo...");});
-                short[] buf=new short[1600];long end=SystemClock.elapsedRealtime()+12000;
+                short[] buf=new short[1600];long end=SystemClock.elapsedRealtime()+cfg.listenMs;
                 while(e==epoch&&SystemClock.elapsedRealtime()<end){
                     int n=audio.read(buf,0,buf.length);if(e!=epoch)return;
                     if(n<0)throw new IllegalStateException("Leitura de áudio: "+n);

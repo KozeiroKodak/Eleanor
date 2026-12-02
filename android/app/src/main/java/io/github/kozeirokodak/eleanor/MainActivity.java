@@ -40,6 +40,10 @@ public final class MainActivity extends Activity {
     private final Runnable idleRelease=()->{if(!inference)releaseLater();};
     private volatile boolean foreground;
     private boolean autoOtaInFlight;
+    private ModuleStore modules;
+    private ModuleConfig config(){return modules==null?ModuleConfig.defaults():modules.config();}
+    private void acceptModules(String envelope){if(modules==null||envelope==null||robotOn||busy||!foreground)return;try{if(modules.activate(envelope)){refresh();result.setText("Conteúdo OTA atualizado sem reinstalar: "+modules.label());}}catch(Exception e){result.setText("Módulos OTA: "+e.getMessage());}}
+    private void recoverModules(boolean restore){if(modules==null||busy||robotOn)return;try{boolean changed=restore?modules.restore():modules.rollback();refresh();result.setText(changed?modules.label():"Nenhuma revisão para "+(restore?"restaurar":"reverter"));}catch(Exception e){result.setText("Módulos: "+e.getMessage());}}
     private long lastOtaNotice;
     private final Runnable autoOta=new Runnable(){public void run(){if(!foreground||destroyed)return;if(!robotOn&&!busy&&!autoOtaInFlight)checkOtaQuietly();handler.postDelayed(this,120000);}};
     private void beginSampling(){
@@ -66,6 +70,7 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         dir=new File(getFilesDir(),"models");
+        try{modules=new ModuleStore(this);}catch(Exception e){android.util.Log.w("EleanorOTA","Módulos indisponíveis",e);}
         try { selected=Models.Quant.valueOf(getPreferences(0).getString("quant","Q4_K_M")); }
         catch(Exception e) { selected=Models.Quant.Q4_K_M; }
         LinearLayout root=new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
@@ -82,6 +87,8 @@ public final class MainActivity extends Activity {
         run=button(root,"Executar inferência offline",v->infer());
         stop=button(root,"Cancelar inferência",v->{cancelRequested=true;try{NativeEngine.cancel();}catch(LinkageError ignored){}});
         ota=button(root,"Verificar atualização OTA",v->checkOta());
+        button(root,"Reverter conteúdo OTA",v->recoverModules(false));
+        button(root,"Restaurar conteúdo OTA",v->recoverModules(true));
         result=new TextView(this); result.setTextIsSelectable(true); root.addView(result);
         settings=new ScrollView(this);settings.addView(root);
         container=new FrameLayout(this);container.addView(settings);setContentView(container);refresh();
@@ -99,7 +106,7 @@ public final class MainActivity extends Activity {
     private String installedVersion(){try{return getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(Exception e){return "?";}}
     private void refresh(){
         boolean ready=Models.file(dir,selected).isFile();
-        status.setText("Versão "+installedVersion()+"\n"+selected.name()+" | "+(ready?"Importado":"Importe o GGUF correspondente")+"\n"+ram()+"\nABI: "+String.join(", ",Build.SUPPORTED_ABIS)+"\n"+profile().label());
+        status.setText("Versão "+installedVersion()+"\n"+(modules==null?"Conteúdo padrão":modules.label())+"\n"+selected.name()+" | "+(ready?"Importado":"Importe o GGUF correspondente")+"\n"+ram()+"\nABI: "+String.join(", ",Build.SUPPORTED_ABIS)+"\n"+profile().label());
         import4.setEnabled(!busy); import8.setEnabled(!busy); choose.setEnabled(!busy); run.setEnabled(!busy);
         stop.setEnabled(busy); ota.setEnabled(!busy); power.setEnabled(!busy);voiceImport.setEnabled(!busy);
         voiceImport.setText(VoiceModel.ready(getFilesDir())?"Voz offline importada — substituir ZIP":"Importar voz offline (Vosk PT ZIP)");
@@ -132,9 +139,9 @@ public final class MainActivity extends Activity {
         autoOtaInFlight=true;
         OtaUpdater updater=new OtaUpdater(this);
         OTA_CHECK.execute(()->{
-            OtaManifest found=null;try{found=updater.check();}catch(Exception ignored){}
-            final OtaManifest release=found;
-            runOnUiThread(()->{autoOtaInFlight=false;if(destroyed||!foreground||robotOn||busy||release==null||lastOtaNotice==release.code)return;
+            OtaManifest found=null;String content=null;try{if(modules!=null)content=modules.fetch();}catch(Exception e){android.util.Log.w("EleanorOTA","Módulos",e);}try{found=updater.check();}catch(Exception ignored){}
+            final String envelope=content;final OtaManifest release=found;
+            runOnUiThread(()->{autoOtaInFlight=false;if(destroyed||!foreground||robotOn||busy)return;acceptModules(envelope);if(release==null||lastOtaNotice==release.code)return;
                 lastOtaNotice=release.code;
                 new AlertDialog.Builder(this).setTitle("Atualização "+release.version+" disponível")
                     .setMessage("Baixar APK assinado? Seus modelos serão mantidos.")
@@ -143,15 +150,19 @@ public final class MainActivity extends Activity {
         });
     }
     private void checkOta(){
+        if(busy||autoOtaInFlight){result.setText("Consulta OTA já em andamento.");return;}
         busy=true; refresh(); stop.setEnabled(false); result.setText("Consultando canal OTA...");
         OtaUpdater updater=new OtaUpdater(this);
         WORK.execute(()->{
             try{
+                String content=null,moduleError=null;try{if(modules!=null)content=modules.fetch();}catch(Exception e){moduleError=e.getMessage();}
+                final String envelope=content,warning=moduleError;
                 OtaManifest release=updater.check();
                 runOnUiThread(()->{
                     if(destroyed)return;
                     busy=false; refresh();
-                    if(release==null){result.setText("Nenhuma atualização disponível.");return;}
+                    acceptModules(envelope);
+                    if(release==null){if(envelope==null)result.setText(warning==null?"Nenhuma atualização disponível.":"Módulos OTA: "+warning);return;}
                     result.setText("Atualização "+release.version+" disponível.");
                     new AlertDialog.Builder(this).setTitle("Atualização "+release.version)
                       .setMessage("Baixar "+(release.size/1048576)+" MiB? Os modelos importados permanecem no app.")
@@ -184,8 +195,10 @@ public final class MainActivity extends Activity {
         if(busy)return;
         final int turn=robotGeneration;
         if(msg.isEmpty()||msg.getBytes(StandardCharsets.UTF_8).length>4096){result.setText("Digite uma mensagem de até 4096 bytes.");if(spoken)robotStatus.setText("Mensagem inválida");return;}
+        final ModuleConfig cfg=config();
         final long routedStart=android.os.SystemClock.elapsedRealtime();
         AnswerRouter.Answer local=AnswerRouter.route(msg,java.time.ZonedDateTime.now());
+        if(local==null){String known=cfg.knowledge.get(AnswerRouter.normalize(msg));if(known!=null)local=new AnswerRouter.Answer(known,"Conhecimento local assinado");}
         if(local!=null){
             result.setText("Fonte: "+local.source+" | "+(android.os.SystemClock.elapsedRealtime()-routedStart)+" ms\n\n"+local.text);
             if(spoken&&robotOn&&turn==robotGeneration){robotAnswer.setText(local.text);if(voice!=null)voice.speak(local.text);}
@@ -204,7 +217,7 @@ public final class MainActivity extends Activity {
             try{
                 NativeEngine.reset();
                 if(cancelRequested||destroyed)throw new IllegalStateException("Cancelado");
-                byte[] response=NativeEngine.run(model.getAbsolutePath().getBytes(StandardCharsets.UTF_8),msg.getBytes(StandardCharsets.UTF_8),p.threads,p.batchThreads,p.context,p.batch,p.limit,p.keep,partial->{
+                byte[] response=NativeEngine.run(model.getAbsolutePath().getBytes(StandardCharsets.UTF_8),msg.getBytes(StandardCharsets.UTF_8),cfg.prompt.getBytes(StandardCharsets.UTF_8),p.threads,p.batchThreads,p.context,p.batch,p.limit,p.keep,partial->{
                     String text=new String(partial,StandardCharsets.UTF_8);
                     runOnUiThread(()->{if(!destroyed&&inference){result.setText(text);if(spoken&&robotOn&&turn==robotGeneration)robotAnswer.setText(text);}});
                 });
@@ -221,7 +234,7 @@ public final class MainActivity extends Activity {
         if(robotOn||busy)return;
         robotOn=true;robotGeneration++;autoListen=false;settings.setVisibility(View.GONE);
         robot=new LinearLayout(this);robot.setOrientation(LinearLayout.VERTICAL);robot.setBackgroundColor(android.graphics.Color.BLACK);
-        eyes=new EyesView(this);robot.addView(eyes,new LinearLayout.LayoutParams(-1,0,1f));
+        eyes=new EyesView(this,config());robot.addView(eyes,new LinearLayout.LayoutParams(-1,0,1f));
         robotStatus=new TextView(this);robotStatus.setGravity(17);robotStatus.setText("Eleonor ligada");robot.addView(robotStatus);
         cameraStatus=new TextView(this);cameraStatus.setGravity(17);robot.addView(cameraStatus);
         faceStatus=new TextView(this);faceStatus.setGravity(17);robot.addView(faceStatus);
@@ -238,14 +251,14 @@ public final class MainActivity extends Activity {
         button(robot,"Desligar Eleonor",v->disableRobot());
         container.addView(robot,new FrameLayout.LayoutParams(-1,-1));
         getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        vision=new VisionController(this,new VisionController.Listener(){
+        vision=new VisionController(this,config(),new VisionController.Listener(){
             public void status(String text){if(robotOn)cameraStatus.setText(text);}
             public void attention(float x,float y){if(robotOn)eyes.look(x,y);}
             public void face(float x,float y,float[] pts,String text){if(robotOn){eyes.face(x,y,pts);faceStatus.setText(text);}}
             public void lost(){if(robotOn){eyes.lost();faceStatus.setText("Procurando rosto...");}}
             public void metrics(String text){if(robotOn)faceMetrics.setText(text);}
         });
-        voice=new LocalVoice(this,new LocalVoice.Listener(){
+        voice=new LocalVoice(this,config(),new LocalVoice.Listener(){
             public void state(String state,String detail){if(robotOn){eyes.state(state);robotStatus.setText(detail);hear.setEnabled(!busy&&!"listening".equals(state)&&!"speaking".equals(state));}}
             public void heard(String text){if(robotOn){hear.setEnabled(false);robotStatus.setText("Você: "+text);prompt.setText(text);inferMessage(text,true);if(!busy&&!"Falando".equals(robotStatus.getText().toString()))hear.setEnabled(true);}}
             public void spoken(){if(robotOn){eyes.state("idle");hear.setEnabled(true);robotStatus.setText("Eleonor ligada");if(autoListen){final int g=robotGeneration;handler.postDelayed(()->{if(robotOn&&autoListen&&g==robotGeneration)requestListen();},350);}}}
