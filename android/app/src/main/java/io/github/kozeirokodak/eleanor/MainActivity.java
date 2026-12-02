@@ -16,7 +16,13 @@ public final class MainActivity extends Activity {
     private ScrollView home;
     private LinearLayout settings;
     private boolean settingsOpen;
-    private TextView homeSummary,settingsFeedback;
+    private TextView homeSummary,settingsFeedback,homeOta,settingsOta,robotOta;
+    private UiRenderer homeUi,settingsUi;
+    private static final int PERM_OTA=63;
+    private OtaManifest pendingApk,permissionApk;
+    private String pendingContent;
+    private boolean manualOta,otaDialog,otaDownloading;
+    private String otaMessage="OTA: verificando ao abrir";
     private Button speechSelect,cameraSelect,faceSelect;
     private CheckBox audioFiltersSetting,bargeSetting,faceDiagnosticSetting;
     private Spinner cameraMode,faceMode,speechMode;
@@ -49,10 +55,10 @@ public final class MainActivity extends Activity {
     private boolean autoOtaInFlight;
     private ModuleStore modules;
     private ModuleConfig config(){return modules==null?ModuleConfig.defaults():modules.config();}
-    private void acceptModules(String envelope){if(modules==null||envelope==null||robotOn||busy||!foreground)return;try{if(modules.activate(envelope)){refresh();maintenance("Conteúdo OTA atualizado sem reinstalar: "+modules.label());}}catch(Exception e){maintenance("Módulos OTA: "+e.getMessage());}}
-    private void recoverModules(boolean restore){if(modules==null||busy||robotOn)return;try{boolean changed=restore?modules.restore():modules.rollback();refresh();maintenance(changed?modules.label():"Nenhuma revisão para "+(restore?"restaurar":"reverter"));}catch(Exception e){maintenance("Módulos: "+e.getMessage());}}
+    private void acceptModules(String envelope){if(modules==null||envelope==null||robotOn||busy||!foreground)return;try{if(modules.activate(envelope)){releaseLater();applyUi();refresh();maintenance("Conteúdo OTA atualizado sem reinstalar: "+modules.label());if(!otaMessage.startsWith("OTA: erro"))otaMessage="OTA: conteúdo aplicado — "+modules.label();}}catch(Exception e){otaMessage="OTA: erro — módulos: "+e.getMessage();maintenance(otaMessage);}}
+    private void recoverModules(boolean restore){if(modules==null||busy||robotOn)return;try{boolean changed=restore?modules.restore():modules.rollback();if(changed)releaseLater();applyUi();refresh();maintenance(changed?modules.label():"Nenhuma revisão para "+(restore?"restaurar":"reverter"));}catch(Exception e){maintenance("Módulos: "+e.getMessage());}}
     private long lastOtaNotice;
-    private final Runnable autoOta=new Runnable(){public void run(){if(!foreground||destroyed)return;if(!robotOn&&!busy&&!autoOtaInFlight)checkOtaQuietly();handler.postDelayed(this,120000);}};
+    private final Runnable autoOta=new Runnable(){public void run(){if(!foreground||destroyed)return;if(!autoOtaInFlight&&!otaDownloading)checkOtaQuietly();handler.postDelayed(this,120000);}};
     private void beginSampling(){
         final long generation=++sampleGeneration;
         monitor=MONITOR.scheduleAtFixedRate(()->{
@@ -86,17 +92,19 @@ public final class MainActivity extends Activity {
         power=button(main,"Ligar Eleonor",v->enableRobot());
         button(main,"Configurações",v->showSettings());
         homeSummary=new TextView(this);main.addView(homeSummary);
+        homeOta=otaLabel(main);
         prompt=new EditText(this);prompt.setHint("Mensagem em português");prompt.setMinLines(2);main.addView(prompt);
         run=button(main,"Executar inferência offline",v->infer());
         stop=button(main,"Cancelar inferência",v->{cancelRequested=true;try{NativeEngine.cancel();}catch(LinkageError ignored){}});
         heading(main,"Resposta",18);
         result=new TextView(this);result.setTextIsSelectable(true);main.addView(result);
-        home=scroll(main);
+        homeUi=new UiRenderer(main,"home");home=scroll(main);
 
         settings=new LinearLayout(this);settings.setOrientation(LinearLayout.VERTICAL);
         LinearLayout settingsHeader=page();settingsHeader.setPadding(dp(16),dp(16),dp(16),0);
         heading(settingsHeader,"Configurações",23);
         button(settingsHeader,"Voltar ao laboratório",v->showHome());
+        settingsOta=otaLabel(settingsHeader);
         settingsFeedback=new TextView(this);settingsFeedback.setTextIsSelectable(true);settingsFeedback.setVisibility(View.GONE);
         settingsFeedback.setMaxLines(4);settingsFeedback.setEllipsize(android.text.TextUtils.TruncateAt.END);settingsHeader.addView(settingsFeedback);
         settings.addView(settingsHeader,new LinearLayout.LayoutParams(-1,-2));
@@ -137,12 +145,30 @@ public final class MainActivity extends Activity {
 
         heading(options,"Informações do sistema",19);
         status=new TextView(this);status.setTextIsSelectable(true);options.addView(status);
+        settingsUi=new UiRenderer(options,"settings");
         settings.addView(scroll(options),new LinearLayout.LayoutParams(-1,0,1f));
         container=new FrameLayout(this);
         container.addView(home,new FrameLayout.LayoutParams(-1,-1));
         container.addView(settings,new FrameLayout.LayoutParams(-1,-1));
-        setContentView(container);
+        setContentView(container);applyUi();renderOta();
         if(state!=null&&state.getBoolean("settingsOpen",false))showSettings();else showHome();
+    }
+    private void applyUi(){
+        if(homeUi!=null)homeUi.apply(config().ui);
+        if(settingsUi!=null)settingsUi.apply(config().ui);
+    }
+    private TextView otaLabel(LinearLayout parent){
+        TextView t=new TextView(this);t.setTextSize(13);t.setPadding(0,dp(5),0,dp(5));
+        t.setOnClickListener(v->{if(!robotOn)checkOta();});
+        parent.addView(t);return t;
+    }
+    private void renderOta(){
+        String msg=otaMessage;
+        if(pendingApk!=null&&!otaDownloading)msg="OTA disponível: "+pendingApk.version+(robotOn?" — desligue Eleonor para instalar":" — toque para verificar/instalar")+(otaMessage.startsWith("OTA: erro")||otaMessage.startsWith("OTA: APK verificado")||permissionApk!=null?" | "+otaMessage:"");
+        if(pendingContent!=null&&robotOn)msg+=" | Conteúdo aguardando fim da sessão";
+        if(homeOta!=null)homeOta.setText(msg);
+        if(settingsOta!=null)settingsOta.setText(msg);
+        if(robotOta!=null){robotOta.setText(msg);robotOta.setVisibility(pendingApk!=null||pendingContent!=null||otaMessage.startsWith("OTA: erro")?View.VISIBLE:View.GONE);}
     }
     private LinearLayout page(){
         LinearLayout r=new LinearLayout(this);r.setOrientation(LinearLayout.VERTICAL);
@@ -199,7 +225,7 @@ public final class MainActivity extends Activity {
         ((ActivityManager)getSystemService(ACTIVITY_SERVICE)).getMemoryInfo(m);
         return "RAM disponível: "+m.availMem/1048576+" MiB / "+m.totalMem/1048576+" MiB | PSS: "+Debug.getPss()/1024+" MiB";
     }
-    private DeviceProfile profile(){return DeviceStats.profile(this,selected);}
+    private DeviceProfile profile(){return DeviceStats.profile(this,selected).constrained(config().runtime,selected.qwen());}
     private String installedVersion(){try{return getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(Exception e){return "?";}}
     private void refresh(){
         boolean ready=Models.file(dir,selected).isFile();
@@ -221,6 +247,7 @@ public final class MainActivity extends Activity {
         faceSelect.setText("Rastreamento facial\n"+FaceTracker.LABELS[faceChoice()]);
         StringBuilder imported=new StringBuilder("Whisper: ");for(SpeechModels.Choice c:SpeechModels.Choice.values())if(c.whisper())imported.append(c.name()).append(SpeechModels.ready(getFilesDir(),c)?" ✓ ":" — ");whisperImport.setText("Importar Whisper\n"+imported);
         voiceImport.setText(VoiceModel.ready(getFilesDir())?"Voz offline importada — substituir ZIP":"Importar voz offline (Vosk PT ZIP)");
+        if(foreground&&!busy&&!robotOn)handler.post(this::drainOta);
     }
     private void pick(int code){
         if(busy||robotOn||destroyed)return;
@@ -228,6 +255,7 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onActivityResult(int request,int code,Intent data){
         super.onActivityResult(request,code,data);
+        if(request==PERM_OTA){OtaManifest r=permissionApk;permissionApk=null;if(r!=null&&getPackageManager().canRequestPackageInstalls())handler.post(()->downloadOta(new OtaUpdater(this),r));else{otaMessage="OTA: erro — permissão de instalação não concedida";renderOta();}return;}
         if(request>=PICK_TINY&&request<=PICK_SMALL){
             if(code==RESULT_OK&&data!=null&&data.getData()!=null&&!busy){
                 final SpeechModels.Choice choice=SpeechModels.Choice.values()[request-PICK_TINY+1];
@@ -258,60 +286,65 @@ public final class MainActivity extends Activity {
             runOnUiThread(()->{if(destroyed)return; if(success){selected=q;save();} busy=false; maintenance(msg);refresh();});
         });
     }
-    private void checkOtaQuietly(){
+    private void checkOtaQuietly(){requestOta(false);}
+    private void checkOta(){requestOta(true);}
+    private void requestOta(boolean manual){
+        if(destroyed||otaDownloading)return;
+        if(manual){manualOta=true;lastOtaNotice=0;}
+        if(autoOtaInFlight){if(manual){otaMessage="OTA: consultando (consulta já iniciada)";renderOta();}return;}
         autoOtaInFlight=true;
+        if(manual){otaMessage="OTA: consultando canal...";renderOta();}
         OtaUpdater updater=new OtaUpdater(this);
         OTA_CHECK.execute(()->{
-            OtaManifest found=null;String content=null;try{if(modules!=null)content=modules.fetch();}catch(Exception e){android.util.Log.w("EleanorOTA","Módulos",e);}try{found=updater.check();}catch(Exception ignored){}
-            final String envelope=content;final OtaManifest release=found;
-            runOnUiThread(()->{autoOtaInFlight=false;if(destroyed||!foreground||robotOn||busy)return;acceptModules(envelope);if(release==null||lastOtaNotice==release.code)return;
-                lastOtaNotice=release.code;
-                new AlertDialog.Builder(this).setTitle("Atualização "+release.version+" disponível")
-                    .setMessage("Baixar APK assinado? Seus modelos serão mantidos.")
-                    .setNegativeButton("Depois",null).setPositiveButton("Baixar",(d,w)->{if(!busy&&!robotOn)downloadOta(updater,release);}).show();
+            OtaManifest found=null;String content=null,apkError=null,contentError=null;
+            try{found=updater.check(manual);}catch(Exception e){apkError=e.toString();android.util.Log.w("EleanorOTA","APK",e);}
+            try{if(modules!=null)content=modules.fetch();}catch(Exception e){contentError=e.toString();android.util.Log.w("EleanorOTA","Módulos",e);}
+            final OtaManifest release=found;final String envelope=content,ae=apkError,ce=contentError;
+            runOnUiThread(()->{
+                autoOtaInFlight=false;if(destroyed)return;
+                if(release!=null&&(pendingApk==null||release.code>=pendingApk.code))pendingApk=release;
+                if(envelope!=null)pendingContent=envelope;
+                String error=ae!=null?ae:ce;
+                otaMessage=error!=null?"OTA: erro — "+error:pendingApk!=null?"OTA: APK disponível":pendingContent!=null?"OTA: conteúdo disponível":"OTA: nenhuma atualização | "+java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(new java.util.Date());
+                renderOta();drainOta();
+                if(error!=null&&foreground){handler.removeCallbacks(autoOta);handler.postDelayed(autoOta,30000);}
             });
         });
     }
-    private void checkOta(){
-        if(busy||autoOtaInFlight){maintenance("Consulta OTA já em andamento.");return;}
-        busy=true; refresh(); stop.setEnabled(false); maintenance("Consultando canal OTA...");
-        OtaUpdater updater=new OtaUpdater(this);
-        WORK.execute(()->{
-            try{
-                String content=null,moduleError=null;try{if(modules!=null)content=modules.fetch();}catch(Exception e){moduleError=e.getMessage();}
-                final String envelope=content,warning=moduleError;
-                OtaManifest release=updater.check();
-                runOnUiThread(()->{
-                    if(destroyed)return;
-                    busy=false; refresh();
-                    acceptModules(envelope);
-                    if(release==null){if(envelope==null)maintenance(warning==null?"Nenhuma atualização disponível.":"Módulos OTA: "+warning);return;}
-                    maintenance("Atualização "+release.version+" disponível.");
-                    new AlertDialog.Builder(this).setTitle("Atualização "+release.version)
-                      .setMessage("Baixar "+(release.size/1048576)+" MiB? Os modelos importados permanecem no app.")
-                      .setNegativeButton("Cancelar",null).setPositiveButton("Baixar",(d,w)->downloadOta(updater,release)).show();
-                });
-            }catch(Exception e){runOnUiThread(()->{if(destroyed)return;busy=false;refresh();maintenance("OTA: "+e.getMessage());});}
-        });
+    private void drainOta(){
+        if(destroyed||!foreground||robotOn||busy||otaDownloading||permissionApk!=null||autoOtaInFlight)return;
+        if(pendingContent!=null){String next=pendingContent;pendingContent=null;acceptModules(next);renderOta();}
+        if(otaDialog)return;
+        boolean manual=manualOta;manualOta=false;
+        OtaManifest release=pendingApk;
+        if(release==null){if(manual)maintenance(otaMessage);return;}
+        if(!manual&&lastOtaNotice==release.code)return;
+        lastOtaNotice=release.code;otaDialog=true;
+        AlertDialog d=new AlertDialog.Builder(this).setTitle("Atualização "+release.version+" disponível")
+            .setMessage("Baixar "+(release.size/1048576)+" MiB pelo aplicativo? Modelos e preferências serão preservados.")
+            .setNegativeButton("Depois",null)
+            .setPositiveButton("Baixar",(dialog,w)->downloadOta(new OtaUpdater(this),release)).create();
+        d.setOnDismissListener(dialog->otaDialog=false);d.show();
     }
     private void downloadOta(OtaUpdater updater,OtaManifest release){
-        if(busy||robotOn||destroyed)return;
+        if(busy||robotOn||destroyed||otaDownloading)return;
         if(!getPackageManager().canRequestPackageInstalls()){
-            maintenance("Autorize instalação de aplicativos por Eleanor e verifique a atualização novamente.");
-            try{startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+getPackageName())));}
-            catch(Exception e){maintenance("Permissão de instalação indisponível: "+e.getMessage());}
+            permissionApk=release;otaMessage="OTA: autorize instalação pela Eleanor";renderOta();
+            try{startActivityForResult(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+getPackageName())),PERM_OTA);}
+            catch(Exception e){permissionApk=null;otaMessage="OTA: erro — "+e.getMessage();renderOta();}
             return;
         }
-        busy=true;refresh();stop.setEnabled(false);maintenance("Baixando e verificando APK...");
+        busy=true;otaDownloading=true;refresh();stop.setEnabled(false);otaMessage="OTA: baixando e verificando APK...";renderOta();
         WORK.execute(()->{
             try{
-                File apk=updater.download(release);
+                File apk=updater.download(release,(done,total)->runOnUiThread(()->{if(!destroyed&&otaDownloading){otaMessage="OTA: download "+(100*done/total)+"%";renderOta();}}));
                 runOnUiThread(()->{
                     if(destroyed)return;
-                    busy=false;refresh();maintenance("APK verificado. Confirme a instalação.");
-                    try{updater.install(apk);}catch(Exception e){maintenance("Instalação: "+e.getMessage());}
+                    busy=false;otaDownloading=false;otaMessage="OTA: APK verificado. Confirme a instalação.";renderOta();refresh();
+                    if(!foreground){maintenance("APK pronto. Abra a OTA para instalar.");return;}
+                    try{updater.install(apk);}catch(Exception e){otaMessage="OTA: erro — instalação: "+e.getMessage();renderOta();}
                 });
-            }catch(Exception e){runOnUiThread(()->{if(destroyed)return;busy=false;refresh();maintenance("OTA: "+e.getMessage());});}
+            }catch(Exception e){runOnUiThread(()->{if(destroyed)return;busy=false;otaDownloading=false;lastOtaNotice=0;otaMessage="OTA: erro — "+e.getMessage();renderOta();refresh();});}
         });
     }
     private void infer(){inferMessage(prompt.getText().toString().trim(),false);}
@@ -351,7 +384,7 @@ public final class MainActivity extends Activity {
             }catch(Exception|LinkageError|OutOfMemoryError e){out="Falha de inferência: "+e.getClass().getSimpleName()+": "+e.getMessage();}
             final String answer=out;
             if(cancelRequested||destroyed||!foreground){try{NativeEngine.release();}catch(LinkageError ignored){}}
-            runOnUiThread(()->{if(destroyed)return; inference=false; endSampling(); busy=false; result.setText("Fonte: "+chosen.label+" local — resposta não verificada\n"+answer+"\n\n"+p.label()+"\nPSS máximo amostrado: "+peakPss+" MiB | RAM mínima: "+lowestRam+" MiB\nAntes: "+before+"\nDepois: "+ram());refresh();if(spoken&&robotOn&&turn==robotGeneration){if(answer.startsWith("Falha de inferência:")){eyes.state("idle");robotStatus.setText(answer);hear.setEnabled(true);}else{int split=answer.indexOf("\n\n");String said=split>=0?answer.substring(split+2):answer;robotAnswer.setText(said);if(voice!=null)voice.speak(said);}}if(p.keep&&foreground)handler.postDelayed(idleRelease,chosen.qwen()?15000:p.context==2048?45000:20000);});
+            runOnUiThread(()->{if(destroyed)return; inference=false; endSampling(); busy=false; result.setText("Fonte: "+chosen.label+" local — resposta não verificada\n"+answer+"\n\n"+p.label()+"\nPSS máximo amostrado: "+peakPss+" MiB | RAM mínima: "+lowestRam+" MiB\nAntes: "+before+"\nDepois: "+ram());refresh();if(spoken&&robotOn&&turn==robotGeneration){if(answer.startsWith("Falha de inferência:")){eyes.state("idle");robotStatus.setText(answer);hear.setEnabled(true);}else{int split=answer.indexOf("\n\n");String said=split>=0?answer.substring(split+2):answer;robotAnswer.setText(said);if(voice!=null)voice.speak(said);}}if(p.keep&&foreground)handler.postDelayed(idleRelease,chosen.qwen()?cfg.runtime.qwenCacheMs:Math.min(cfg.runtime.gemmaCacheMs,p.context==2048?45000:20000));});
         });
     }
     private boolean granted(String p){return checkSelfPermission(p)==android.content.pm.PackageManager.PERMISSION_GRANTED;}
@@ -395,10 +428,12 @@ public final class MainActivity extends Activity {
         CheckBox barge=new CheckBox(this);barge.setText("Interrupção por voz (experimental)");
         barge.setChecked(getPreferences(0).getBoolean("bargeIn",false));barge.setEnabled(config().audioFilters);controls.addView(barge);
         barge.setOnCheckedChangeListener((v,on)->{getPreferences(0).edit().putBoolean("bargeIn",on).apply();if(voice!=null)voice.setBargeIn(on);});
+        robotOta=otaLabel(controls);
         button(controls,"Desligar Eleonor",v->disableRobot());
+        new UiRenderer(controls,"robot").apply(config().ui);renderOta();
         ScrollView testControls=new ScrollView(this){
             @Override protected void onMeasure(int widthSpec,int heightSpec){
-                int max=Math.round(getResources().getDisplayMetrics().heightPixels*.70f);
+                int max=Math.round(getResources().getDisplayMetrics().heightPixels*(config().ui.robotPct/100f));
                 if(View.MeasureSpec.getMode(heightSpec)!=View.MeasureSpec.UNSPECIFIED)max=Math.min(max,View.MeasureSpec.getSize(heightSpec));
                 super.onMeasure(widthSpec,View.MeasureSpec.makeMeasureSpec(Math.max(0,max),View.MeasureSpec.AT_MOST));
             }
@@ -506,13 +541,13 @@ public final class MainActivity extends Activity {
         if(inference){cancelRequested=true;try{NativeEngine.cancel();}catch(LinkageError ignored){}}
         releaseLater();
         if(robot!=null){container.removeView(robot);robot=null;}
-        cameraMode=null;faceMode=null;speechMode=null;
+        cameraMode=null;faceMode=null;speechMode=null;robotOta=null;
         showHome();
         getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);refresh();
     }
     @Override public void onBackPressed(){if(robotOn)disableRobot();else if(settingsOpen)showHome();else super.onBackPressed();}
     private void releaseLater(){handler.removeCallbacks(idleRelease);WORK.execute(()->{try{NativeEngine.release();}catch(LinkageError ignored){}});}
-    @Override protected void onStart(){super.onStart();foreground=true;handler.removeCallbacks(autoOta);handler.postDelayed(autoOta,1500);}
+    @Override protected void onStart(){super.onStart();foreground=true;handler.removeCallbacks(autoOta);handler.postDelayed(autoOta,1500);handler.post(this::drainOta);}
     @Override protected void onStop(){foreground=false;handler.removeCallbacks(autoOta);if(robotOn)disableRobot();releaseLater();super.onStop();}
     @Override public void onTrimMemory(int level){
         super.onTrimMemory(level);
