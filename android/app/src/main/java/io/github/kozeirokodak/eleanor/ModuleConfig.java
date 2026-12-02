@@ -5,8 +5,8 @@ import java.nio.charset.StandardCharsets;
 final class ModuleConfig {
     static final String[] IDS={"brain","eyes","vision","voice","knowledge"};
     final long revision;final int minCore;final String prompt;
-    final float smoothing,travelX,travelY,rate,pitch,confidenceMin;
-    final int blinkMs,holdMs,color,intervalMs,faceHoldMs,alternateMs,listenMs,startSilenceMs,endSilenceMs;
+    final float smoothing,travelX,travelY,rate,pitch,confidenceMin,whisperVadDb;
+    final int blinkMs,holdMs,color,intervalMs,faceHoldMs,alternateMs,listenMs,startSilenceMs,endSilenceMs,whisperThreadsMax;
     final Map<String,String> knowledge;final JSONObject data;
     private ModuleConfig(JSONObject d)throws JSONException{
         data=d;keys(d,"schema","revision","min_core","modules");integer(d,"schema",1,1);
@@ -22,12 +22,16 @@ final class ModuleConfig {
         intervalMs=integer(v,"interval_ms",200,2000);faceHoldMs=integer(v,"face_hold_ms",500,5000);alternateMs=integer(v,"alternate_ms",4000,30000);
         JSONObject s=m.getJSONObject("voice");
         boolean extended=s.has("start_silence_ms")||s.has("end_silence_ms")||s.has("confidence_min");
-        if(extended){if(minCore<7)throw new JSONException("Voz requer core 7");keys(s,"version","listen_ms","rate","pitch","start_silence_ms","end_silence_ms","confidence_min");}
+        boolean whisper=s.has("whisper_vad_dbfs")||s.has("whisper_threads_max");
+        if(whisper){if(minCore<8)throw new JSONException("Whisper requer core 8");keys(s,"version","listen_ms","rate","pitch","start_silence_ms","end_silence_ms","confidence_min","whisper_vad_dbfs","whisper_threads_max");}
+        else if(extended){if(minCore<7)throw new JSONException("Voz requer core 7");keys(s,"version","listen_ms","rate","pitch","start_silence_ms","end_silence_ms","confidence_min");}
         else keys(s,"version","listen_ms","rate","pitch");
         listenMs=integer(s,"listen_ms",3000,20000);
         startSilenceMs=extended?integer(s,"start_silence_ms",2000,10000):5000;
         endSilenceMs=extended?integer(s,"end_silence_ms",800,3000):1600;
         confidenceMin=extended?number(s,"confidence_min",.5,.95):.75f;
+        whisperVadDb=whisper?number(s,"whisper_vad_dbfs",-55,-25):-43f;
+        whisperThreadsMax=whisper?integer(s,"whisper_threads_max",1,6):4;
         rate=number(s,"rate",.7,1.3);pitch=number(s,"pitch",.7,1.3);
         JSONObject k=m.getJSONObject("knowledge");keys(k,"version","entries");JSONArray list=k.getJSONArray("entries");if(list.length()>100)throw new JSONException("Conhecimento excede limite");
         Map<String,String> found=new HashMap<>();
