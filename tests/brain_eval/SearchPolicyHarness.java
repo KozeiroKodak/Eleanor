@@ -13,6 +13,9 @@ public class SearchPolicyHarness {
         check(SearchPolicy.city("Vai chover amanhã?","Curitiba, PR").equals("Curitiba, PR"),"default");
         check(SearchPolicy.city("Qual a previsão em Paris às 17:00?","Curitiba, PR").isEmpty(),"do not substitute default");
         check(SearchPolicy.live("notícias de hoje"),"live");
+        check(!SearchPolicy.weather("Qual o tempo de existência do universo?"),"duration not weather");
+        check(!SearchPolicy.weather("Qual a previsão financeira?"),"financial prediction not weather");
+        check(SearchPolicy.query("Pesquise").isEmpty(),"empty explicit query");
         System.out.println("Search policy host checks passed");
     }
 }

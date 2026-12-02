@@ -11,14 +11,15 @@ final class SearchPolicy {
     }
     static boolean weather(String q){
         String s=norm(q);
-        return s.matches("(?s).*\\b(?:tempo|clima|previsao|chuva|chover|chovendo|temperatura|umidade|vento)\\b.*")
-            &&!s.matches("(?s).*\\b(?:cpu|processador|celular|bateria|aparelho|inferencia|execucao|viagem|gramatical|verbal|espera|se forma|funciona|o que e|por que|porque|historico)\\b.*")
+        boolean weatherWord=s.matches("(?s).*\\b(?:clima|chuva|chover|chovendo|temperatura|umidade|vento|previsao meteorologica|previsao do tempo|previsao em|previsao para|tempo hoje|tempo agora|tempo amanha|tempo em|como (?:esta|ta|vai ficar) o tempo)\\b.*");
+        return weatherWord
+            &&!s.matches("(?s).*\\b(?:cpu|processador|celular|bateria|aparelho|inferencia|execucao|viagem|gramatical|verbal|espera|se forma|funciona|o que e|por que|porque|historico|financeira|mercado|vendas)\\b.*")
             &&s.matches("(?s).*(?:\\b(?:hoje|amanha|agora|atual|previsao|vai|esta|ta|em|chover)\\b|^(?:qual|como|quanto)\\b).*");
     }
     static boolean live(String q){String s=norm(q);return weather(q)||s.matches("(?s).*\\b(?:hoje|agora|amanha|atual(?:mente)?|ultim[oa]s?|recentes?|noticias|cotacao|placar|previsao|neste momento)\\b.*");}
     static String query(String q){
         String x=clean(q).replaceFirst("(?iu)^(?:por favor[, ]+)?(?:pesquise|pesquisa|procure|busque|consulte na internet|pesquisar|buscar)(?:\\s+(?:na internet|online|sobre|por))?\\s*[: ,]*","");
-        return x.isEmpty()?q.trim():x;
+        return x;
     }
     static String topic(String q){
         String x=query(q).replaceFirst("(?iu)^(?:o que (?:é|e|são|sao)|quem (?:é|e|foi)|defina|explique|qual (?:é|e) (?:a|o))\\s+","").replaceAll("[?!.]+$","").trim();
