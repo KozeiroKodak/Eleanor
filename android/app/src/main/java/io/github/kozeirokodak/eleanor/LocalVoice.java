@@ -100,7 +100,7 @@ final class LocalVoice {
                     }
                 }
                 if(transcript==null&&e==epoch){if(finishRequested)reason="finalização manual";transcript=VoiceTranscript.parse(rec.getFinalResult());}
-            }catch(Exception|LinkageError ex){error=ex.getMessage();}
+            }catch(Exception|LinkageError|OutOfMemoryError ex){error=ex.getClass().getSimpleName()+": "+ex.getMessage();}
             finally{recorder=null;if(audio!=null){try{audio.stop();}catch(RuntimeException ignored){}audio.release();}}
             final VoiceTranscript result=transcript;final String err=error;
             final String diag="Vosk | "+rate+" Hz | "+stats.label()+" | "+reason+" | "+(began==0?0:SystemClock.elapsedRealtime()-began)+" ms";

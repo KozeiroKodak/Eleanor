@@ -24,8 +24,8 @@ for abi in arm64-v8a armeabi-v7a x86_64 x86; do
     -DCMAKE_BUILD_TYPE=Release -DWHISPER_SOURCE_DIR="$src"
   "$cmake" --build "$b" --target eleanor_whisper -j 2
   cp "$b/libeleanor_whisper.so" "$out/$abi/libeleanor_whisper.so"
-  readelf="$(find "$sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt" -name llvm-readelf -type f -print -quit)"
-  test -n "$readelf"
+  readelf="$(find "$sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt" -name llvm-readelf -print -quit)"
+  test -x "$readelf"
   "$readelf" --dyn-syms --wide "$out/$abi/libeleanor_whisper.so" > "$b/symbols.txt"
   grep -q Java_io_github_kozeirokodak_eleanor_WhisperEngine_decode "$b/symbols.txt"
   if grep -E "GLOBAL +DEFAULT +[0-9]+ +ggml_" "$b/symbols.txt"; then echo "Exported GGML symbol"; exit 1; fi

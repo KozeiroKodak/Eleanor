@@ -25,6 +25,6 @@ class ContentTests(unittest.TestCase):
         d=copy.deepcopy(self.data);d["min_core"]=7
         with self.assertRaises(ValueError):m["validate"](d)
     def test_legacy_voice_compatibility(self):
-        d=copy.deepcopy(self.data);d["min_core"]=7
+        d=copy.deepcopy(self.data);d["min_core"]=7;d["revision"]-=1;d["modules"]["voice"]["version"]-=1
         for k in ("whisper_vad_dbfs","whisper_threads_max"):d["modules"]["voice"].pop(k)
-        m["validate"](d);m["upgrade"](d,self.data) if d["revision"]<self.data["revision"] else None
+        m["validate"](d);m["upgrade"](d,self.data)
