@@ -1,6 +1,7 @@
 // Eleanor: owner-only research gateway. Adapted from Kodakia's authenticated research pattern.
 import { parseGrounded,parseGenerateGrounded,parseSynthesis } from "./grounding.ts";
 import { candidates,ModelRouter } from "./routing.ts";
+import {resolveDiagnostic, type DiagnosticKind} from "./diagnostics.ts";
 const router=new ModelRouter();
 const reply=(status:number,body:unknown)=>Response.json(body,{status,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
 const error=(status:number,code:string)=>reply(status,{error:code});
@@ -31,6 +32,12 @@ Deno.serve(async(req:Request)=>{
     if(user.id!==owner||user.is_anonymous!==false||!user.email_confirmed_at)return error(403,"OWNER_REQUIRED");
     let body:any;try{body=await boundedJson(req,4096);}catch{return error(400,"INVALID_REQUEST");}
     if(!body||typeof body!=="object"||Array.isArray(body))return error(400,"INVALID_REQUEST");
+    let kind:DiagnosticKind|undefined;
+    if(body.mode==="diagnostic"){
+      const diagnostic=resolveDiagnostic(body);if(!diagnostic)return error(400,"UNKNOWN_DIAGNOSTIC");
+      kind=diagnostic.kind;body=diagnostic.body;
+    }
+    const output=(status:number,data:Record<string,unknown>)=>reply(status,kind?{...data,diagnostic_kind:kind}:data);
     const key=Deno.env.get("GEMINI_API_KEY")?.trim(),preferred=Deno.env.get("GEMINI_MODEL")?.trim();
     if(!key)return error(503,"GEMINI_SETUP_REQUIRED");
     // Paid grounding is not enabled by default. Never switch billing or accounts.
@@ -42,7 +49,7 @@ Deno.serve(async(req:Request)=>{
       const available=new Set<string>((Array.isArray(catalog.models)?catalog.models:[]).filter((m:any)=>Array.isArray(m?.supportedGenerationMethods)&&m.supportedGenerationMethods.includes("generateContent")).map((m:any)=>String(m.name).replace(/^models\//,"")));
       const models=candidates("synthesize",paid,preferred).filter(m=>available.has(m));
       if(!models.length)return error(422,"NO_COMPATIBLE_MODEL");
-      return reply(200,{ok:true,model:models[0],models,searchModels:candidates("research",paid,preferred).filter(m=>available.has(m)),paidSearch:paid});
+      return output(200,{ok:true,model:models[0],models,searchModels:candidates("research",paid,preferred).filter(m=>available.has(m)),paidSearch:paid});
     }
     if(body.mode==="test_generation"&&Object.keys(body).length===1){
       // Explicit owner-triggered generation, not metadata or a search. No public sources, history or tools.
@@ -66,7 +73,7 @@ Deno.serve(async(req:Request)=>{
         }catch{return {status};}
         finally{attempts.push({model,status});console.log(JSON.stringify({event:"eleanor_generation_test",model,status}));}
       });
-      if("value" in result)return reply(200,{ok:result.value.answer.trim()==="ELEANOR_OK",answer:result.value.answer,model:result.model,attempts});
+      if("value" in result)return output(200,{ok:result.value.answer.trim()==="ELEANOR_OK",answer:result.value.answer,model:result.model,attempts});
       return reply(result.status===429?429:502,{error:result.status===429?"GEMINI_FREE_LIMIT":result.status===422?"NO_SYNTHESIS_RESULT":"GEMINI_HTTP_"+result.status,attempts});
     }
     if(typeof body.query!=="string"||!publicQuery(body.query))return error(400,"PUBLIC_QUERY_REQUIRED");
@@ -93,7 +100,7 @@ Deno.serve(async(req:Request)=>{
       const value=mode==="research"?parseGenerateGrounded(raw):parseSynthesis(raw);
       return value?{status:200,value}:{status:422,stop:true};
     });
-    if("value" in result)return reply(200,{...result.value,model:result.model,attempted:result.attempted});
+    if("value" in result)return output(200,{...result.value,model:result.model,attempted:result.attempted});
     if(result.status===422)return error(422,mode==="research"?"NO_GROUNDED_RESULT":"NO_SYNTHESIS_RESULT");
     if(result.status===429)return reply(429,{error:paid?"GEMINI_QUOTA_LIMIT":"GEMINI_FREE_LIMIT",attempted:result.attempted});
     if(result.status===404)return error(502,mode==="research"?"FREE_SEARCH_MODEL_UNAVAILABLE":"NO_COMPATIBLE_MODEL");

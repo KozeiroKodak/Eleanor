@@ -18,10 +18,10 @@ public final class PluginsActivity extends Activity {
         // Consent and cost warning stay native and cannot be hidden or changed by content.
         label("Pesquisa online é opcional. Consultas públicas serão enviadas aos provedores habilitados. Não compartilhe dados pessoais, credenciais ou conteúdo privado. O Gemini pode gerar custos.",14);
         label(spec.label("plugins_intro","Configure somente os provedores que deseja utilizar."),14);
-        toggle(spec.label("online","Permitir pesquisa na internet"),"online",false);
-        toggle(spec.label("auto","Pesquisar automaticamente quando a resposta local for insuficiente ou exigir informação atual"),"auto",false);
-        toggle(spec.label("wifi","Somente Wi-Fi"),"wifi",true);
-        toggle(spec.label("synthesize","Usar Gemini para sintetizar fontes públicas habilitadas (pode gerar custos)"),"prefer.gemini",false);
+        toggle("Permitir pesquisa na internet","online",false);
+        toggle("Pesquisar automaticamente quando a resposta local for insuficiente ou exigir informação atual","auto",false);
+        toggle("Somente Wi-Fi","wifi",true);
+        toggle("Usar Gemini para sintetizar fontes públicas habilitadas (pode gerar custos)","prefer.gemini",false);
         for(String id:spec.plugins){
             String name=OnlineResearch.pluginName(spec,id);label(name,19);
             if("duckduckgo".equals(id))label(spec.label("duckduckgo_help","Fonte complementar, não lista de resultados de busca."),14);
@@ -31,10 +31,10 @@ public final class PluginsActivity extends Activity {
                 label(spec.label("gemini_help","Chave no Supabase. Seleção automática de modelos; Google Search conforme plano."),14);
                 label(SupabaseSession.present(prefs)?"Sessão local armazenada — autorização ainda precisa ser verificada":"Entre com seu usuário autorizado do Supabase Eleonor.",14);
                 if(!authStatus.isEmpty())label(authStatus,14);
-                if(!authBusy){button(spec.label("login","Entrar no Supabase"),this::login);
+                if(!authBusy){button("Entrar no Supabase",this::login);
                     if(SupabaseSession.present(prefs)){
                         for(IntegrationSpec.Diagnostic action:spec.diagnostics)button(action.label,()->diagnostic(action.id));
-                        button(spec.label("logout","Sair do Supabase neste aparelho"),()->{if(SupabaseSession.logout(prefs)){authStatus="Sessão local removida.";}else authStatus="Falha ao remover sessão.";render();});
+                        button("Sair do Supabase neste aparelho",()->{if(SupabaseSession.logout(prefs)){authStatus="Sessão local removida.";}else authStatus="Falha ao remover sessão.";render();});
                     }}
                 else label("Verificando...",14);
             }
@@ -62,7 +62,7 @@ public final class PluginsActivity extends Activity {
         }
         // The signed descriptor identifies a server-registered diagnostic; no arbitrary URL, payload or action.
         runAuth(()->{
-            org.json.JSONObject j=SupabaseSession.call(prefs,new org.json.JSONObject().put("mode","diagnostic").put("id",id),()->closed);
+            org.json.JSONObject j=SupabaseSession.call(prefs,new org.json.JSONObject().put("mode","diagnostic").put("id",id),()->closed||!OnlineResearch.allowed(prefs)||!OnlineResearch.enabled(prefs,"gemini"));
             return DiagnosticResult.format(j);
         });
     }

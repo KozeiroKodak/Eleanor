@@ -1,0 +1,14 @@
+// Fixed owner-only registry. Content can select an ID, never supply a URL or executable code.
+export type DiagnosticKind="catalog"|"generation"|"search"|"report";
+export type Diagnostic={kind:DiagnosticKind;body:Record<string,unknown>};
+export function resolveDiagnostic(body:unknown):Diagnostic|null{
+  if(!body||typeof body!=="object"||Array.isArray(body))return null;
+  const v=body as Record<string,unknown>;
+  if(Object.keys(v).length!==2||v.mode!=="diagnostic"||typeof v.id!=="string")return null;
+  switch(v.id){
+    case "catalog":return {kind:"catalog",body:{mode:"probe"}};
+    case "generation":return {kind:"generation",body:{mode:"test_generation"}};
+    case "search":return {kind:"search",body:{mode:"research",query:"Localize a página oficial da NASA e explique o objetivo da agência."}};
+    default:return null;
+  }
+}

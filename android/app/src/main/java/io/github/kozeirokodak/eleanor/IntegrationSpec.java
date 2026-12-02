@@ -8,7 +8,7 @@ final class IntegrationSpec {
     static final String[] PLUGINS={"wikipedia","duckduckgo","openmeteo","gemini"};
     static final String[] RESEARCH={"wikipedia","duckduckgo","gemini"};
     static final String[] CONNECTORS={"supabase","github"};
-    static final String[] LABELS={"plugins_title","plugins_back","plugins_intro","online","auto","wifi","synthesize","wikipedia_name","wikipedia_help","duckduckgo_name","duckduckgo_help","openmeteo_name","openmeteo_help","gemini_name","gemini_help","city","login","logout","diagnostic_help","connectors_title","connectors_back","connectors_intro","active","available","empty","all_added","future_title","future_help","supabase_name","supabase_help","github_name","github_help","add","remove","test"};
+    static final String[] LABELS={"plugins_title","plugins_back","plugins_intro","wikipedia_name","wikipedia_help","duckduckgo_name","duckduckgo_help","openmeteo_name","openmeteo_help","gemini_name","gemini_help","city","diagnostic_help","connectors_title","connectors_back","connectors_intro","active","available","empty","all_added","future_title","future_help","supabase_name","supabase_help","github_name","github_help","add","remove","test"};
     final List<String> plugins,research,connectors;
     final List<Diagnostic> diagnostics;
     final Map<String,String> labels;
