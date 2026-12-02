@@ -9,3 +9,5 @@ Google Search grounding is **not free** on Gemini 3 and newer according to curre
 Independent diagnostic: `test_generation` is an owner-triggered fixed text request, no tools or sources, using the same text-model failover and reporting HTTP statuses per attempted model. `probe` only lists model metadata; `research` tests Google Search separately. No automatic generation diagnostics.
 
 Core 19+ also accepts `mode=diagnostic` with a registered `id` only. The server maps the ID to a fixed owner-authenticated action; no client-provided URLs, prompts or arbitrary requests. New diagnostics can be registered server-side and exposed through signed content. Old APKs retain compatibility with probe, test_generation and research.
+
+Research transport: modern eligible models use Interactions API (`store:false`, `google_search`) as in the historical Kodakia gateway; legacy 2.5 Flash-Lite retains GenerateContent. Modern search remains opt-in paid only. Cooldown retains the actual HTTP failure rather than converting all skipped models to 429. Genuine Google citations and search widget are mandatory. No change to billing or secrets.

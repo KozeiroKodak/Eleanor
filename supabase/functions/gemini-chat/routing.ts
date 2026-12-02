@@ -9,11 +9,12 @@ export function candidates(mode:"research"|"synthesize",paid:boolean,preferred?:
 export type Attempt<T>={status:number,value?:T,stop?:boolean,retryMs?:number};
 export type Routed<T>={model:string,value:T,attempted:string[]}|{status:number,attempted:string[]};
 export class ModelRouter {
-  private blocked=new Map<string,number>();
+  private blocked=new Map<string,{until:number,status:number}>();
   async route<T>(mode:string,models:string[],call:(model:string,timeout:number)=>Promise<Attempt<T>>,now=Date.now,budgetMs=21000):Promise<Routed<T>>{
-    const started=now(),attempted:string[]=[];let last=429;
+    const started=now(),attempted:string[]=[];let last=503,skippedStatus:number|undefined;
     for(const model of models){
-      if((this.blocked.get(mode+":"+model)??0)>now())continue;
+      const cooldown=this.blocked.get(mode+":"+model);
+      if(cooldown&&cooldown.until>now()){skippedStatus??=cooldown.status;continue;}
       const remaining=budgetMs-(now()-started);
       if(remaining<1500)break;
       attempted.push(model);
@@ -23,12 +24,12 @@ export class ModelRouter {
       last=a.status;
       if(a.stop||[400,401,403].includes(last))break;
       if(last===429||last===404||last===503||last>=500){
-        this.blocked.set(mode+":"+model,now()+Math.max(last===404?600000:last===429?60000:20000,Math.min(a.retryMs??0,3600000)));
+        this.blocked.set(mode+":"+model,{status:last,until:now()+Math.max(last===404?600000:last===429?60000:20000,Math.min(a.retryMs??0,3600000))});
         continue;
       }
       // A real response without grounding is not a quota error. Don't fan out billable generation.
       break;
     }
-    return {status:last,attempted};
+    return {status:attempted.length?last:skippedStatus??503,attempted};
   }
 }

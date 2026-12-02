@@ -40,3 +40,15 @@ Deno.test("direct generation test rotates models and validates actual response",
  });
  check("value" in result&&result.model==="gemini-3.6-flash"&&result.value.answer==="ELEANOR_OK"&&attempts.length===2);
 });
+
+Deno.test("cooldown preserves 404 and never misreports quota",async()=>{
+ const r=new ModelRouter();let calls=0;
+ const call=async()=>{calls++;return {status:404}};
+ const a=await r.route("research",["legacy"],call,()=>100);
+ const b=await r.route("research",["legacy"],call,()=>200);
+ check("status" in a&&a.status===404&&"status" in b&&b.status===404&&b.attempted.length===0&&calls===1);
+});
+Deno.test("empty catalog is unavailable, not quota",async()=>{
+ const a=await new ModelRouter().route("research",[],async()=>({status:429}));
+ check("status" in a&&a.status===503);
+});

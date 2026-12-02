@@ -26,7 +26,7 @@ jobs:
       - name: Check Gemini gateway and grounding parser
         run: |
           deno check supabase/functions/gemini-chat/index.ts
-          deno test supabase/functions/gemini-chat/grounding_test.ts supabase/functions/gemini-chat/routing_test.ts supabase/functions/gemini-chat/diagnostics_test.ts supabase/functions/gemini-chat/general_test.ts
+          deno test supabase/functions/gemini-chat/grounding_test.ts supabase/functions/gemini-chat/routing_test.ts supabase/functions/gemini-chat/diagnostics_test.ts supabase/functions/gemini-chat/general_test.ts supabase/functions/gemini-chat/research_test.ts
       - name: Verify connector contracts and live read-only access on PR
         if: github.event_name == 'pull_request'
         run: python3 tests/connector_probe.py
