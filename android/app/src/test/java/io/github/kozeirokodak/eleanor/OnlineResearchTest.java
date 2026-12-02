@@ -26,5 +26,21 @@ public class OnlineResearchTest{
  }
  @Test public void duckWithSource()throws Exception{assertTrue(OnlineResearch.parseDuck(new JSONObject("{\"AbstractText\":\"text\",\"AbstractURL\":\"https://example.org/\"}")).ok);}
  @Test public void wikiSource()throws Exception{JSONObject page=new JSONObject().put("title","Fotossíntese").put("extract","Texto informativo com pelo menos sessenta caracteres sobre a fotossíntese, para teste.").put("fullurl","https://pt.wikipedia.org/wiki/Fotoss%C3%ADntese");JSONObject d=new JSONObject().put("query",new JSONObject().put("pages",new JSONArray().put(page)));assertTrue(OnlineResearch.parseWiki(d,"fotossíntese").ok);}
+ @Test public void qualifiedCityUsesExactPlace()throws Exception{
+   JSONObject a=new JSONObject().put("id",1).put("name","Porto Alegre").put("admin1","Rio Grande do Sul").put("country","Brasil").put("country_code","BR").put("feature_code","PPLA");
+   JSONObject b=new JSONObject(a.toString()).put("id",2).put("admin1","Bahia");
+   JSONArray data=new JSONArray().put(b).put(a);
+   assertEquals("Porto Alegre",OnlineResearch.weatherCityName("Porto Alegre, Rio Grande do Sul"));
+   assertEquals(1,OnlineResearch.resolveWeatherLocation(data,"Porto Alegre, RS").getInt("id"));
+   assertEquals(1,OnlineResearch.resolveWeatherLocation(data,"Porto Alegre, Rio Grande do Sul").getInt("id"));
+   assertNull(OnlineResearch.resolveWeatherLocation(data,"Porto Alegre"));
+   assertNull(OnlineResearch.resolveWeatherLocation(data,"Porto Alegre, Paraná"));
+ }
+ @Test public void weatherSummaryPreservesRealSources(){
+   OnlineResearch.Result raw=new OnlineResearch.Result("Open-Meteo","Previsão: 20 °C","https://open-meteo.com/","",true);
+   OnlineResearch.Result summary=new OnlineResearch.Result("Gemini + Open-Meteo","Interpretação","ignored","",true);
+   OnlineResearch.Result hit=OnlineResearch.weatherWithSummary(raw,summary);
+   assertEquals("Gemini + Open-Meteo",hit.provider);assertEquals(raw.sources,hit.sources);assertTrue(hit.text.contains(raw.text));assertTrue(hit.suggestions.isEmpty());
+ }
  @Test public void tomorrowIndex()throws Exception{JSONObject d=new JSONObject("{\"daily\":{\"time\":[\"2026-12-02\",\"2026-12-03\"],\"temperature_2m_min\":[10,11],\"temperature_2m_max\":[20,21],\"precipitation_probability_max\":[30,40]}}");assertTrue(OnlineResearch.parseMeteo(d,"Local",true,true,"https://open-meteo.com").text.contains("2026-12-03"));}
 }

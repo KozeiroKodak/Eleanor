@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "revision": 11,
-  "min_core": 20,
+  "revision": 12,
+  "min_core": 21,
   "modules": {
     "brain": {
       "version": 5,
@@ -129,7 +129,7 @@
       "gemma_cache_ms": 45000
     },
     "integrations": {
-      "version": 2,
+      "version": 3,
       "plugin_order": [
         "wikipedia",
         "duckduckgo",
@@ -161,12 +161,13 @@
       ],
       "labels": {
         "gemini_name": "Gemini — inteligência auxiliar e pesquisa",
-        "gemini_help": "Geração de texto sem Google Search, com troca automática de modelos. Pesquisa atual depende de acesso a fontes verificáveis."
+        "gemini_help": "Geração de texto com alternância automática. Google Search depende do plano; a ferramenta meteorológica usa dados Open-Meteo sem pesquisa Google."
       },
       "connect_ms": 5000,
       "read_ms": 7000,
       "ota_poll_ms": 120000,
-      "general_policy": "enabled"
+      "general_policy": "enabled",
+      "weather_tool": "enabled"
     },
     "catalog": {
       "version": 1,

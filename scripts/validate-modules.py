@@ -34,7 +34,10 @@ INTEGRATION_LABELS=set(["plugins_title","plugins_back","plugins_intro","wikipedi
 def validate_integrations(i):
     fields=("version","plugin_order","research_order","connector_order","diagnostics","labels","connect_ms","read_ms","ota_poll_ms")
     if "general_policy" in i:
-        keys(i,*fields,"general_policy");integer(i,"version",2,2100000000);require(i["general_policy"] in ("enabled","disabled"),"invalid Gemini general policy")
+        if "weather_tool" in i:
+            keys(i,*fields,"general_policy","weather_tool");integer(i,"version",3,2100000000);require(i["weather_tool"] in ("enabled","disabled"),"invalid weather tool")
+        else: keys(i,*fields,"general_policy")
+        integer(i,"version",2,2100000000);require(i["general_policy"] in ("enabled","disabled"),"invalid Gemini general policy")
     else: keys(i,*fields)
     integer(i,"version",1,2100000000);integer(i,"connect_ms",2000,10000);integer(i,"read_ms",3000,15000);integer(i,"ota_poll_ms",120000,900000)
     for k,expected in (("plugin_order",["wikipedia","duckduckgo","openmeteo","gemini"]),("research_order",["wikipedia","duckduckgo","gemini"]),("connector_order",["supabase","github"])):
@@ -72,6 +75,7 @@ def validate(d):
     if "integrations" in m:
         require(d["min_core"]>=19,"integrations need core 19");validate_integrations(m["integrations"])
         if "general_policy" in m["integrations"]: require(d["min_core"]>=20,"Gemini general needs core 20")
+        if "weather_tool" in m["integrations"]: require(d["min_core"]>=21,"Gemini weather tool needs core 21")
     if "catalog" in m:
         require(d["min_core"]>=19,"catalog needs core 19");validate_catalog(m["catalog"])
     for k in IDS: integer(m[k],"version",1,2100000000)

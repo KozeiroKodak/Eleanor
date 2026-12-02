@@ -115,3 +115,12 @@ class ContentTests(unittest.TestCase):
         with self.assertRaises(ValueError):m["validate"](d)
         d["min_core"]=20;d["modules"]["integrations"]["general_policy"]="force_upload"
         with self.assertRaises(ValueError):m["validate"](d)
+
+    def test_weather_tool_is_versioned_and_never_grants_consent(self):
+        d=copy.deepcopy(self.data);d["revision"]+=1;d["modules"]["integrations"]["version"]+=1
+        d["modules"]["integrations"]["weather_tool"]="disabled"
+        m["upgrade"](self.data,d)
+        d["min_core"]=20
+        with self.assertRaises(ValueError):m["validate"](d)
+        d["min_core"]=21;d["modules"]["integrations"]["weather_tool"]="force"
+        with self.assertRaises(ValueError):m["validate"](d)

@@ -12,7 +12,7 @@ final class IntegrationSpec {
     final List<String> plugins,research,connectors;
     final List<Diagnostic> diagnostics;
     final Map<String,String> labels;
-    final int connectMs,readMs,otaPollMs;final boolean generalEnabled;
+    final int connectMs,readMs,otaPollMs;final boolean generalEnabled,weatherTool;
     static final class Diagnostic {
         final String id,label;
         Diagnostic(String id,String label){this.id=id;this.label=label;}
@@ -23,11 +23,16 @@ final class IntegrationSpec {
     }
     IntegrationSpec(JSONObject o)throws JSONException{
         if(o.has("general_policy")){
-            keys(o,"version","plugin_order","research_order","connector_order","diagnostics","labels","connect_ms","read_ms","ota_poll_ms","general_policy");
+            if(o.has("weather_tool")){
+                keys(o,"version","plugin_order","research_order","connector_order","diagnostics","labels","connect_ms","read_ms","ota_poll_ms","general_policy","weather_tool");
+                number(o,"version",3,2100000000);
+                String tool=string(o,"weather_tool",32);if(!"enabled".equals(tool)&&!"disabled".equals(tool))throw new JSONException("Ferramenta de clima inválida");
+                weatherTool="enabled".equals(tool);
+            }else{keys(o,"version","plugin_order","research_order","connector_order","diagnostics","labels","connect_ms","read_ms","ota_poll_ms","general_policy");weatherTool=false;}
             if(number(o,"version",2,2100000000)<2)throw new JSONException("Versão de política");
             String policy=string(o,"general_policy",32);if(!"enabled".equals(policy)&&!"disabled".equals(policy))throw new JSONException("Política Gemini inválida");
             generalEnabled="enabled".equals(policy);
-        }else{keys(o,"version","plugin_order","research_order","connector_order","diagnostics","labels","connect_ms","read_ms","ota_poll_ms");generalEnabled=false;}
+        }else{keys(o,"version","plugin_order","research_order","connector_order","diagnostics","labels","connect_ms","read_ms","ota_poll_ms");generalEnabled=false;weatherTool=false;}
         number(o,"version",1,2100000000);connectMs=number(o,"connect_ms",2000,10000);readMs=number(o,"read_ms",3000,15000);otaPollMs=number(o,"ota_poll_ms",120000,900000);
         plugins=order(o.getJSONArray("plugin_order"),PLUGINS);
         research=order(o.getJSONArray("research_order"),RESEARCH);

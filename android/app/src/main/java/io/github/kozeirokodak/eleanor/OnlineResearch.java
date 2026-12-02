@@ -77,9 +77,26 @@ final class OnlineResearch {
         BooleanSupplier stopped=()->cancel.getAsBoolean()||!allowed(p)||!network(c,p);
         String q=SearchPolicy.query(question);
         if(SearchPolicy.weather(question)){
-            if(enabled(p,"openmeteo"))try{Result hit=meteo(question,p.getString("weather.city",""),spec,stopped);return stopped.getAsBoolean()||!enabled(p,"openmeteo")?Result.fail("Open-Meteo","Pesquisa cancelada."):hit;}catch(Exception e){return Result.fail("Open-Meteo","Não consegui consultar a previsão. "+error(e));}
-            // Do not substitute an encyclopedia article for a forecast.
-            if(!enabled(p,"gemini"))return Result.fail("Pesquisa","Ative Open-Meteo ou Gemini em Configurações > Plugins.");
+            final boolean standalone=enabled(p,"openmeteo"),auxiliary=weatherToolAllowed(p,spec);
+            if(standalone||auxiliary){
+                BooleanSupplier weatherStopped=()->stopped.getAsBoolean()||!(enabled(p,"openmeteo")||weatherToolAllowed(p,spec));
+                try{
+                    Result hit=meteo(question,p.getString("weather.city",""),spec,weatherStopped);
+                    if(weatherStopped.getAsBoolean())return Result.fail("Open-Meteo","Pesquisa cancelada.");
+                    if(!hit.ok)return hit;
+                    if(auxiliary&&weatherToolAllowed(p,spec)){
+                        // No Google Search or extra plug-in toggle: send only public weather evidence
+                        // to the already authorized Gemini synthesis route. Retain the raw forecast.
+                        BooleanSupplier geminiStopped=()->weatherStopped.getAsBoolean()||!weatherToolAllowed(p,spec);
+                        Result summary=synthesize(q,hit,p,geminiStopped);
+                        if(weatherStopped.getAsBoolean())return Result.fail("Open-Meteo","Pesquisa cancelada.");
+                        if(summary!=hit&&summary.ok&&weatherToolAllowed(p,spec))return weatherWithSummary(hit,summary);
+                        return new Result("Open-Meteo — ferramenta meteorológica","Gemini não concluiu a interpretação; seguem os dados da fonte:\n"+hit.text,hit.sources,"",true);
+                    }
+                    return hit;
+                }catch(Exception e){return Result.fail("Open-Meteo","Não consegui consultar a previsão. "+error(e));}
+            }
+            if(!enabled(p,"gemini"))return Result.fail("Pesquisa","Ative Open-Meteo ou a ferramenta de clima do Gemini em Configurações > Plugins.");
         }
         boolean fresh=SearchPolicy.live(question);
         StringBuilder failures=new StringBuilder();
@@ -99,6 +116,12 @@ final class OnlineResearch {
             }catch(Exception e){failures.append(id).append(": ").append("gemini".equals(id)?SupabaseSession.describe(e):error(e)).append(" ");}
         }
         return Result.fail("Pesquisa",failures.length()==0?"Nenhuma fonte compatível habilitada.":limit(failures.toString(),450));
+    }
+    static boolean weatherToolAllowed(SharedPreferences p,IntegrationSpec spec){
+        return spec.weatherTool&&allowed(p)&&enabled(p,"gemini")&&p.getBoolean("gemini.weather_tool",true)&&SupabaseSession.present(p);
+    }
+    static Result weatherWithSummary(Result weather,Result summary){
+        return new Result("Gemini + Open-Meteo",summary.text+"\n\nDados meteorológicos da fonte (referência):\n"+weather.text,weather.sources,"",true);
     }
     static String error(Exception e){
         if(e instanceof SocketTimeoutException)return "Tempo limite.";
@@ -134,20 +157,42 @@ final class OnlineResearch {
         if(s.matches("(?s).*\\b(?:ontem|semana passada|mes passado|depois de amanha|proxima semana|proximo mes|segunda-feira|terca-feira|quarta-feira|quinta-feira|sexta-feira|sabado|domingo|as \\d+)\\b.*"))return Result.fail("Open-Meteo","Nesta versão consulte condições atuais, hoje ou amanhã.");
         String city=SearchPolicy.city(q,defaultCity);
         if(city.isEmpty())return Result.fail("Open-Meteo","Informe a cidade (ex.: previsão em Porto Alegre, RS) ou configure a cidade padrão.");
-        JSONObject g=request("https://geocoding-api.open-meteo.com/v1/search?count=5&language=pt&format=json&name="+enc(city),null,null,spec,stop);
-        JSONArray a=g.optJSONArray("results");if(a==null||a.length()==0)return Result.fail("Open-Meteo","Cidade não localizada.");
-        if(a.length()>1&&(!city.contains(",")||a.optJSONObject(0)==null||a.optJSONObject(1)==null||AnswerRouter.normalize(a.optJSONObject(0).optString("name")).equals(AnswerRouter.normalize(a.optJSONObject(1).optString("name"))))){
-            StringBuilder options=new StringBuilder();for(int i=0;i<Math.min(3,a.length());i++){JSONObject x=a.optJSONObject(i);if(x!=null)options.append(x.optString("name")).append(", ").append(x.optString("admin1")).append(", ").append(x.optString("country")).append("; ");}
-            return Result.fail("Open-Meteo","Cidade ambígua. Especifique cidade e estado: "+options);
-        }
-        JSONObject loc=a.getJSONObject(0);
-        String requested=AnswerRouter.normalize(city.split(",",2)[0]);
-        if(!requested.equals(AnswerRouter.normalize(loc.optString("name"))))return Result.fail("Open-Meteo","O resultado da geocodificação não corresponde exatamente à cidade. Confira o nome.");
+        JSONObject g=request("https://geocoding-api.open-meteo.com/v1/search?count=30&language=pt&format=json&name="+enc(weatherCityName(city)),null,null,spec,stop);
+        JSONArray a=g.optJSONArray("results");
+        JSONObject loc=resolveWeatherLocation(a,city);
+        if(loc==null)return Result.fail("Open-Meteo","Cidade não localizada de forma inequívoca. Informe cidade e estado ou país (ex.: Porto Alegre, RS).");
         double lat=loc.getDouble("latitude"),lon=loc.getDouble("longitude");
         if(!Double.isFinite(lat)||!Double.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180)throw new IOException("Invalid location");
         String url="https://api.open-meteo.com/v1/forecast?latitude="+lat+"&longitude="+lon+"&current=temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=2";
         JSONObject data=request(url,null,null,spec,stop);
         return parseMeteo(data,loc.optString("name")+", "+loc.optString("admin1")+", "+loc.optString("country"),s.contains("amanha"),s.matches("(?s).*\\b(?:hoje|previsao|vai|chover)\\b.*"),url);
+    }
+    static String weatherCityName(String city){return city.split(",",2)[0].trim();}
+    private static String region(String s){
+        String x=AnswerRouter.normalize(s);
+        String[] codes={"ac","al","ap","am","ba","ce","df","es","go","ma","mt","ms","mg","pa","pb","pr","pe","pi","rj","rn","rs","ro","rr","sc","sp","se","to"};
+        String[] names={"acre","alagoas","amapa","amazonas","bahia","ceara","distrito federal","espirito santo","goias","maranhao","mato grosso","mato grosso do sul","minas gerais","para","paraiba","parana","pernambuco","piaui","rio de janeiro","rio grande do norte","rio grande do sul","rondonia","roraima","santa catarina","sao paulo","sergipe","tocantins"};
+        int i=Arrays.asList(codes).indexOf(x);return i>=0?names[i]:x;
+    }
+    static JSONObject resolveWeatherLocation(JSONArray results,String city){
+        if(results==null)return null;
+        String[] parts=city.split(",");
+        String name=AnswerRouter.normalize(parts[0]);JSONObject match=null;
+        for(int i=0;i<results.length();i++){
+            JSONObject x=results.optJSONObject(i);if(x==null||!name.equals(AnswerRouter.normalize(x.optString("name"))))continue;
+            String feature=x.optString("feature_code");if(!feature.startsWith("PPL"))continue;
+            String admin=region(x.optString("admin1")),country=AnswerRouter.normalize(x.optString("country")),code=AnswerRouter.normalize(x.optString("country_code"));
+            boolean qualifiers=true;
+            for(int j=1;j<parts.length;j++){
+                String raw=AnswerRouter.normalize(parts[j]),q=region(raw);
+                if(raw.isEmpty()||!(q.equals(admin)||raw.equals(country)||raw.equals(code)||("brasil".equals(raw)&&"br".equals(code)))){qualifiers=false;break;}
+            }
+            if(!qualifiers)continue;
+            if(match!=null&&!match.optString("id").equals(x.optString("id")))return null;
+            if(x.optString("id").isEmpty())continue;
+            match=x;
+        }
+        return match;
     }
     static Result parseMeteo(JSONObject data,String place,boolean tomorrow,boolean forecast,String url)throws JSONException{
         String text;
