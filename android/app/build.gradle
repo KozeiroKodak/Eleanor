@@ -7,8 +7,8 @@ android {
         applicationId 'io.github.kozeirokodak.eleanor'
         minSdk 29
         targetSdk 34
-        versionCode 9
-        versionName '0.1.8-alpha'
+        versionCode 10
+        versionName '0.1.9-alpha'
         ndk { abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64', 'x86' }
         externalNativeBuild {
             cmake {
@@ -51,3 +51,11 @@ tasks.register('buildWhisperNative', Exec) {
         whisperOutput.get().asFile.absolutePath, layout.buildDirectory.dir('whisper-native').get().asFile.absolutePath, android.sdkDirectory.absolutePath
 }
 tasks.named('preBuild').configure { dependsOn tasks.named('buildWhisperNative') }
+
+def vadAsset = layout.buildDirectory.file('generated/face-assets/ggml-silero-v5.1.2.bin')
+tasks.register('fetchVadModel', Exec) {
+    inputs.file(rootProject.file('../scripts/fetch-vad-model.sh'))
+    outputs.file(vadAsset)
+    commandLine 'bash', rootProject.file('../scripts/fetch-vad-model.sh').absolutePath, vadAsset.get().asFile.absolutePath
+}
+tasks.named('preBuild').configure { dependsOn tasks.named('fetchVadModel') }

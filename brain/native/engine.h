@@ -7,6 +7,8 @@ struct Result {
     int tokens;
     long load_ms, first_ms, total_ms;
     bool cached=false;
+    int prompt_tokens=0,reused_tokens=0,context=0;
+    long prefill_ms=0;
 };
 struct Profile {
     int threads=4, batch_threads=4, context=1024, batch=128, limit=96;

@@ -11,7 +11,13 @@ int main(int argc,char** argv) {
         if(qwen){p.qwen=true;p.keep=false;p.limit=64;p.context=1024;
             auto r=generate(argv[1],"Escreva uma única linha Python que imprime 42. Não explique.",p,stop);
             std::cout<<"Qwen tokens="<<r.tokens<<" total="<<r.total_ms<<" ms\n"<<r.text<<"\n";
-            release_model();return r.tokens>0&&r.text.find("42")!=std::string::npos&&r.text.find("print")!=std::string::npos?0:1;
+            p.keep=true;
+            auto cold=generate(argv[1],"Escreva uma única linha Python que imprime 42. Não explique.",p,stop);
+            auto warm=generate(argv[1],"Escreva uma única linha Python que imprime 42. Não explique.",p,stop);
+            auto other=generate(argv[1],"Escreva uma única linha Python que imprime 17. Não explique.",p,stop);
+            release_model();
+            std::cout<<"KV reused="<<warm.reused_tokens<<" cold="<<cold.total_ms<<" warm="<<warm.total_ms<<"\n";
+            return r.tokens>0&&r.text.find("42")!=std::string::npos&&r.text.find("print")!=std::string::npos&&warm.cached&&warm.reused_tokens>0&&cold.text==warm.text&&other.text.find("17")!=std::string::npos?0:1;
         }
         int calls=0;
         auto a=generate(argv[1],"Qual é a capital do Brasil? Responda em uma frase.",p,stop,[&](const std::string& s){if(!s.empty())calls++;});

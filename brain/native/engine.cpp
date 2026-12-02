@@ -16,10 +16,15 @@ static std::once_flag init;
 using ModelPtr=std::unique_ptr<llama_model,decltype(&llama_model_free)>;
 static ModelPtr cached_model(nullptr,llama_model_free);
 static std::string cached_path;
+using ContextPtr=std::unique_ptr<llama_context,decltype(&llama_free)>;
+static ContextPtr cached_context(nullptr,llama_free);
+static std::vector<llama_token> cached_tokens;
+static int cached_ctx=0,cached_batch=0;
+static void clear_cache(){cached_context.reset();cached_tokens.clear();cached_ctx=0;cached_batch=0;cached_model.reset();cached_path.clear();}
 static std::mutex engine_mutex;
 void release_model() {
     std::lock_guard<std::mutex> lock(engine_mutex);
-    cached_model.reset();cached_path.clear();
+    clear_cache();
 }
 Result generate(const std::string& path,const std::string& user,Profile p,std::atomic<bool>& cancelled,Progress progress,const std::string& policy) {
     std::lock_guard<std::mutex> lock(engine_mutex);
@@ -34,8 +39,12 @@ Result generate(const std::string& path,const std::string& user,Profile p,std::a
     mp.progress_callback=[](float,void* data){return !static_cast<std::atomic<bool>*>(data)->load();};
     mp.progress_callback_user_data=&cancelled;
     const bool hit=cached_model && cached_path==path;
-    if(!hit){cached_model.reset();cached_path.clear();}
+    if(!hit)clear_cache();
     ModelPtr model(nullptr,llama_model_free);
+    ContextPtr ctx(nullptr,llama_free);
+    std::vector<llama_token> prior;
+    int prior_ctx=cached_ctx,prior_batch=cached_batch;
+    if(hit){ctx=std::move(cached_context);prior=std::move(cached_tokens);cached_ctx=0;cached_batch=0;}
     if(hit) { model=std::move(cached_model);cached_path.clear(); }
     else model.reset(llama_model_load_from_file(path.c_str(),mp));
     if (!model) throw std::runtime_error(cancelled.load()?"Cancelled":"Cannot load GGUF");
@@ -46,12 +55,6 @@ Result generate(const std::string& path,const std::string& user,Profile p,std::a
         std::string(arch)!=(p.qwen?"qwen2":"gemma3") || llama_model_n_params(model.get())>(p.qwen?2000000000ULL:400000000ULL) ||
         (p.qwen&&llama_model_n_params(model.get())<1000000000ULL))
         throw std::runtime_error("Unexpected model architecture or size");
-    auto cp=llama_context_default_params();
-    cp.n_ctx=p.context; cp.n_batch=p.batch; cp.n_ubatch=p.batch;
-    cp.n_threads=p.threads; cp.n_threads_batch=p.batch_threads;
-    cp.abort_callback=abort_cb; cp.abort_callback_data=&cancelled;
-    std::unique_ptr<llama_context, decltype(&llama_free)> ctx(llama_init_from_model(model.get(),cp),llama_free);
-    if (!ctx) throw std::runtime_error("Cannot allocate context");
     const auto* vocab=llama_model_get_vocab(model.get());
     const char* tmpl=llama_model_chat_template(model.get(),nullptr);
     if (!tmpl) throw std::runtime_error("Missing chat template");
@@ -78,14 +81,34 @@ Result generate(const std::string& path,const std::string& user,Profile p,std::a
     std::vector<llama_token> tokens(need);
     if (llama_tokenize(vocab,formatted.data(),len,tokens.data(),need,!p.qwen,true)!=need)
         throw std::runtime_error("Tokenization failed");
+    // Choose smallest supported context that fits actual token count plus output budget.
+    const int required=need+limit;
+    const int chosen_ctx=p.qwen?(required<=512?512:required<=1024?1024:2048):p.context;
+    int prefix=0;
+    if(ctx&&p.qwen&&p.keep&&prior_ctx==chosen_ctx&&prior_batch==p.batch){
+        while(prefix<need-1&&prefix<(int)prior.size()&&prior[prefix]==tokens[prefix])++prefix;
+        if(prefix==0||!llama_memory_seq_rm(llama_get_memory(ctx.get()),0,prefix,-1)){ctx.reset();prefix=0;}
+    }else ctx.reset();
+    if(!ctx){
+        auto cp=llama_context_default_params();
+        cp.n_ctx=chosen_ctx; cp.n_batch=p.batch; cp.n_ubatch=p.batch;
+        cp.n_threads=p.threads; cp.n_threads_batch=p.batch_threads;
+        cp.abort_callback=abort_cb; cp.abort_callback_data=&cancelled;
+        ctx.reset(llama_init_from_model(model.get(),cp));
+        if(!ctx)throw std::runtime_error("Cannot allocate context");
+    }else{
+        llama_set_n_threads(ctx.get(),p.threads,p.batch_threads);
+        llama_set_abort_callback(ctx.get(),abort_cb,&cancelled);
+    }
     std::unique_ptr<llama_sampler,decltype(&llama_sampler_free)> sampler(llama_sampler_init_greedy(),llama_sampler_free);
     if (!sampler) throw std::runtime_error("Sampler failed");
-    for (int pos=0;pos<need;pos+=p.batch) {
+    for (int pos=prefix;pos<need;pos+=p.batch) {
         if (cancelled.load()) throw std::runtime_error("Cancelled");
         if (llama_decode(ctx.get(),llama_batch_get_one(tokens.data()+pos,std::min(p.batch,need-pos)))!=0)
             throw std::runtime_error(cancelled.load()?"Cancelled":"Prompt decode failed");
     }
     Result result{"",0,load,-1,0,hit};
+    result.prompt_tokens=need;result.reused_tokens=prefix;result.context=chosen_ctx;result.prefill_ms=elapsed(start)-load;
     long last_progress=-1000;
     for (int i=0;i<limit;i++) {
         if (cancelled.load()) throw std::runtime_error("Cancelled");
@@ -104,7 +127,10 @@ Result generate(const std::string& path,const std::string& user,Profile p,std::a
     result.total_ms=elapsed(start);
     if (result.text.empty()) throw std::runtime_error("Model produced no text");
     if(progress)progress(result.text);
-    ctx.reset();
-    if(p.keep&&!cancelled.load()){cached_model=std::move(model);cached_path=path;}
+    if(p.keep&&!cancelled.load()){
+        if(p.qwen){cached_context=std::move(ctx);cached_tokens=tokens;cached_ctx=chosen_ctx;cached_batch=p.batch;}
+        else ctx.reset();
+        cached_model=std::move(model);cached_path=path;
+    }else ctx.reset();
     return result;
 }

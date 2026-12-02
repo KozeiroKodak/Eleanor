@@ -54,3 +54,31 @@ extern "C" JNIEXPORT jbyteArray JNICALL Java_io_github_kozeirokodak_eleanor_Whis
         return result;
     }catch(const std::exception& e){if(!env->ExceptionCheck())env->ThrowNew(env->FindClass("java/lang/IllegalStateException"),e.what());return nullptr;}
 }
+
+extern "C" JNIEXPORT jlong JNICALL Java_io_github_kozeirokodak_eleanor_NeuralVad_open(
+    JNIEnv* env,jclass,jbyteArray path){
+    try{
+        if(!path)return 0;
+        int n=env->GetArrayLength(path);if(n<=0||n>4096)return 0;
+        std::string file(n,'\0');env->GetByteArrayRegion(path,0,n,reinterpret_cast<jbyte*>(&file[0]));
+        auto p=whisper_vad_default_context_params();p.n_threads=1;p.use_gpu=false;
+        return reinterpret_cast<jlong>(whisper_vad_init_from_file_with_params(file.c_str(),p));
+    }catch(...){return 0;}
+}
+extern "C" JNIEXPORT jfloat JNICALL Java_io_github_kozeirokodak_eleanor_NeuralVad_score(
+    JNIEnv* env,jclass,jlong ptr,jshortArray pcm,jint count){
+    try{
+        if(!ptr||!pcm||count<=0||count>16000||count>env->GetArrayLength(pcm))return -1;
+        auto* ctx=reinterpret_cast<whisper_vad_context*>(ptr);
+        std::vector<jshort> raw(count);env->GetShortArrayRegion(pcm,0,count,raw.data());
+        std::vector<float> x(count);for(int i=0;i<count;i++)x[i]=raw[i]/32768.f;
+        if(!whisper_vad_detect_speech(ctx,x.data(),count))return -1;
+        int n=whisper_vad_n_probs(ctx);float* probs=whisper_vad_probs(ctx);
+        if(n<2||!probs)return -1;
+        // Second-largest probability: at least two frames must be speech-like.
+        float first=0,second=0;for(int i=0;i<n;i++){float p=probs[i];if(p>=first){second=first;first=p;}else if(p>second)second=p;}
+        return second;
+    }catch(...){return -1;}
+}
+extern "C" JNIEXPORT void JNICALL Java_io_github_kozeirokodak_eleanor_NeuralVad_destroy(
+    JNIEnv*,jclass,jlong ptr){if(ptr)whisper_vad_free(reinterpret_cast<whisper_vad_context*>(ptr));}

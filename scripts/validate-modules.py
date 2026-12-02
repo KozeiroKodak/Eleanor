@@ -21,7 +21,13 @@ def validate(d):
     s=m["voice"]
     extended=any(k in s for k in ("start_silence_ms","end_silence_ms","confidence_min"))
     whisper=any(k in s for k in ("whisper_vad_dbfs","whisper_threads_max"))
-    if whisper:
+    neural=any(k in s for k in ("vad_threshold","barge_threshold","audio_filters"))
+    if neural:
+        require(d["min_core"]>=10,"neural voice needs core 10")
+        keys(s,"version","listen_ms","rate","pitch","start_silence_ms","end_silence_ms","confidence_min","whisper_vad_dbfs","whisper_threads_max","vad_threshold","barge_threshold","audio_filters")
+        number(s,"vad_threshold",.3,.9);number(s,"barge_threshold",.65,.95);integer(s,"audio_filters",0,1)
+        number(s,"whisper_vad_dbfs",-55,-25);integer(s,"whisper_threads_max",1,6)
+    elif whisper:
         require(d["min_core"]>=8,"whisper needs core 8")
         keys(s,"version","listen_ms","rate","pitch","start_silence_ms","end_silence_ms","confidence_min","whisper_vad_dbfs","whisper_threads_max")
         number(s,"whisper_vad_dbfs",-55,-25);integer(s,"whisper_threads_max",1,6)

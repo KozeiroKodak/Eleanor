@@ -21,7 +21,7 @@ final class AnswerRouter {
     }
     private static boolean has(String s,String pattern){return Pattern.compile(pattern).matcher(s).find();}
     static Answer route(String question,ZonedDateTime now){
-        String s=normalize(question);
+        String s=normalize(question).replaceFirst("^(?:eleanor|eleonor|e leon[oa]r)[,!: ]+", "").trim();
         if(s.isEmpty())return null;
         // Only current information is blocked. General questions (e.g. how rain forms)
         // still go to the language model.

@@ -1,11 +1,11 @@
 {
   "schema": 1,
-  "revision": 3,
-  "min_core": 8,
+  "revision": 4,
+  "min_core": 10,
   "modules": {
     "brain": {
-      "version": 1,
-      "prompt": "Responda somente à pergunta abaixo, em português brasileiro. Seja breve. Não invente fatos. Se não souber, diga que não sabe. Não se apresente sem ser perguntada."
+      "version": 2,
+      "prompt": "Responda em português brasileiro. Seja breve e precisa. Não invente fatos; se não souber, diga. Só se apresente se perguntarem."
     },
     "eyes": {
       "version": 1,
@@ -23,7 +23,7 @@
       "alternate_ms": 8000
     },
     "voice": {
-      "version": 3,
+      "version": 4,
       "listen_ms": 18000,
       "rate": 1,
       "pitch": 1,
@@ -31,7 +31,10 @@
       "end_silence_ms": 1600,
       "confidence_min": 0.75,
       "whisper_vad_dbfs": -43,
-      "whisper_threads_max": 4
+      "whisper_threads_max": 4,
+      "vad_threshold": 0.55,
+      "barge_threshold": 0.85,
+      "audio_filters": 1
     },
     "knowledge": {
       "version": 1,

@@ -26,5 +26,16 @@ class ContentTests(unittest.TestCase):
         with self.assertRaises(ValueError):m["validate"](d)
     def test_legacy_voice_compatibility(self):
         d=copy.deepcopy(self.data);d["min_core"]=7;d["revision"]-=1;d["modules"]["voice"]["version"]-=1
-        for k in ("whisper_vad_dbfs","whisper_threads_max"):d["modules"]["voice"].pop(k)
+        for k in ("whisper_vad_dbfs","whisper_threads_max","vad_threshold","barge_threshold","audio_filters"):d["modules"]["voice"].pop(k)
+        m["validate"](d);m["upgrade"](d,self.data)
+
+    def test_neural_parameters(self):
+        for key,value in (("vad_threshold",1.1),("barge_threshold",0.2),("audio_filters",2)):
+            d=copy.deepcopy(self.data);d["modules"]["voice"][key]=value
+            with self.assertRaises(ValueError):m["validate"](d)
+        d=copy.deepcopy(self.data);d["min_core"]=9
+        with self.assertRaises(ValueError):m["validate"](d)
+    def test_previous_r3_compatible(self):
+        d=copy.deepcopy(self.data);d["min_core"]=8;d["revision"]=3;d["modules"]["voice"]["version"]=3;d["modules"]["brain"]["version"]=1;d["modules"]["brain"]["prompt"]="Responda somente à pergunta abaixo, em português brasileiro. Seja breve. Não invente fatos. Se não souber, diga que não sabe. Não se apresente sem ser perguntada."
+        for k in ("vad_threshold","barge_threshold","audio_filters"):d["modules"]["voice"].pop(k)
         m["validate"](d);m["upgrade"](d,self.data)
