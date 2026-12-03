@@ -142,3 +142,12 @@ class ContentTests(unittest.TestCase):
         with self.assertRaises(ValueError):m["validate"](d)
         d["min_core"]=24;d["modules"]["integrations"]["live_phrases"]=[".*"]
         with self.assertRaises(ValueError):m["validate"](d)
+
+    def test_vision_performance_modular_and_bounded(self):
+        d=copy.deepcopy(self.data);d["revision"]+=1;d["modules"]["vision"]["version"]+=1
+        d["modules"]["vision"]["performance"]["eyes_fps"]=45
+        m["upgrade"](self.data,d)
+        d["min_core"]=24
+        with self.assertRaises(ValueError):m["validate"](d)
+        d["min_core"]=25;d["modules"]["vision"]["performance"]["eyes_fps"]=120
+        with self.assertRaises(ValueError):m["validate"](d)

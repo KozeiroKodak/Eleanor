@@ -102,7 +102,14 @@ def validate(d):
     e=m["eyes"];keys(e,"version","smoothing","blink_ms","hold_ms","travel_x","travel_y","color")
     number(e,"smoothing",.08,.5);integer(e,"blink_ms",2000,15000);integer(e,"hold_ms",500,5000)
     number(e,"travel_x",.1,.65);number(e,"travel_y",.1,.55);string(e,"color",7,7);require(re.fullmatch("#[0-9a-fA-F]{6}",e["color"]),"invalid color")
-    v=m["vision"];keys(v,"version","interval_ms","face_hold_ms","alternate_ms");integer(v,"interval_ms",200,2000);integer(v,"face_hold_ms",500,5000);integer(v,"alternate_ms",4000,30000)
+    v=m["vision"]
+    if "performance" in v:
+        require(d["min_core"]>=25,"performance needs core 25");integer(v,"version",2,2100000000)
+        keys(v,"version","interval_ms","face_hold_ms","alternate_ms","performance")
+        p=v["performance"];keys(p,"eyes_fps","reduced_fps","idle_ms","voice_ms","busy_ms","capture_fps","camera_width","metrics_ms")
+        for k,lo,hi in (("eyes_fps",30,60),("reduced_fps",15,30),("idle_ms",300,2000),("voice_ms",200,2000),("busy_ms",500,2000),("capture_fps",5,30),("camera_width",480,640),("metrics_ms",1000,5000)): integer(p,k,lo,hi)
+    else: keys(v,"version","interval_ms","face_hold_ms","alternate_ms")
+    integer(v,"interval_ms",200,2000);integer(v,"face_hold_ms",500,5000);integer(v,"alternate_ms",4000,30000)
     s=m["voice"]
     extended=any(k in s for k in ("start_silence_ms","end_silence_ms","confidence_min"))
     whisper=any(k in s for k in ("whisper_vad_dbfs","whisper_threads_max"))

@@ -8,6 +8,7 @@ final class ModuleConfig {
     final boolean plainGemma,cognitiveRetry;final int memoryTurns;
     final float smoothing,travelX,travelY,rate,pitch,confidenceMin,whisperVadDb,vadThreshold,bargeThreshold;
     final boolean audioFilters;
+    final VisionPerformance performance;
     final int blinkMs,holdMs,color,intervalMs,faceHoldMs,alternateMs,listenMs,startSilenceMs,endSilenceMs,whisperThreadsMax;
     final Map<String,String> knowledge;final JSONObject data;final UiSpec ui;final RuntimeSpec runtime;final IntegrationSpec integrations;final ModelCatalog modelCatalog;
     private ModuleConfig(JSONObject d)throws JSONException{
@@ -34,7 +35,13 @@ final class ModuleConfig {
         smoothing=number(e,"smoothing",.08,.5);blinkMs=integer(e,"blink_ms",2000,15000);holdMs=integer(e,"hold_ms",500,5000);
         travelX=number(e,"travel_x",.1,.65);travelY=number(e,"travel_y",.1,.55);
         String c=string(e,"color",7,7);if(!c.matches("#[0-9a-fA-F]{6}"))throw new JSONException("Cor inválida");color=(int)(0xff000000L|Long.parseLong(c.substring(1),16));
-        JSONObject v=m.getJSONObject("vision");keys(v,"version","interval_ms","face_hold_ms","alternate_ms");
+        JSONObject v=m.getJSONObject("vision");
+        if(v.has("performance")){
+            if(minCore<25||integer(v,"version",2,2100000000)<2)throw new JSONException("Desempenho requer core 25");
+            keys(v,"version","interval_ms","face_hold_ms","alternate_ms","performance");JSONObject a=v.getJSONObject("performance");
+            keys(a,"eyes_fps","reduced_fps","idle_ms","voice_ms","busy_ms","capture_fps","camera_width","metrics_ms");
+            performance=new VisionPerformance(integer(a,"eyes_fps",30,60),integer(a,"reduced_fps",15,30),integer(a,"idle_ms",300,2000),integer(a,"voice_ms",200,2000),integer(a,"busy_ms",500,2000),integer(a,"capture_fps",5,30),integer(a,"camera_width",480,640),integer(a,"metrics_ms",1000,5000));
+        }else{keys(v,"version","interval_ms","face_hold_ms","alternate_ms");performance=VisionPerformance.defaults();}
         intervalMs=integer(v,"interval_ms",200,2000);faceHoldMs=integer(v,"face_hold_ms",500,5000);alternateMs=integer(v,"alternate_ms",4000,30000);
         JSONObject s=m.getJSONObject("voice");
         boolean extended=s.has("start_silence_ms")||s.has("end_silence_ms")||s.has("confidence_min");

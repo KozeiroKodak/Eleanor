@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "revision": 16,
-  "min_core": 24,
+  "revision": 17,
+  "min_core": 25,
   "modules": {
     "brain": {
       "version": 5,
@@ -20,10 +20,20 @@
       "color": "#52dcff"
     },
     "vision": {
-      "version": 1,
+      "version": 2,
       "interval_ms": 200,
       "face_hold_ms": 1500,
-      "alternate_ms": 8000
+      "alternate_ms": 8000,
+      "performance": {
+        "eyes_fps": 60,
+        "reduced_fps": 30,
+        "idle_ms": 500,
+        "voice_ms": 333,
+        "busy_ms": 1000,
+        "capture_fps": 15,
+        "camera_width": 480,
+        "metrics_ms": 1000
+      }
     },
     "voice": {
       "version": 4,
