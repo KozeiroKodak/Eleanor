@@ -632,7 +632,7 @@ public final class MainActivity extends Activity {
         final Models.Quant researchModel=selected;
         final long researchStart=android.os.SystemClock.elapsedRealtime();
         final SharedPreferences researchPrefs=OnlineResearch.prefs(this);
-        final boolean verifyRequired=VerificationPolicy.requiresEvidence(question)&&!SearchPolicy.weather(question);
+        final boolean verifyRequired=VerificationPolicy.requiresEvidence(question)&&!SearchPolicy.live(question)&&!SearchPolicy.weather(question);
         final boolean permitted=OnlineResearch.allowed(researchPrefs)&&OnlineResearch.network(this,researchPrefs)&&!SearchPolicy.sensitive(question);
         String researchNotice=permitted?ResearchSpeech.started(researchLanguage,SessionPolicy.technical(question)||question.length()>180):ResearchSpeech.failed(researchLanguage);
         result.setText(researchNotice);if(spoken&&robotOn){eyes.state("thinking");robotStatus.setText(researchNotice);}

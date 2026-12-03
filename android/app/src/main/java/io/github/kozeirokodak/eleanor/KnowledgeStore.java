@@ -39,7 +39,7 @@ final class KnowledgeStore extends SQLiteOpenHelper {
         if(!EvidenceSupervisor.reusableQuestion(query))return null;
         expireDue(now);
         Item best=null;
-        try(Cursor c=getReadableDatabase().rawQuery("SELECT id,subject,claim,scope,language,origin,status,model,created_at,updated_at,valid_until,use_count FROM knowledge_items WHERE subject=? AND language=? AND version=? AND scope='source_quote' AND status='supported' AND valid_until>? ORDER BY updated_at DESC LIMIT 1",new String[]{EvidenceSupervisor.key(query),LanguagePolicy.orDefault(language),EvidenceSupervisor.POLICY,Long.toString(now)})){if(c.moveToFirst())best=item(c);}
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT id,subject,claim,scope,language,origin,status,model,created_at,updated_at,valid_until,use_count FROM knowledge_items WHERE subject=? AND language=? AND version=? AND scope='source_quote' AND status='supported' AND updated_at<=? AND valid_until>? ORDER BY updated_at DESC LIMIT 1",new String[]{EvidenceSupervisor.key(query),LanguagePolicy.orDefault(language),EvidenceSupervisor.POLICY,Long.toString(now),Long.toString(now)})){if(c.moveToFirst())best=item(c);}
         if(best!=null){
             // A deleted quotation cannot be returned even when another subject held it.
             if(blocked(getReadableDatabase(),best.id,best.claim))return null;
@@ -87,7 +87,7 @@ final class KnowledgeStore extends SQLiteOpenHelper {
         }finally{db.endTransaction();}
     }
     synchronized boolean applyRevalidation(String id,EvidenceSupervisor.Assessment a,String model,long now){
-        if(a==null||!a.promotable())return false;
+        if(!learningEnabled()||a==null||!a.promotable())return false;
         SQLiteDatabase db=getWritableDatabase();db.beginTransaction();try{
             String subject,language;
             try(Cursor c=db.rawQuery("SELECT subject,language FROM knowledge_items WHERE id=?",new String[]{id})){if(!c.moveToFirst())return false;subject=c.getString(0);language=c.getString(1);}
