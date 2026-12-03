@@ -19,7 +19,7 @@ final class LocalVoice {
     interface Listener{void state(String state,String detail);void partial(String text);void heard(VoiceTranscript transcript,String diagnostics);void spoken();void interrupted();void audioNotice(String detail);}
     private final Handler main=new Handler(Looper.getMainLooper());
     private static final ExecutorService worker=Executors.newSingleThreadExecutor();
-    private final Context context;
+    private final Context context;private final String sessionMode;
     private static final ScheduledExecutorService GUARD=Executors.newSingleThreadScheduledExecutor();
     private AtomicBoolean whisperCancel;
     private Model cachedVosk;private String voskPath="";
@@ -27,7 +27,7 @@ final class LocalVoice {
     private void releaseWhisper(){try{WhisperEngine.release();}catch(LinkageError ignored){}}
     void releaseIdle(){worker.execute(()->{releaseVosk();releaseWhisper();});}
     private Model voskModel(String path){if(cachedVosk!=null&&!voskPath.equals(path))releaseVosk();if(cachedVosk==null){cachedVosk=new Model(path);voskPath=path;}return cachedVosk;}
-    private boolean retainSpeech(){return !closed&&DeviceStats.retain(context,cfg.runtime,cfg.runtime.reserveMiB);}
+    private boolean retainSpeech(){return !closed&&DeviceStats.retain(context,cfg.runtime,sessionMode,cfg.runtime.reserveMiB);}
     private final File files;private final Listener listener;private final ModuleConfig cfg;
     private volatile int epoch;
     private volatile AudioRecord recorder;
@@ -44,8 +44,8 @@ final class LocalVoice {
     boolean isActive(){return active;}
     boolean canFinish(){return listening;}
     void finish(){if(listening)finishRequested=true;}
-    LocalVoice(Context c,ModuleConfig cfg,Listener l){
-        this.cfg=cfg;context=c.getApplicationContext();
+    LocalVoice(Context c,ModuleConfig cfg,String mode,Listener l){
+        this.sessionMode=mode;this.cfg=cfg;context=c.getApplicationContext();
         files=c.getFilesDir();listener=l;
         tts=new TextToSpeech(c,status->main.post(()->{
             if(closed||status!=TextToSpeech.SUCCESS||tts==null)return;

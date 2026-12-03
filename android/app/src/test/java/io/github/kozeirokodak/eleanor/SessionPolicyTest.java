@@ -9,6 +9,11 @@ public class SessionPolicyTest{
    assertFalse(SessionPolicy.retain("economy",9999,false,0,false,1200));
    assertFalse(SessionPolicy.retain("continuous",9999,false,2,false,1200));
    assertFalse(SessionPolicy.retain("adaptive",1100,false,0,false,1200));
+   assertEquals(1,SessionPolicy.slots("adaptive",7377,2500,false,0,false,1200,1000,false));
+   assertEquals(2,SessionPolicy.slots("continuous",7377,4200,false,0,false,1200,1000,false));
+   assertEquals(1,SessionPolicy.slots("continuous",7377,4200,false,3,false,1200,1000,false));
+   assertEquals(2100,SessionPolicy.effectiveAvailable(1300,800,1200,false,0));
+   assertEquals(900,SessionPolicy.effectiveAvailable(900,800,1200,false,0));
    assertTrue(SessionPolicy.compactResearch("Qual o placar do jogo do Grêmio?"));
    assertFalse(SessionPolicy.compactResearch("Compare o código Python"));
  }

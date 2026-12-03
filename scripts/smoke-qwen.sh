@@ -15,3 +15,5 @@ if ! [[ -f "$file" ]] || ! echo "${model[1]}  $file" | sha256sum -c -; then
   mv "$tmp/qwen.gguf" "$file"
 fi
 "$bin" "$file" qwen
+
+if [[ -f "$dir/gemma-q4.gguf" ]]; then "$bin" "$dir/gemma-q4.gguf" "$file" switch; fi

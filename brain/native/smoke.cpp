@@ -2,6 +2,23 @@
 #include <iostream>
 #include <string>
 int main(int argc,char** argv) {
+    if(argc==4&&std::string(argv[3])=="switch"){
+        std::atomic<bool> stop(false);
+        try{
+            Profile a;a.context=512;a.batch=32;a.limit=24;a.threads=2;a.batch_threads=2;a.keep=true;
+            Profile b=a;b.qwen=true;
+            configure_cache(2);
+            auto first=generate(argv[1],"Diga olá.",a,stop);
+            auto second=generate(argv[2],"Diga olá.",b,stop);
+            auto back=generate(argv[1],"Diga olá.",a,stop);
+            if(first.cached||second.cached||!back.cached||cached_paths().find(argv[2])==std::string::npos)return 1;
+            configure_cache(1);
+            auto q=generate(argv[2],"Diga olá.",b,stop);
+            if(!q.cached||cached_paths()!=argv[2])return 1;
+            release_model();
+            std::cout<<"Multi-model LRU switch passed\n";return cached_paths().empty()?0:1;
+        }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}
+    }
     if(argc!=2&&argc!=3)return 2;
     const bool qwen=argc==3&&std::string(argv[2])=="qwen";
     if(argc==3&&!qwen)return 2;

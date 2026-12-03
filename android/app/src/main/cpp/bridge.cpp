@@ -21,6 +21,10 @@ extern "C" JNIEXPORT void JNICALL
 Java_io_github_kozeirokodak_eleanor_NativeEngine_cancel(JNIEnv*,jclass){cancelled.store(true);}
 extern "C" JNIEXPORT void JNICALL
 Java_io_github_kozeirokodak_eleanor_NativeEngine_releaseNative(JNIEnv*,jclass){release_model();}
+extern "C" JNIEXPORT void JNICALL
+Java_io_github_kozeirokodak_eleanor_NativeEngine_configureNative(JNIEnv*,jclass,jint slots){configure_cache(slots);}
+extern "C" JNIEXPORT jbyteArray JNICALL
+Java_io_github_kozeirokodak_eleanor_NativeEngine_cachedPaths(JNIEnv* env,jclass){return to_bytes(env,cached_paths());}
 extern "C" JNIEXPORT jbyteArray JNICALL
 Java_io_github_kozeirokodak_eleanor_NativeEngine_runNative(JNIEnv* env,jclass,jbyteArray path,jbyteArray prompt,jbyteArray policy,jint threads,jint bt,jint context,jint batch,jint limit,jboolean keep,jboolean qwen,jboolean plainGemma,jobject progress) {
     try {

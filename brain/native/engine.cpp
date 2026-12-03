@@ -6,6 +6,7 @@
 #include <mutex>
 #include <stdexcept>
 #include <vector>
+#include <list>
 
 using Clock = std::chrono::steady_clock;
 static long elapsed(Clock::time_point t) {
@@ -14,17 +15,28 @@ static long elapsed(Clock::time_point t) {
 static bool abort_cb(void* p) { return static_cast<std::atomic<bool>*>(p)->load(); }
 static std::once_flag init;
 using ModelPtr=std::unique_ptr<llama_model,decltype(&llama_model_free)>;
-static ModelPtr cached_model(nullptr,llama_model_free);
-static std::string cached_path;
 using ContextPtr=std::unique_ptr<llama_context,decltype(&llama_free)>;
-static ContextPtr cached_context(nullptr,llama_free);
-static std::vector<llama_token> cached_tokens;
-static int cached_ctx=0,cached_batch=0;
-static void clear_cache(){cached_context.reset();cached_tokens.clear();cached_ctx=0;cached_batch=0;cached_model.reset();cached_path.clear();}
+struct CacheEntry {
+    std::string path;
+    ModelPtr model{nullptr,llama_model_free};
+    ContextPtr context{nullptr,llama_free};
+    std::vector<llama_token> tokens;
+    int ctx=0,batch=0;
+};
+static std::list<CacheEntry> cache; // MRU first; contexts are destroyed before their model.
+static int capacity=1;
 static std::mutex engine_mutex;
-void release_model() {
+void release_model(){
     std::lock_guard<std::mutex> lock(engine_mutex);
-    clear_cache();
+    cache.clear();
+}
+void configure_cache(int slots){
+    std::lock_guard<std::mutex> lock(engine_mutex);
+    capacity=std::clamp(slots,1,2); // Evict after extracting the requested model.
+}
+std::string cached_paths(){
+    std::lock_guard<std::mutex> lock(engine_mutex);
+    std::string s;for(auto& x:cache){if(!s.empty())s+='\n';s+=x.path;}return s;
 }
 Result generate(const std::string& path,const std::string& user,Profile p,std::atomic<bool>& cancelled,Progress progress,const std::string& policy) {
     std::lock_guard<std::mutex> lock(engine_mutex);
@@ -38,15 +50,19 @@ Result generate(const std::string& path,const std::string& user,Profile p,std::a
     mp.n_gpu_layers=0; mp.use_mmap=true; mp.use_mlock=false;
     mp.progress_callback=[](float,void* data){return !static_cast<std::atomic<bool>*>(data)->load();};
     mp.progress_callback_user_data=&cancelled;
-    const bool hit=cached_model && cached_path==path;
-    if(!hit)clear_cache();
+    auto entry=std::find_if(cache.begin(),cache.end(),[&](const CacheEntry& c){return c.path==path;});
+    const bool hit=entry!=cache.end();
     ModelPtr model(nullptr,llama_model_free);
     ContextPtr ctx(nullptr,llama_free);
     std::vector<llama_token> prior;
-    int prior_ctx=cached_ctx,prior_batch=cached_batch;
-    if(hit){ctx=std::move(cached_context);prior=std::move(cached_tokens);cached_ctx=0;cached_batch=0;}
-    if(hit) { model=std::move(cached_model);cached_path.clear(); }
-    else model.reset(llama_model_load_from_file(path.c_str(),mp));
+    int prior_ctx=0,prior_batch=0;
+    if(hit){
+        model=std::move(entry->model);ctx=std::move(entry->context);prior=std::move(entry->tokens);
+        prior_ctx=entry->ctx;prior_batch=entry->batch;cache.erase(entry);
+    }
+    if(!p.keep)cache.clear();
+    else while((int)cache.size()>=capacity)cache.pop_back();
+    if(!hit)model.reset(llama_model_load_from_file(path.c_str(),mp));
     if (!model) throw std::runtime_error(cancelled.load()?"Cancelled":"Cannot load GGUF");
     const auto load=elapsed(start);
     if (cancelled.load()) throw std::runtime_error("Cancelled");
@@ -128,8 +144,7 @@ Result generate(const std::string& path,const std::string& user,Profile p,std::a
     if (result.text.empty()) throw std::runtime_error("Model produced no text");
     if(progress)progress(result.text);
     if(p.keep&&!cancelled.load()){
-        cached_context=std::move(ctx);cached_tokens=tokens;cached_ctx=chosen_ctx;cached_batch=p.batch;
-        cached_model=std::move(model);cached_path=path;
+        cache.emplace_front();auto& saved=cache.front();saved.path=path;saved.model=std::move(model);saved.context=std::move(ctx);saved.tokens=std::move(tokens);saved.ctx=chosen_ctx;saved.batch=p.batch;
     }else ctx.reset();
     return result;
 }

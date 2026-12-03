@@ -4,8 +4,8 @@
   "min_core": 27,
   "modules": {
     "brain": {
-      "version": 5,
-      "prompt": "Responda em português brasileiro. Seja breve e precisa. Não invente fatos; se não souber, diga. Só se apresente se perguntarem.",
+      "version": 6,
+      "prompt": "Responda em português brasileiro. Você é a Eleonor. Seja breve e precisa. Não invente fatos; se não souber, diga. Se precisar consultar informações externas ou atuais, responda apenas PESQUISA_NECESSARIA. Só se apresente se perguntarem.",
       "plain_gemma": 0,
       "retry": 1,
       "memory_turns": 1

@@ -24,6 +24,14 @@ public class CognitiveTurnTest {
         assertTrue(CognitiveTurn.acceptRecovery("Seis lados.","Quantos lados tem um hexágono?","Quantos lados tem um hexágono?"));
         assertFalse(CognitiveTurn.acceptRecovery("Não sei.","Como chove?","Como chove?"));
     }
+    @Test public void sharedVoiceDialogue(){
+        CognitiveTurn c=new CognitiveTurn();c.rememberDialogue("O que é Arduino?","Uma placa.",100,"eleonor-session",19,true);
+        assertTrue(c.contextualize("Me explique sensores",110,"eleonor-session",19,true,true).contains("Arduino"));
+        assertEquals("Me explique sensores",c.contextualize("Me explique sensores",110,"other",19,true,true));
+        assertTrue(CognitiveTurn.wantsResearch("PESQUISA_NECESSARIA"));
+        assertFalse(CognitiveTurn.wantsResearch("Não é PESQUISA_NECESSARIA"));
+        c.clear();assertEquals("Me explique sensores",c.contextualize("Me explique sensores",110,"eleonor-session",19,true,true));
+    }
     @Test public void memoryIsBoundedAndIsolated(){
         CognitiveTurn c=new CognitiveTurn();
         c.remember("O que é Arduino?",null,100,"Q4",8,true);

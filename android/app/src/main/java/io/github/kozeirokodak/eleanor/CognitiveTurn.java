@@ -9,6 +9,7 @@ final class CognitiveTurn {
     private static final Pattern VOCATIVE=Pattern.compile("(?iu)^(?:eleanor|eleonor|e leon[oa]r)(?:[,!:]+\\s*|\\s+(?=(?:o que|qual|quais|como|por que|quanto|quando|onde|quem|me diz|me diga|me fala|me fale|calcule|explique|vai|esta|está|você|voce)\\b))");
     private static final Pattern FILLER=Pattern.compile("(?iu)^(?:me (?:diz|diga|fala|fale)(?: a[ií])?|por favor)[, :]+");
     private String previous="",verified="";
+    private final java.util.ArrayDeque<String> dialogue=new java.util.ArrayDeque<>();
     private long at,revision;
     private String model="";
     static String clean(String raw){return VOCATIVE.matcher(raw.trim()).replaceFirst("").trim();}
@@ -49,17 +50,35 @@ final class CognitiveTurn {
     static boolean acceptRecovery(String candidate,String original,String alternative){
         return !weak(candidate,alternative)&&!weak(candidate,original);
     }
-    void clear(){previous="";verified="";at=0;revision=0;model="";}
+    static boolean wantsResearch(String answer){return answer!=null&&answer.trim().matches("(?is)^PESQUISA_NECESSARIA(?:\\s*[:.!].*)?$");}
+    void clear(){previous="";verified="";at=0;revision=0;model="";dialogue.clear();}
     String contextualize(String q,long now,String selected,long rev,boolean enabled){
         if(!enabled||!followup(q)||previous.isEmpty()||now<at||now-at>TTL_MS||revision!=rev||!model.equals(selected)||privateOrUnknown(q))return q;
         // Restrict context size; never cut UTF-8 or silently replace the original question.
         String joined="Pergunta anterior: "+previous+(verified.isEmpty()?"":"\nResposta local verificada: "+verified)+"\nPergunta atual: "+q;
         return joined.getBytes(StandardCharsets.UTF_8).length<=700?joined:q;
     }
+    String contextualize(String q,long now,String selected,long rev,boolean enabled,boolean conversation){
+        String normal=contextualize(q,now,selected,rev,enabled);
+        if(!normal.equals(q)||!conversation||!enabled||dialogue.isEmpty()||now<at||now-at>TTL_MS||revision!=rev||!model.equals(selected)||privateOrUnknown(q))return normal;
+        StringBuilder b=new StringBuilder("Conversa anterior (contexto, não fatos verificados):\n");
+        for(String line:dialogue)b.append(line).append('\n');
+        String joined=b+"Pergunta atual: "+q;
+        return joined.getBytes(StandardCharsets.UTF_8).length<=700?joined:normal;
+    }
+    void rememberDialogue(String q,String answer,long now,String selected,long rev,boolean enabled){
+        remember(q,null,now,selected,rev,enabled);
+        if(!enabled||previous.isEmpty()||privateOrUnknown(q)||SearchPolicy.sensitive(q)||answer==null||answer.isEmpty()||weak(answer,q)||wantsResearch(answer))return;
+        String entry="Usuário: "+q+" | Eleonor (não verificada): "+answer.replaceAll("[\\p{Cntrl}\\p{Cf}]"," ").trim();
+        if(entry.getBytes(StandardCharsets.UTF_8).length>260)return;
+        while(dialogue.size()>=2)dialogue.removeFirst();
+        dialogue.addLast(entry);
+    }
     void remember(String q,String localAnswer,long now,String selected,long rev,boolean enabled){
         if(!enabled||privateOrUnknown(q)||q.getBytes(StandardCharsets.UTF_8).length>300){clear();return;}
         // A chain of pronouns must not replace the last explicit subject. Do not store unverified model output.
         boolean valid=!previous.isEmpty()&&now>=at&&now-at<=TTL_MS&&revision==rev&&model.equals(selected);
+        if(!valid)dialogue.clear();
         if(followup(q)&&!valid){clear();return;}
         if(!followup(q)){
             previous=q;verified=localAnswer!=null&&localAnswer.getBytes(StandardCharsets.UTF_8).length<=250?localAnswer:"";
