@@ -31,14 +31,14 @@ final class Models {
         File tmp=File.createTempFile("model-", ".part",dir);
         try {
             MessageDigest md=MessageDigest.getInstance("SHA-256");
-            long total=0;
+            long total=0,nextSpaceCheck=8L*1048576;
             try (FileOutputStream out=new FileOutputStream(tmp)) {
                 byte[] buffer=new byte[65536]; int n;
                 while ((n=in.read(buffer))!=-1) {
                     if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException("Importacao cancelada");
                     total+=n;
                     if(total>max)throw new IOException("Arquivo maior que o catálogo permite");
-                    if(dir.getUsableSpace()<16L*1048576)throw new IOException("Espaço insuficiente durante importação");
+                    if(total>=nextSpaceCheck){if(dir.getUsableSpace()<16L*1048576)throw new IOException("Espaço insuficiente durante importação");nextSpaceCheck=total+8L*1048576;}
                     md.update(buffer,0,n); out.write(buffer,0,n);
                 }
                 out.getFD().sync();

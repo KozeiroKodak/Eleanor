@@ -75,7 +75,7 @@ final class CognitiveTurn {
         dialogue.addLast(entry);
     }
     void remember(String q,String localAnswer,long now,String selected,long rev,boolean enabled){
-        if(!enabled||privateOrUnknown(q)||q.getBytes(StandardCharsets.UTF_8).length>300){clear();return;}
+        if(!enabled||privateOrUnknown(q)||SearchPolicy.sensitive(q)||q.getBytes(StandardCharsets.UTF_8).length>300){clear();return;}
         // A chain of pronouns must not replace the last explicit subject. Do not store unverified model output.
         boolean valid=!previous.isEmpty()&&now>=at&&now-at<=TTL_MS&&revision==rev&&model.equals(selected);
         if(!valid)dialogue.clear();

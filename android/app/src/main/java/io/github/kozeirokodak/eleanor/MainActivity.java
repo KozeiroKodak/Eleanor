@@ -45,7 +45,7 @@ public final class MainActivity extends Activity {
         if(sample){
             PowerManager pm=(PowerManager)getSystemService(POWER_SERVICE);
             int thermal=pm.getCurrentThermalStatus();
-            visionLimited=thermal>=3||pm.isPowerSaveMode();visionCritical=thermal>=4;
+            visionLimited=thermal>=3||pm.isPowerSaveMode()||"economy".equals(sessionMode());visionCritical=thermal>=4;
         }
         boolean thinking=(inference&&!researchActive)||localResearchAnalysis||"thinking".equals(voiceState);
         if(sample&&!inference&&!busy&&!keepFor(0)){if(!NativeEngine.resident().isEmpty())releaseLater();if(voice!=null&&!voice.isActive())voice.releaseIdle();}
@@ -164,7 +164,7 @@ public final class MainActivity extends Activity {
         whisperImport=button(options,"Importar Whisper",v->pickCatalogSpeech());
         TextView voiceHelp=new TextView(this);voiceHelp.setText("Audição offline: Vosk ou Whisper. Síntese: voz pt-BR do Android.");options.addView(voiceHelp);
         preference(options,"Conferir toda transcrição antes de enviar","reviewSpeech",true);
-        audioFiltersSetting=preference(options,"Filtros de áudio (AEC/NS)","audioFilters",true);
+        audioFiltersSetting=preference(options,"Filtros de áudio (AEC/NS + DSP)","audioFilters",true);
         bargeSetting=preference(options,"Interrupção por voz (experimental)","bargeIn",false);
         TextView bargeHelp=new TextView(this);bargeHelp.setText("A interrupção por voz exige cancelamento de eco ativo. Desative se a Eleonor interromper a própria fala.");options.addView(bargeHelp);
 
@@ -292,7 +292,10 @@ public final class MainActivity extends Activity {
     private String installedVersion(){try{return getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(Exception e){return "?";}}
     private void refresh(){
         boolean ready=Models.file(dir,selected).isFile();
-        status.setText("Versão "+installedVersion()+"\n"+(modules==null?"Conteúdo padrão":modules.label())+"\n"+selected.label+" | "+(ready?"Importado":"Importe o GGUF correspondente")+"\n"+ram()+"\nABI: "+String.join(", ",Build.SUPPORTED_ABIS)+"\n"+profile().label()+"\n"+lastBrainReason+" | Perfil "+sessionMode()+" | "+(NativeEngine.resident().isEmpty()?"Standby":"Residentes: "+NativeEngine.residentCount()+" · "+new File(NativeEngine.resident()).getName()));
+        StringBuilder engines=new StringBuilder();for(Models.Quant q:config().modelCatalog.models()){
+            File file=Models.file(dir,q);engines.append("\n").append(q.label).append(": ").append(!file.isFile()?"não importado":NativeEngine.isResident(file.getAbsolutePath())?"residente":"standby (arquivo)");
+        }
+        status.setText("Versão "+installedVersion()+"\n"+(modules==null?"Conteúdo padrão":modules.label())+"\n"+selected.label+" | "+(ready?"Importado":"Importe o GGUF correspondente")+"\n"+ram()+"\nABI: "+String.join(", ",Build.SUPPORTED_ABIS)+"\n"+profile().label()+"\n"+lastBrainReason+" | Perfil "+sessionMode()+" | "+(NativeEngine.resident().isEmpty()?"Standby":"Residentes: "+NativeEngine.residentCount()+" · "+new File(NativeEngine.resident()).getName())+engines);
         import4.setEnabled(!busy); import8.setEnabled(!busy); importQwen.setEnabled(!busy); importCatalog.setEnabled(!busy); choose.setEnabled(!busy); run.setEnabled(!busy);
         stop.setText(otaDownloading?"Pausar download OTA":"Cancelar inferência");stop.setEnabled(inference||(otaDownloading&&!otaPause));stop.setVisibility(inference||otaDownloading?View.VISIBLE:View.GONE);
         ota.setEnabled(!busy);power.setEnabled(!busy);voiceImport.setEnabled(!busy);whisperImport.setEnabled(!busy);
@@ -455,7 +458,7 @@ public final class MainActivity extends Activity {
             String m=researchTrace.answer();result.setText("Fonte: histórico local de operações\n\n"+m);if(spoken&&robotOn){robotAnswer.setText(m);if(voice!=null)voice.speak(m);}return;
         }
         researchTrace.clear();
-        if(autoBrain){
+        if(autoBrain&&!remoteAlreadyTried){
             Models.Quant next=SessionPolicy.choose(cfg.modelCatalog.models(),selected,dir,original,spoken,m->profileFor(m).allowed);
             lastBrainReason=next.id.equals(selected.id)?"Automático: mantém "+next.label:"Automático: "+selected.label+" → "+next.label;
             selected=next;
@@ -553,7 +556,7 @@ public final class MainActivity extends Activity {
                 return;
             }
             if(cancelRequested||destroyed||!foreground){try{NativeEngine.release();}catch(LinkageError ignored){}}
-            runOnUiThread(()->{if(destroyed)return; inference=false; endSampling(); busy=false; if(foreground&&!cancelRequested&&!answer.startsWith("Falha de inferência:")&&(!spoken||robotOn&&turn==robotGeneration)){researchTrace.record(ResearchTrace.Status.LOCAL);cognition.rememberDialogue(original,CognitiveTurn.body(answer),android.os.SystemClock.elapsedRealtime(),modelKey,cfg.revision,remember);} result.setText("Fonte: "+chosen.label+" local — resposta não verificada\n"+answer+"\n\n"+p.label()+"\nPSS máximo amostrado: "+peakPss+" MiB | RAM mínima: "+lowestRam+" MiB\nAntes: "+before+"\nDepois: "+ram());refresh();if(spoken&&robotOn&&turn==robotGeneration){if(answer.startsWith("Falha de inferência:")){eyes.state("idle");robotStatus.setText(answer);hear.setEnabled(true);}else{int split=answer.indexOf("\n\n");String said=split>=0?answer.substring(split+2):answer;robotAnswer.setText(said);if(voice!=null)voice.speak(said);}}if(p.keep&&foreground)scheduleBrainRelease();});
+            runOnUiThread(()->{if(destroyed)return; inference=false; endSampling(); busy=false; if(foreground&&!cancelRequested&&!answer.startsWith("Falha de inferência:")&&(!spoken||robotOn&&turn==robotGeneration)){researchTrace.record(ResearchTrace.Status.LOCAL);cognition.rememberDialogue(original,requested?null:CognitiveTurn.body(answer),android.os.SystemClock.elapsedRealtime(),modelKey,cfg.revision,remember);} result.setText("Fonte: "+chosen.label+" local — resposta não verificada\n"+answer+"\n\n"+p.label()+"\nPSS máximo amostrado: "+peakPss+" MiB | RAM mínima: "+lowestRam+" MiB\nAntes: "+before+"\nDepois: "+ram());refresh();if(spoken&&robotOn&&turn==robotGeneration){if(answer.startsWith("Falha de inferência:")){eyes.state("idle");robotStatus.setText(answer);hear.setEnabled(true);}else{int split=answer.indexOf("\n\n");String said=split>=0?answer.substring(split+2):answer;robotAnswer.setText(said);if(voice!=null)voice.speak(said);}}if(p.keep&&foreground)scheduleBrainRelease();});
         });
     }
     private void researchTurn(String question,boolean spoken,int turn,String fallback){researchTurn(question,spoken,turn,fallback,false,false);}
@@ -616,7 +619,8 @@ public final class MainActivity extends Activity {
                 if(hit.ok)cognition.rememberDialogue(question,hit.text,android.os.SystemClock.elapsedRealtime(),"eleonor-session",researchConfig.revision,researchConfig.memoryTurns>0);
                 String answer=hit.ok?hit.display():(directGeneral?"Gemini não respondeu: ":"Não consegui consultar online: ")+hit.text+(fallback==null?"":"\n\nResposta local não verificada:\n"+CognitiveTurn.body(fallback));
                 String elapsed="Consulta: "+(networkDone-researchStart)+" ms | Análise local: "+(analysisDone-networkDone)+" ms | Total: "+(android.os.SystemClock.elapsedRealtime()-researchStart)+" ms";
-                result.setText("Fonte: "+hit.provider+"\n"+elapsed+(remoteTiming.isEmpty()?"":"\n"+remoteTiming)+"\n\n"+answer);refresh();
+                String detailedTiming=hit.timing.isEmpty()?remoteTiming:hit.timing;
+                result.setText("Fonte: "+hit.provider+"\n"+elapsed+(detailedTiming.isEmpty()?"":"\n"+detailedTiming)+"\n\n"+answer);refresh();
                 if(spoken&&robotOn){robotAnswer.setText(answer);if(voice!=null)voice.speak(hit.ok?hit.text:"Não consegui consultar online. "+hit.text);}
                 if(hit.ok&&!hit.suggestions.isEmpty())showSearchSuggestions(hit.suggestions);
                 scheduleBrainRelease();
@@ -728,7 +732,7 @@ public final class MainActivity extends Activity {
             public void onItemSelected(AdapterView<?> p,View v,int pos,long id){
                 if(!robotOn||p!=speechMode||pos==ModelCatalog.index(choices,speechChoice))return;
                 if(busy||listenPending||confirmingSpeech||(voice!=null&&voice.isActive())){speechMode.setSelection(ModelCatalog.index(choices,speechChoice));return;}
-                speechChoice=choices[pos];getPreferences(0).edit().putString("speechChoice",speechChoice.name()).apply();
+                if(voice!=null)voice.releaseIdle();speechChoice=choices[pos];getPreferences(0).edit().putString("speechChoice",speechChoice.name()).apply();
             }
         });
         refreshRobotSpeech();startVision();
