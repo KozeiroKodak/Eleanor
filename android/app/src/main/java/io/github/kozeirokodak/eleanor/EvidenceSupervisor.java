@@ -1,34 +1,67 @@
 package io.github.kozeirokodak.eleanor;
 
 import java.net.URI;
+import java.text.Normalizer;
 import java.util.*;
 
-/** Validates structured evidence before KnowledgeStore can persist a reusable claim. */
+/** Literal attribution, not a general semantic truth oracle. A model cannot
+ * promote its own synthesis merely by attaching search results.
+ */
 final class EvidenceSupervisor {
     enum Status { SUPPORTED, INCONCLUSIVE, REJECTED }
+    interface SourceReader {String read(String officialMarkdownUrl);}
+    static final String POLICY="official-doc-extract-v2";
+    static final long TTL_MS=24*60*60*1000L;
     static final class Assessment {
         final Status status;final String subject,claim,reason;final List<OnlineResearch.Evidence> evidence;
-        Assessment(Status status,String subject,String claim,String reason,List<OnlineResearch.Evidence> evidence){this.status=status;this.subject=subject;this.claim=claim;this.reason=reason;this.evidence=Collections.unmodifiableList(new ArrayList<>(evidence));}
+        private Assessment(Status status,String subject,String claim,String reason,List<OnlineResearch.Evidence> evidence){this.status=status;this.subject=subject;this.claim=claim;this.reason=reason;this.evidence=Collections.unmodifiableList(new ArrayList<>(evidence));}
         boolean promotable(){return status==Status.SUPPORTED;}
     }
     private EvidenceSupervisor(){}
-    static Assessment assess(String question,OnlineResearch.Result result){
-        if(result==null||!result.ok||result.evidence.isEmpty())return reject(question,"Sem evidência estruturada.");
-        String claim=clean(result.text);
-        if(claim.isEmpty()||claim.length()>2400||SessionContext.unsafe(question)||SessionContext.unsafe(claim)||claim.matches("(?is).*\\b(?:não verificada|nao verificada|possível resposta|possivel resposta|não tenho certeza|nao tenho certeza)\\b.*"))return reject(question,"Conteúdo não verificável ou sensível.");
-        Set<String> urls=new HashSet<>(),evidenceTerms=new HashSet<>();StringBuilder all=new StringBuilder();
-        for(OnlineResearch.Evidence e:result.evidence){
-            if(e.title.isEmpty()||e.excerpt.length()<40||!urls.add(e.url)||!https(e.url))return reject(question,"Fonte inválida.");
-            all.append(' ').append(e.title).append(' ').append(e.excerpt);evidenceTerms.addAll(VerificationPolicy.meaningful(e.title+" "+e.excerpt));
-        }
-        Set<String> claimTerms=VerificationPolicy.meaningful(claim),questionTerms=VerificationPolicy.meaningful(question);
-        int shared=0;for(String term:claimTerms)if(evidenceTerms.contains(term))shared++;
-        int topic=0;for(String term:questionTerms)if(evidenceTerms.contains(term))topic++;
-        if(shared<2||(!questionTerms.isEmpty()&&topic==0)||!numbersSupported(claim,all.toString()))return new Assessment(Status.INCONCLUSIVE,clean(question),claim,"As fontes não sustentam termos ou números suficientes da afirmação.",result.evidence);
-        return new Assessment(Status.SUPPORTED,clean(question),claim,"Evidência estruturada compatível.",result.evidence);
+    static String key(String s){return Normalizer.normalize(s==null?"":s,Normalizer.Form.NFC).trim().replaceAll("\\s+"," ");}
+    static boolean learnableQuestion(String q){return !key(q).isEmpty()&&!SessionContext.unsafe(q)&&!SearchPolicy.sensitive(q)&&!SearchPolicy.live(q)&&!CognitiveTurn.followup(q);}
+    static boolean reusableQuestion(String q){return learnableQuestion(q)&&!SearchPolicy.explicit(q)&&!SearchPolicy.directGemini(q);}
+    static String officialMarkdown(String url){
+        try{
+            URI u=new URI(url);String path=u.getRawPath();
+            if(!"https".equals(u.getScheme())||!"supabase.com".equalsIgnoreCase(u.getHost())||u.getUserInfo()!=null||u.getPort()!=-1||u.getRawQuery()!=null||u.getRawFragment()!=null||path==null||!path.matches("/docs/(?:reference|guides)/[a-zA-Z0-9_-]+(?:/[a-zA-Z0-9_-]+)*(?:\\.md)?"))return "";
+            return "https://supabase.com"+(path.endsWith(".md")?path:path+".md");
+        }catch(Exception e){return "";}
     }
-    private static Assessment reject(String q,String why){return new Assessment(Status.REJECTED,clean(q),"",why,Collections.emptyList());}
-    private static boolean https(String raw){try{URI u=new URI(raw);return "https".equalsIgnoreCase(u.getScheme())&&u.getHost()!=null&&u.getUserInfo()==null;}catch(Exception e){return false;}}
-    private static boolean numbersSupported(String claim,String evidence){java.util.regex.Matcher m=java.util.regex.Pattern.compile("(?<![\\p{L}])\\d+(?:[.,]\\d+)?").matcher(claim);while(m.find())if(!evidence.contains(m.group()))return false;return true;}
-    private static String clean(String s){return s==null?"":s.replaceAll("[\\p{Cntrl}&&[^\\n\\t]]"," ").trim();}
+    static Assessment assess(String question,OnlineResearch.Result result){return assess(question,result,url->"");}
+    static Assessment assess(String question,OnlineResearch.Result result,SourceReader reader){
+        String subject=key(SearchPolicy.query(question));
+        if(!learnableQuestion(question)||!reusableQuestion(subject)||result==null||!result.ok||result.evidence.isEmpty())return reject(subject,"Consulta sem evidência reutilizável.");
+        String candidate=key(result.text).replaceFirst("^Síntese auxiliar \\([A-Za-z0-9_.:/-]{1,120}\\):\\s*","");
+        if(candidate.length()<40||candidate.length()>800||SessionContext.unsafe(candidate))return reject(subject,"Afirmação não elegível para citação direta.");
+        if(Collections.disjoint(VerificationPolicy.meaningful(subject),VerificationPolicy.meaningful(candidate)))return reject(subject,"Trecho sem relação lexical mínima com a pergunta.");
+        // At most one additional fetch, never an arbitrary URL. Similarity only
+        // filters irrelevant notes; it is not used as a proof.
+        for(OnlineResearch.Evidence e:result.evidence){
+            String url=officialMarkdown(e.url);
+            if(url.isEmpty()||!candidate.equals(key(e.excerpt)))continue;
+            String document=reader.read(url);
+            if(!containsParagraph(document,candidate))return inconclusive(subject,"O trecho não foi confirmado diretamente na documentação.");
+            OnlineResearch.Evidence proof=new OnlineResearch.Evidence(1,"Documentação oficial Supabase",url,candidate);
+            return new Assessment(Status.SUPPORTED,subject,candidate,"Citação literal conferida; não confirma afirmações adicionais.",Collections.singletonList(proof));
+        }
+        return inconclusive(subject,"Síntese ou fonte sem confirmação literal independente.");
+    }
+    static boolean containsParagraph(String document,String candidate){
+        if(document==null||document.isEmpty()||document.length()>262144)return false;
+        boolean fenced=false;StringBuilder paragraph=new StringBuilder();
+        for(String line:document.split("\\r?\\n",-1)){
+            String trimmed=line.trim();
+            if(trimmed.startsWith("\u0060\u0060\u0060")||trimmed.startsWith("~~~")){if(!fenced&&matches(paragraph,candidate))return true;paragraph.setLength(0);fenced=!fenced;continue;}
+            if(fenced)continue;
+            if(trimmed.isEmpty()||trimmed.startsWith("#")||trimmed.startsWith(">")||trimmed.startsWith("<")||trimmed.startsWith("|")||trimmed.startsWith("- ")||trimmed.startsWith("* ")||trimmed.matches("\\d+\\. .*")){
+                if(matches(paragraph,candidate))return true;paragraph.setLength(0);continue;
+            }
+            if(paragraph.length()>0)paragraph.append(' ');paragraph.append(trimmed);
+        }
+        return !fenced&&matches(paragraph,candidate);
+    }
+    private static boolean matches(StringBuilder p,String c){return p.length()>0&&key(p.toString()).equals(c);}
+    private static Assessment reject(String q,String why){return new Assessment(Status.REJECTED,key(q),"",why,Collections.emptyList());}
+    private static Assessment inconclusive(String q,String why){return new Assessment(Status.INCONCLUSIVE,key(q),"",why,Collections.emptyList());}
 }
