@@ -76,13 +76,17 @@ public final class SpeechLabActivity extends Activity {
 
     private void complete(VoiceTranscript transcript,String diagnostics){
         long elapsed=Math.max(0,SystemClock.elapsedRealtime()-started);String expected=reference.getText().toString().trim();SpeechMetrics.Result metric=SpeechMetrics.compare(expected,transcript.text);
-        SpeechLabStore.add(this,choice(),LANGUAGES[language.getSelectedItemPosition()],expected,transcript.text,metric,elapsed,diagnostics);
+        boolean saved=SpeechLabStore.add(this,choice(),LANGUAGES[language.getSelectedItemPosition()],expected,transcript.text,metric,elapsed,diagnostics);
         result.setText("Esperado: "+expected+"\nOuvido: "+transcript.text+"\n"+metric.label()+"\nTempo total "+elapsed+" ms\n"+diagnostics);
-        status.setText("Teste concluído. Repita a mesma frase no mesmo ambiente para comparar motores.");busy=false;unlock();renderHistory();
+        status.setText(saved?"Teste concluído. Repita a mesma frase no mesmo ambiente para comparar motores.":"Teste concluído, mas o histórico local não pôde ser salvo.");busy=false;unlock();renderHistory();
     }
     private void unlock(){start.setEnabled(true);finish.setEnabled(false);engine.setEnabled(true);language.setEnabled(true);}
     private void cancel(){if(voice!=null)voice.stop();busy=false;unlock();status.setText("Teste cancelado; nenhum resultado foi salvo.");}
     private void renderHistory(){if(history!=null)history.setText(SpeechLabStore.report(this));}
     @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] grants){super.onRequestPermissionsResult(request,permissions,grants);if(request==PERM_MIC){if(grants.length>0&&grants[0]==PackageManager.PERMISSION_GRANTED)begin();else status.setText("Permissão de microfone necessária.");}}
-    @Override protected void onStop(){if(voice!=null){voice.close();voice=null;}busy=false;super.onStop();}
+    @Override protected void onStop(){
+        if(voice!=null){voice.close();voice=null;}
+        if(busy&&status!=null)status.setText("Teste interrompido ao sair da tela; nenhum resultado foi salvo.");
+        busy=false;networkApproved=false;if(start!=null)unlock();super.onStop();
+    }
 }

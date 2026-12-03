@@ -1,4 +1,6 @@
 import json
+import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -10,7 +12,8 @@ class FoundationTests(unittest.TestCase):
         self.assertTrue(c["offline_first"])
         self.assertEqual(c["target_device"], "Moto E20")
         self.assertEqual(c["development_device"], "Moto Edge 20 5G")
-        self.assertEqual(c["phase"], "gemma-lab")
+        self.assertEqual(c["phase"], "integrated-alpha")
+        self.assertEqual(c["core_version"],32)
 
     def test_modules(self):
         for path in ("android", "brain", "perception", "hardware/leonardo",
@@ -37,3 +40,14 @@ class FoundationTests(unittest.TestCase):
         self.assertIn('too many empty diagnostic candidates', evaluation)
         native = (ROOT / "tests/brain_eval/eval.cpp").read_text()
         self.assertIn('std::string(e.what())=="Model produced no text"', native)
+
+    def test_sbom_contains_pinned_runtime_and_models(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out=Path(tmp)/"sbom.json"
+            subprocess.run(["python3",str(ROOT/"scripts/generate-sbom.py"),str(out)],check=True)
+            bom=json.loads(out.read_text())
+        self.assertEqual(bom["bomFormat"],"CycloneDX")
+        names={x["name"] for x in bom["components"]}
+        self.assertIn("llama.cpp",names)
+        self.assertIn("whisper.cpp",names)
+        self.assertTrue(any(x["type"]=="machine-learning-model" for x in bom["components"]))

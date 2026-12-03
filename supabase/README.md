@@ -1,6 +1,8 @@
 # Eleanor — Gemini gateway
 
-Exclusive project ilbhnyrcgjcljxzaxuvd. Owner-only JWT and ELEANOR_OWNER_ID, GEMINI_API_KEY required. Never include credentials in Android or Git.
+Exclusive project ilbhnyrcgjcljxzaxuvd. Owner-only JWT and ELEANOR_OWNER_ID, GEMINI_API_KEY required. Never include credentials in Android or Git. The gateway reports `gateway_revision` and the deployed source SHA. A successful main `Update` run deploys the exact commit through the protected `eleanor-supabase` environment when `SUPABASE_ACCESS_TOKEN` is configured.
+
+The gateway has bounded bodies, timeouts, fixed upstreams and a best-effort per-isolate owner budget (defaults: 30 requests/minute and 300/day; configurable with `ELEANOR_REQUESTS_PER_MINUTE` and `ELEANOR_REQUESTS_PER_DAY`). Hosted isolates do not share memory, so Gemini/provider quotas remain the global backstop. No extra rate-limit account is required.
 
 Automatic selection: public source synthesis uses the documented text models (3.5 Flash-Lite, 3.6 Flash, 3.8 Flash, 4 Hydrogen, 3.1 Flash-Lite, 2.5 Flash-Lite); configured GEMINI_MODEL is honored only if eligible. Each failed model is skipped with an in-memory cooldown; one attempt per model, bounded overall deadline, no retries for bad credentials or ungrounded output. No periodic generation. Probe lists model metadata, not quota. 
 

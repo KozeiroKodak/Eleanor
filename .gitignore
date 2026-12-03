@@ -31,6 +31,7 @@ captures/
 diagnostics/output/
 
 vendor/
+supabase/.temp/
 **/.cxx/
 *.part
 

@@ -48,8 +48,10 @@ final class LocalVoice {
     void setLanguages(String input,String previous,String output){inputLanguage=input;previousLanguage=LanguagePolicy.orDefault(previous);outputLanguage=LanguagePolicy.orDefault(output);}
     private boolean selectTtsVoice(String tag){
         if(tts==null||!ttsReady)return false;Locale target=Locale.forLanguageTag(tag);Voice best=null;int rank=Integer.MIN_VALUE;
+        String preferred=context.getSharedPreferences(VoiceSettingsActivity.PREFS,0).getString(VoiceSettingsActivity.KEY,"");
         try{Set<Voice> voices=tts.getVoices();if(voices!=null)for(Voice v:voices){
             if(v.isNetworkConnectionRequired()||!target.getLanguage().equals(v.getLocale().getLanguage())||(v.getFeatures()!=null&&v.getFeatures().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)))continue;
+            if(v.getName().equals(preferred))return tts.setVoice(v)==TextToSpeech.SUCCESS;
             int score=v.getQuality()+(v.getLocale().equals(target)?10000:0);if(best==null||score>rank){best=v;rank=score;}
         }
         return best!=null&&tts.setVoice(best)==TextToSpeech.SUCCESS;}catch(RuntimeException e){return false;}

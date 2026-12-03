@@ -1,20 +1,39 @@
 name: Brain evaluation (no APK)
 on:
+  push:
+    branches: [main]
   pull_request:
-    paths:
-      - 'modules/content.json'
-      - 'brain/native/**'
-      - 'android/app/src/main/java/**'
-      - 'tests/brain_eval/**'
-      - '.github/workflows/brain-eval.yml'
 permissions:
   contents: read
 jobs:
+  classify:
+    runs-on: ubuntu-latest
+    outputs:
+      brain: ${{ steps.changes.outputs.brain }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - name: Classify brain-sensitive changes
+        id: changes
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          git diff --name-only "$BASE_SHA" HEAD > /tmp/changed-files
+          if grep -Eq '^(modules/content\.json|brain/native/|brain/models\.json|tests/brain_eval/|scripts/fetch-llama\.sh|android/app/src/main/java/io/github/kozeirokodak/eleanor/(AnswerRouter|CognitiveTurn|LanguagePolicy|MainActivity|ModuleConfig|SearchPolicy|TranscriptContext)\.java|\.github/workflows/brain-eval\.yml)$' /tmp/changed-files; then
+            echo 'brain=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'brain=false' >> "$GITHUB_OUTPUT"
+          fi
   compare:
+    needs: classify
+    if: needs.classify.outputs.brain == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Test real router and contextual memory on host
         run: |
           set -euo pipefail
@@ -22,7 +41,7 @@ jobs:
           mkdir -p /tmp/eleanor-cognition
           javac -encoding UTF-8 -d /tmp/eleanor-cognition "$p/AnswerRouter.java" "$p/CognitiveTurn.java" "$p/SearchPolicy.java" tests/brain_eval/RouterHarness.java
           java -cp /tmp/eleanor-cognition io.github.kozeirokodak.eleanor.RouterHarness
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: /tmp/eleanor-brain-eval
           key: brain-eval-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('brain/native/**', 'scripts/fetch-llama.sh', 'tests/brain_eval/CMakeLists.txt', 'tests/brain_eval/eval.cpp') }}
@@ -34,7 +53,7 @@ jobs:
             cmake -S tests/brain_eval -B /tmp/eleanor-brain-eval -DLLAMA_SOURCE_DIR="$PWD/vendor/llama.cpp" -DCMAKE_BUILD_TYPE=Release
             cmake --build /tmp/eleanor-brain-eval --target brain_eval -j 4
           fi
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: /tmp/eleanor-brain-weights
           key: brain-eval-weights-v1-${{ hashFiles('brain/models.json') }}

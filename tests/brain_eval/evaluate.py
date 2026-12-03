@@ -1,4 +1,4 @@
-"""Compare actual model outputs; keyword indicators are diagnostic, not factual certification."""
+"""Compare actual model outputs and enforce a small factual regression floor."""
 import json, pathlib, sys, subprocess, tempfile, re, unicodedata
 ROOT=pathlib.Path(__file__).resolve().parents[2]
 CASES=[
@@ -66,5 +66,9 @@ def main():
         chosen.append(final)
         print(json.dumps({"policy":"bounded_recovery","model":kind,"question":q,"first":first["answer"],"candidate":alternative["answer"],"answer":final["answer"],"recovered":recovered,"keyword_hit":final["keyword_hit"]},ensure_ascii=False))
     assert all(x["answer"].strip() for x in chosen), "bounded recovery returned an empty answer"
-    print(json.dumps({"model":kind,"policy":"bounded_recovery","keyword_hits":sum(bool(x["keyword_hit"]) for x in chosen),"known_questions":sum(bool(k) for _,k in CASES),"empty_candidates":empty_count},ensure_ascii=False))
+    known=[x for x,(_,keys) in zip(chosen,CASES) if keys]
+    hits=sum(bool(x["keyword_hit"]) for x in known)
+    required=(len(known)*7+9)//10
+    assert hits>=required, f"factual regression: {hits}/{len(known)} keyword-grounded answers; minimum {required}"
+    print(json.dumps({"model":kind,"policy":"bounded_recovery","keyword_hits":hits,"known_questions":len(known),"minimum_required":required,"empty_candidates":empty_count},ensure_ascii=False))
 if __name__=="__main__":main()

@@ -10,8 +10,12 @@ import {webSearch,configuredSearchIds} from "./web_providers.ts";
 import {remoteGenerate,remoteStatus} from "./remote_models.ts";
 import {multiResearch} from "./multi_research.ts";
 import {responseLanguage,languageRule,multilingualPrivate} from "./language.ts";
+import {boundedLimit,RequestBudget} from "./limits.ts";
 const router=new ModelRouter();
-const reply=(status:number,body:unknown)=>Response.json(body,{status,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
+const GATEWAY_REVISION="0.1.31-alpha";
+const DEPLOY_SOURCE=/^[a-f0-9]{40}$/.test(Deno.env.get("ELEANOR_DEPLOY_SHA")??"")?Deno.env.get("ELEANOR_DEPLOY_SHA")!:"untracked";
+const budget=new RequestBudget(boundedLimit(Deno.env.get("ELEANOR_REQUESTS_PER_MINUTE"),30,300),boundedLimit(Deno.env.get("ELEANOR_REQUESTS_PER_DAY"),300,3000));
+const reply=(status:number,body:unknown,extra:Record<string,string>={})=>Response.json(body,{status,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","X-Eleanor-Gateway":GATEWAY_REVISION,"X-Eleanor-Source":DEPLOY_SOURCE.slice(0,12),...extra}});
 const error=(status:number,code:string)=>reply(status,{error:code});
 async function boundedJson(res:Request|Response,max:number):Promise<any>{
   const reader=res.body?.getReader();if(!reader)throw Error("empty");
@@ -47,11 +51,13 @@ Deno.serve(async(req:Request)=>{
       const diagnostic=resolveDiagnostic(body);if(!diagnostic)return error(400,"UNKNOWN_DIAGNOSTIC");
       kind=diagnostic.kind;body=diagnostic.body;
     }
+    const allowance=budget.take(user.id);
+    if(!allowance.ok)return reply(429,{error:"OWNER_RATE_LIMIT",retry_after_seconds:allowance.retryAfterSeconds},{"Retry-After":String(allowance.retryAfterSeconds)});
     const output=(status:number,data:Record<string,unknown>)=>reply(status,kind?{...data,diagnostic_kind:kind}:data);
     const key=Deno.env.get("GEMINI_API_KEY")?.trim()??"",preferred=Deno.env.get("GEMINI_MODEL")?.trim();
     const env=(name:string)=>Deno.env.get(name);
     if(body.mode==="provider_status"&&Object.keys(body).length===1){
-      return output(200,{ok:true,summary:("Pesquisa sem chave: You.com MCP, Tavily keyless, Crossref, Stack Exchange e Wikipedia (conforme assunto).\nGemini: "+(key?"configurado":"sem chave")+"\n"+remoteStatus(env).map(x=>x.id+": "+(x.enabled?"habilitado":x.configured?"configurado, desativado":"aguarda chave")).join("\n")+"\nBusca com chave habilitada: "+(configuredSearchIds(env).join(", ")||"nenhuma")+"\nCatálogo não verifica cota real.").slice(0,2000)});
+      return output(200,{ok:true,gateway_revision:GATEWAY_REVISION,source_sha:DEPLOY_SOURCE,rate_remaining_minute:allowance.remainingMinute,rate_remaining_day:allowance.remainingDay,summary:("Pesquisa sem chave: You.com MCP, Tavily keyless, Crossref, Stack Exchange e Wikipedia (conforme assunto).\nGemini: "+(key?"configurado":"sem chave")+"\n"+remoteStatus(env).map(x=>x.id+": "+(x.enabled?"habilitado":x.configured?"configurado, desativado":"aguarda chave")).join("\n")+"\nBusca com chave habilitada: "+(configuredSearchIds(env).join(", ")||"nenhuma")+"\nCatálogo não verifica cota real.").slice(0,2000)});
     }
     if(!key&&body.mode!=="research_multi"&&body.mode!=="general_auto")return error(503,"GEMINI_SETUP_REQUIRED");
     // Paid grounding is not enabled by default. Never switch billing or accounts.
