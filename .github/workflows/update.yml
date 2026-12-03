@@ -20,6 +20,12 @@ jobs:
           mkdir -p /tmp/eleanor-search
           javac -encoding UTF-8 -d /tmp/eleanor-search "$p/AnswerRouter.java" "$p/CognitiveTurn.java" "$p/SearchPolicy.java" "$p/ResearchTrace.java" tests/brain_eval/SearchPolicyHarness.java
           java -cp /tmp/eleanor-search io.github.kozeirokodak.eleanor.SearchPolicyHarness
+      - name: Validate multilingual language policy on host
+        run: |
+          p=android/app/src/main/java/io/github/kozeirokodak/eleanor
+          mkdir -p /tmp/eleanor-language
+          javac -encoding UTF-8 -d /tmp/eleanor-language "$p/LanguagePolicy.java" "$p/TranscriptContext.java" "$p/AnswerRouter.java" "$p/CognitiveTurn.java" "$p/SearchPolicy.java" tests/brain_eval/LanguagePolicyHarness.java
+          java -cp /tmp/eleanor-language io.github.kozeirokodak.eleanor.LanguagePolicyHarness
       - name: Simulate interrupted and resumed APK transfer
         run: |
           p=android/app/src/main/java/io/github/kozeirokodak/eleanor

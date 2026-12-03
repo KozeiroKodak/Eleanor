@@ -66,4 +66,11 @@ class SettingsLayoutTests(unittest.TestCase):
         self.assertIn('lastVoiceTrace="Enviado: "+text',SOURCE)
         self.assertIn('renderVoiceTrace("Ouvindo: "+text)',SOURCE)
         self.assertNotIn('voiceTranscript.setText("")',SOURCE)
-        self.assertIn('spoken&&robotOn&&!direct&&TranscriptContext.hearingCheck(original)',SOURCE)
+        self.assertIn('if(spoken&&robotOn&&!direct&&',SOURCE)
+        self.assertIn('&&TranscriptContext.hearingCheck(original))',SOURCE)
+
+    def test_language_policy_wired_to_voice_and_brain(self):
+        self.assertIn('LanguagePolicy.input(t.text,t.language,inputLanguage(),lastSpokenLanguage)',SOURCE)
+        self.assertIn('LanguagePolicy.output(text,lastSpokenLanguage)',SOURCE)
+        self.assertIn('languagePrompt.getBytes(StandardCharsets.UTF_8)',SOURCE)
+        self.assertIn('setVoiceLanguage();voice.listen(choice)',SOURCE)
