@@ -19,7 +19,7 @@ final class AnswerRouter {
         return Normalizer.normalize(s,Normalizer.Form.NFD).replaceAll("\\p{M}+","")
                 .toLowerCase(Locale.ROOT).trim().replaceAll("\\s+"," ");
     }
-    static String knowledgeKey(String s){return normalize(s).replaceFirst("^(?:eleanor|eleonor|e leon[oa]r)[,!: ]+","").replaceFirst("[?!.]+$","").trim();}
+    static String knowledgeKey(String s){return normalize(s).replaceFirst("^(?:eleanor|eleonor|e leon[oa]r)[,!: ]+","").replaceFirst("^(?:me diz ai|me fale|me explique)[,!: ]+","").replaceFirst("[?!.]+$","").trim();}
     private static boolean has(String s,String pattern){return Pattern.compile(pattern).matcher(s).find();}
     static Answer route(String question,ZonedDateTime now){
         String s=normalize(question).replaceFirst("^(?:eleanor|eleonor|e leon[oa]r)[,!: ]+", "").trim();

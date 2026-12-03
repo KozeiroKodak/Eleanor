@@ -20,7 +20,9 @@ CASES=[
 def norm(s):
     return "".join(c for c in unicodedata.normalize("NFD",s.lower()) if unicodedata.category(c)!="Mn")
 def knowledge_key(s):
-    return re.sub(r"[?!.]+$","",re.sub(r"^(?:eleanor|eleonor|e leon[oa]r)[,!: ]+","",norm(s).strip())).strip()
+    value=re.sub(r"^(?:eleanor|eleonor|e leon[oa]r)[,!: ]+","",norm(s).strip())
+    value=re.sub(r"^(?:me diz ai|me fale|me explique)[,!: ]+","",value)
+    return re.sub(r"[?!.]+$","",value).strip()
 def java(*args):
     return subprocess.check_output(["java","-cp","/tmp/eleanor-cognition","io.github.kozeirokodak.eleanor.RouterHarness",*args],text=True).strip()
 
