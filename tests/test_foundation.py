@@ -26,3 +26,8 @@ class FoundationTests(unittest.TestCase):
         rules = (ROOT / ".gitignore").read_text().splitlines()
         for rule in (".env", "*.keystore", "*.db", "*.gguf", "private/", "captures/"):
             self.assertIn(rule, rules)
+
+    def test_brain_host_harness_compiles_all_direct_dependencies(self):
+        workflow = (ROOT / ".github/workflows/brain-eval.yml").read_text()
+        for source in ('"$p/AnswerRouter.java"', '"$p/CognitiveTurn.java"', '"$p/SearchPolicy.java"'):
+            self.assertIn(source, workflow)
