@@ -11,3 +11,5 @@ A entrada em Configurações nasceu no core 31. O core 32 restaura os controles 
 ## Core 33
 
 Immutable attempt metadata, structured terminal outcomes, controls locked during capture/persistence, explicit timeout and interruption, private SQLite transactional migration of legacy history (up to 5000 records, no silent eviction). Legacy and current populations remain separate. WER/CER conditional on text; delivery denominator includes no-match, technical errors and timeouts, excludes cancellation/interruption/unavailability. p50/p95 for successful attempts. Context includes environment, device, engine/model, locale and configuration. No audio or upload; no automatic calibration. Physical tests remain necessary.
+
+A métrica original sem diacríticos permanece; WER/CER estrito preserva acentos. O relatório não atribui WER lexical a falhas técnicas ou a silêncio não confirmado. Modelo ausente é indisponibilidade registrada; permissão negada antes de iniciar não entra nas tentativas válidas.

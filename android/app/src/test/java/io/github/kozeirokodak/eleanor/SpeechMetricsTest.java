@@ -16,4 +16,9 @@ public class SpeechMetricsTest {
         SpeechMetrics.Result r=SpeechMetrics.compare("ação","asa");
         assertEquals(1,r.wordErrors);assertTrue(r.referenceCharacters>0);assertTrue(r.characterErrors>0);
     }
+    @Test public void strictPreservesAccentErrors(){
+        assertEquals(0,SpeechMetrics.compare("avó","avô").wordErrors);
+        assertEquals(1,SpeechMetrics.compareStrict("avó","avô").wordErrors);
+        assertEquals(0,SpeechMetrics.compareStrict("AÇÃO","ação").wordErrors);
+    }
 }

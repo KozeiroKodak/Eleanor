@@ -40,7 +40,7 @@ final class SpeechLabStore {
     private static void insert(SQLiteDatabase db,String id,long at,JSONObject payload){
         ContentValues values=new ContentValues();values.put("id",id);values.put("at_ms",at);values.put("payload",payload.toString());db.insertOrThrow("trials",null,values);
     }
-    static boolean add(Context c,SpeechLabTrial trial,String hypothesis,String detected,SpeechMetrics.Result metric,long elapsedMs,String diagnostics){
+    static boolean add(Context c,SpeechLabTrial trial,String hypothesis,String detected,SpeechMetrics.Result metric,SpeechMetrics.Result strict,long elapsedMs,String diagnostics){
         try(Db helper=new Db(c)){
             SQLiteDatabase db=helper.getWritableDatabase();migrate(c,db);
             db.beginTransaction();try{
@@ -50,16 +50,17 @@ final class SpeechLabStore {
                     .put("profile",trial.profile).put("reference",trial.reference).put("hypothesis",clip(hypothesis,4096))
                     .put("outcome",trial.outcome().name()).put("elapsed_ms",elapsedMs).put("diagnostics",clip(diagnostics,1800));
                 if(metric!=null)row.put("word_errors",metric.wordErrors).put("reference_words",metric.referenceWords).put("character_errors",metric.characterErrors).put("reference_characters",metric.referenceCharacters);
+                if(strict!=null)row.put("strict_word_errors",strict.wordErrors).put("strict_words",strict.referenceWords).put("strict_char_errors",strict.characterErrors).put("strict_chars",strict.referenceCharacters);
                 insert(db,trial.id,trial.wallTime,row);db.setTransactionSuccessful();return true;
             }finally{db.endTransaction();}
         }catch(Exception e){return false;}
     }
     private static final class Aggregate{
-        long success,noMatch,technical,timeout,unavailable,cancelled,interrupted,wordErrors,words,charErrors,chars;
+        long success,noMatch,technical,timeout,unavailable,cancelled,interrupted,wordErrors,words,charErrors,chars,strictErrors,strictWords,strictCharErrors,strictChars;
         final ArrayList<Long> times=new ArrayList<>();
         void add(JSONObject x){
             switch(x.optString("outcome")){
-                case "SUCCESS":success++;wordErrors+=x.optLong("word_errors");words+=x.optLong("reference_words");charErrors+=x.optLong("character_errors");chars+=x.optLong("reference_characters");times.add(x.optLong("elapsed_ms"));break;
+                case "SUCCESS":success++;wordErrors+=x.optLong("word_errors");words+=x.optLong("reference_words");charErrors+=x.optLong("character_errors");chars+=x.optLong("reference_characters");strictErrors+=x.optLong("strict_word_errors");strictWords+=x.optLong("strict_words");strictCharErrors+=x.optLong("strict_char_errors");strictChars+=x.optLong("strict_chars");times.add(x.optLong("elapsed_ms"));break;
                 case "NO_MATCH":noMatch++;break;
                 case "TECHNICAL":technical++;break;
                 case "TIMEOUT":timeout++;break;
@@ -72,9 +73,10 @@ final class SpeechLabStore {
             long attempts=success+noMatch+technical+timeout;
             String delivery=attempts==0?"—":String.format(Locale.US,"%.1f%%",100d*success/attempts);
             String wer=words==0?"—":String.format(Locale.US,"%.1f%%",100d*wordErrors/words),cer=chars==0?"—":String.format(Locale.US,"%.1f%%",100d*charErrors/chars);
+            String strictWer=strictWords==0?"—":String.format(Locale.US,"%.1f%%",100d*strictErrors/strictWords),strictCer=strictChars==0?"—":String.format(Locale.US,"%.1f%%",100d*strictCharErrors/strictChars);
             Collections.sort(times);
             String latency=times.isEmpty()?"—":times.get((int)Math.ceil(times.size()*.5)-1)+"/"+times.get((int)Math.ceil(times.size()*.95)-1)+" ms";
-            return "entrega "+delivery+" ("+success+"/"+attempts+") | WER "+wer+" | CER "+cer+" | p50/p95 "+latency+" | sem texto "+noMatch+" | erro "+technical+" | timeout "+timeout+" | indisponível "+unavailable+" | cancelado "+cancelled+" | interrompido "+interrupted;
+            return "entrega "+delivery+" ("+success+"/"+attempts+") | WER "+wer+" | CER "+cer+" | acentos WER/CER "+strictWer+"/"+strictCer+" | p50/p95 "+latency+" | sem texto "+noMatch+" | erro "+technical+" | timeout "+timeout+" | indisponível "+unavailable+" | cancelado "+cancelled+" | interrompido "+interrupted;
         }
     }
     static String report(Context c){

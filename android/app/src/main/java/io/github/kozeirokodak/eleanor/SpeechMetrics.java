@@ -27,7 +27,16 @@ final class SpeechMetrics {
     }
 
     static Result compare(String reference,String hypothesis){
-        String a=normalize(reference),b=normalize(hypothesis);
+        return compareNormalized(normalize(reference),normalize(hypothesis));
+    }
+
+    // Accent-sensitive variant; legacy metrics stay comparable.
+    static String normalizeStrict(String value){
+        return Normalizer.normalize(value==null?"":value,Normalizer.Form.NFC).toLowerCase(Locale.ROOT)
+            .replaceAll("[^\\p{L}\\p{M}\\p{N}]+"," ").trim().replaceAll("\\s+"," ");
+    }
+    static Result compareStrict(String reference,String hypothesis){return compareNormalized(normalizeStrict(reference),normalizeStrict(hypothesis));}
+    private static Result compareNormalized(String a,String b){
         String[] wordsA=a.isEmpty()?new String[0]:a.split(" ");
         String[] wordsB=b.isEmpty()?new String[0]:b.split(" ");
         int[] charsA=a.replace(" ","").codePoints().toArray();

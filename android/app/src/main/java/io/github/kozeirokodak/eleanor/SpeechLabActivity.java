@@ -64,12 +64,12 @@ public final class SpeechLabActivity extends Activity {
         if(busy||saving)return;String expected=reference.getText().toString().trim();if(SpeechMetrics.normalize(expected).isEmpty()||expected.length()>500){status.setText("Digite uma frase de referência válida de até 500 caracteres.");return;}
         SpeechModels.Choice selected=choice();
         if(selected.network()&&!networkApproved){new AlertDialog.Builder(this).setTitle("Permitir reconhecimento com internet?").setMessage("O serviço Android pode enviar o áudio deste teste para processamento externo e consumir dados móveis. A autorização vale somente nesta tela.").setPositiveButton("Permitir",(d,w)->{networkApproved=true;begin();}).setNegativeButton("Cancelar",null).show();return;}
-        if(!SpeechModels.ready(getFilesDir(),selected)){status.setText("Importe "+selected.label+" nas Configurações.");return;}
         if(checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO},PERM_MIC);return;}
         String tag=LANGUAGES[language.getSelectedItemPosition()];
         String profile=android.os.Build.MODEL+" / core 33 r"+config.revision+" / economy / filtros "+getIntent().getBooleanExtra("audioFilters",true)+" / gravação "+getIntent().getBooleanExtra("recordingCompatibility",false);
         trial=new SpeechLabTrial(expected,selected.id,selected.label,selected.sha.isEmpty()?"serviço/modelo instalado":selected.sha,tag,String.valueOf(environment.getSelectedItem()),profile,SystemClock.elapsedRealtime(),System.currentTimeMillis());
         busy=true;lock();status.setText("Preparando "+selected.label+"...");result.setText("");
+        if(!SpeechModels.ready(getFilesDir(),selected)){terminal(SpeechLabTrial.Outcome.UNAVAILABLE,null,"Importe "+selected.label+" nas Configurações.");return;}
         SpeechLabTrial current=trial;
         deadline=()->{if(trial==current&&current.pending()){terminal(SpeechLabTrial.Outcome.TIMEOUT,null,"Tempo limite do laboratório");if(voice!=null)voice.stop();}};
         handler.postDelayed(deadline,config.listenMs+180000L);
@@ -95,10 +95,11 @@ public final class SpeechLabActivity extends Activity {
         long elapsed=current.elapsed(SystemClock.elapsedRealtime());
         String heard=transcript==null?"":transcript.text;
         SpeechMetrics.Result metric=outcome==SpeechLabTrial.Outcome.SUCCESS?SpeechMetrics.compare(current.reference,heard):null;
-        result.setText("Esperado: "+current.reference+"\nOuvido: "+heard+"\n"+(metric==null?outcome.name():metric.label())+"\nTempo total "+elapsed+" ms\n"+diagnostics);
+        SpeechMetrics.Result strict=metric==null?null:SpeechMetrics.compareStrict(current.reference,heard);
+        result.setText("Esperado: "+current.reference+"\nOuvido: "+heard+"\n"+(metric==null?outcome.name():metric.label()+" | com acentos: "+strict.label())+"\nTempo total "+elapsed+" ms\n"+diagnostics);
         saving=true;lock();status.setText("Salvando resultado local...");
         STORAGE.execute(()->{
-            boolean saved=SpeechLabStore.add(getApplicationContext(),current,heard,transcript==null?"":transcript.language,metric,elapsed,diagnostics);
+            boolean saved=SpeechLabStore.add(getApplicationContext(),current,heard,transcript==null?"":transcript.language,metric,strict,elapsed,diagnostics);
             String report=SpeechLabStore.report(getApplicationContext());
             runOnUiThread(()->{if(isDestroyed())return;saving=false;unlock();history.setText(report);status.setText(saved?"Resultado registrado: "+outcome.name():"Histórico local não pôde ser salvo (limite ou erro).");});
         });
