@@ -94,6 +94,8 @@ final class SystemSpeech {
             i.putExtra(RecognizerIntent.EXTRA_LANGUAGE,"pt-BR");
             i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS,true);
             i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS,3);
+            // Optional recognition hint; provider may ignore it. No personal vocabulary is sent.
+            if(Build.VERSION.SDK_INT>=33)i.putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS,new ArrayList<>(java.util.Arrays.asList("Eleonor")));
             if(offline)i.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE,true);
             if(offline&&Build.VERSION.SDK_INT>=33){
                 // Service availability is not proof that a language model is installed.

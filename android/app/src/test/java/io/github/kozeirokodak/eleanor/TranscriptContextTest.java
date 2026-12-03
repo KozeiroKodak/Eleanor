@@ -5,7 +5,7 @@ import java.util.Arrays;
 public class TranscriptContextTest{
     @Test public void hearingChecksAreDirectAndDoNotAssumeThirdPartyIdentity(){
         for(String q:new String[]{"Eleonor, está me ouvindo?","você está me escutando?","tu me ouve","consegue me ouvir?","Leonardo está me ouvindo?","Eleonor, João está me ouvindo?"}){
-            boolean expected=!q.startsWith("tu")&&!q.startsWith("Leonardo")&&!q.contains("João");
+            boolean expected=!q.startsWith("Leonardo")&&!q.contains("João");
             assertEquals(q,expected,TranscriptContext.hearingCheck(q));
         }
     }

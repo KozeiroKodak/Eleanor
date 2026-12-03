@@ -7,7 +7,7 @@ final class TranscriptContext{
     // An operational fact, valid only when called after an actual successful voice turn.
     static boolean hearingCheck(String raw){
         String q=AnswerRouter.normalize(CognitiveTurn.clean(raw)).replaceAll("[?!.,]+$","").trim();
-        return q.matches("(?:voce )?(?:(?:esta|ta) me ouvindo|(?:esta|ta) me escutando|(?:consegue|pode) me ouvir|(?:consegue|pode) me escutar|me ouve|me escuta)");
+        return q.matches("(?:(?:voce|tu) )?(?:(?:esta|estas|ta|tas) me ouvindo|(?:esta|estas|ta|tas) me escutando|(?:consegue|consegues|pode|podes) me ouvir|(?:consegue|consegues|pode|podes) me escutar|me ouve|me ouves|me escuta|me escutas)");
     }
     // Preserve n-best evidence without guessing a different person's name.
     static String alternatives(java.util.List<String> values,float[] scores){
