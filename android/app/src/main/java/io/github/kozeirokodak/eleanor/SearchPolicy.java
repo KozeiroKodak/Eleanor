@@ -6,7 +6,7 @@ final class SearchPolicy {
     static boolean explicit(String q){return norm(q).matches("^(?:(?:por favor|please)[, ]+)?(?:pesquise|pesquisa|procure|busque|consulte na internet|pesquisar|buscar|search|look up|research|investigate|busca|investiga)\\b.*");}
     static boolean sensitive(String q){
         String s=norm(q);
-        return s.length()>320||s.matches("(?s).*\\b(?:my|our|password|passcode|secret|credential|credentials|private key|phone number|home address|reminder|schedule|send|install|execute|delete|publish|mi|mis|nuestro|nuestra|contrasena|secreto|credenciales|clave privada|direccion personal|recordatorio|agenda|enviar|instalar|ejecutar|borrar|meu|minha|meus|minhas|nosso|nossa|nossos|nossas|senha|segredo|token|credencial|cpf|cnpj|rg|pix|cartao|chave privada|api key|apikey|access key|endereco residencial|email|e-mail|telefone|supabase|github|eleonor|eleanor|me lembrar|lembrete|agende|execute|apague|instale)\\b.*")
+        return s.length()>320||s.matches("(?s).*\\b(?:my|our|password|passcode|secret|credential|credentials|private key|phone number|home address|reminder|schedule|send|install|execute|delete|publish|mi|mis|nuestro|nuestra|contrasena|secreto|credenciales|clave privada|direccion personal|recordatorio|agenda|enviar|instalar|ejecutar|borrar|meu|minha|meus|minhas|nosso|nossa|nossos|nossas|senha|segredo|token|credencial|cpf|cnpj|rg|pix|cartao|chave privada|api key|apikey|access key|endereco residencial|email|e-mail|telefone|me lembrar|lembrete|agende|execute|apague|instale)\\b.*")
             ||s.contains("@")||s.contains("://")||s.matches("(?s).*\\d{6,}.*")||s.matches("(?s).*(?:sk-|sb_secret_|ghp_|aiza|eyj)[A-Za-z0-9_-]{8,}.*");
     }
     static boolean weather(String q){

@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "revision": 21,
-  "min_core": 31,
+  "revision": 22,
+  "min_core": 34,
   "modules": {
     "brain": {
       "version": 6,
@@ -66,7 +66,7 @@
       ]
     },
     "ui": {
-      "version": 5,
+      "version": 6,
       "order": {
         "home": [
           "title",
@@ -103,6 +103,7 @@
           "points",
           "connectors",
           "plugins",
+          "learnings",
           "ota_title",
           "ota_check",
           "revert",
@@ -135,7 +136,8 @@
         "robot": []
       },
       "labels": {
-        "run": "Executar inferência"
+        "run": "Executar inferência",
+        "learnings": "Aprendizados"
       },
       "padding_dp": 16,
       "section_sp": 19,

@@ -66,7 +66,7 @@ class ContentTests(unittest.TestCase):
     def test_speech_lab_ui_requires_core_31(self):
         d=copy.deepcopy(self.data);d["min_core"]=30
         with self.assertRaises(ValueError):m["validate"](d)
-        old=copy.deepcopy(self.data);old["modules"]["ui"]["version"]=4;old["modules"]["ui"]["order"]["settings"].remove("speech_lab");old["min_core"]=30
+        old=copy.deepcopy(self.data);old["modules"]["ui"]["version"]=4;old["modules"]["ui"]["order"]["settings"].remove("speech_lab");old["modules"]["ui"]["order"]["settings"].remove("learnings");old["modules"]["ui"]["labels"].pop("learnings",None);old["min_core"]=30
         m["validate"](old)
 
     def test_runtime_safety(self):
@@ -77,7 +77,7 @@ class ContentTests(unittest.TestCase):
         m["upgrade"](self.data,d)
 
     def test_brain_rollback_monotonic(self):
-        d=copy.deepcopy(self.data);d["revision"]=6;d["min_core"]=13;d["modules"]["ui"]["version"]=1;d["modules"]["ui"]["order"]["settings"].remove("connectors");d["modules"]["ui"]["order"]["settings"].remove("plugins");d["modules"]["ui"]["order"]["settings"].remove("model_import");d["modules"]["ui"]["order"]["settings"].remove("speech_lab");d["modules"].pop("integrations");d["modules"].pop("catalog")
+        d=copy.deepcopy(self.data);d["revision"]=6;d["min_core"]=13;d["modules"]["ui"]["version"]=1;d["modules"]["ui"]["order"]["settings"].remove("connectors");d["modules"]["ui"]["order"]["settings"].remove("plugins");d["modules"]["ui"]["order"]["settings"].remove("model_import");d["modules"]["ui"]["order"]["settings"].remove("speech_lab");d["modules"]["ui"]["order"]["settings"].remove("learnings");d["modules"]["ui"]["labels"].pop("learnings",None);d["modules"].pop("integrations");d["modules"].pop("catalog")
         d["modules"]["brain"]={"version":3,"prompt":"Responda em português brasileiro, com clareza e naturalidade. Entenda a intenção mesmo em fala informal. Use seu conhecimento para responder; explique ou dê um exemplo quando útil. Se faltar um detalhe, responda o que puder e peça apenas o necessário. Quando não houver base, diga o limite. Não invente fatos ou acesso à internet. Só se apresente se perguntarem."}
         self.legacy_vision(d)
         m["upgrade"](d,self.data)
@@ -94,7 +94,7 @@ class ContentTests(unittest.TestCase):
         with self.assertRaises(ValueError):m["validate"](d)
 
     def test_connectors_ui_compatibility(self):
-        old=copy.deepcopy(self.data);old["revision"]=8;old["min_core"]=14;old["modules"]["ui"]["version"]=1;old["modules"]["ui"]["order"]["settings"].remove("connectors");old["modules"]["ui"]["order"]["settings"].remove("plugins");old["modules"]["ui"]["order"]["settings"].remove("model_import");old["modules"]["ui"]["order"]["settings"].remove("speech_lab");old["modules"].pop("integrations");old["modules"].pop("catalog")
+        old=copy.deepcopy(self.data);old["revision"]=8;old["min_core"]=14;old["modules"]["ui"]["version"]=1;old["modules"]["ui"]["order"]["settings"].remove("connectors");old["modules"]["ui"]["order"]["settings"].remove("plugins");old["modules"]["ui"]["order"]["settings"].remove("model_import");old["modules"]["ui"]["order"]["settings"].remove("speech_lab");old["modules"]["ui"]["order"]["settings"].remove("learnings");old["modules"]["ui"]["labels"].pop("learnings",None);old["modules"].pop("integrations");old["modules"].pop("catalog")
         self.legacy_vision(old)
         m["upgrade"](old,self.data)
         d=copy.deepcopy(self.data);d["min_core"]=14
