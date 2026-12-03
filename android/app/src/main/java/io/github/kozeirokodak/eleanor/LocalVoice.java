@@ -44,6 +44,16 @@ final class LocalVoice {
             .setAllowedCapturePolicy(recordingCompatibility?AudioAttributes.ALLOW_CAPTURE_BY_ALL:AudioAttributes.ALLOW_CAPTURE_BY_SYSTEM).build());}
         catch(RuntimeException ignored){}
     }
+    private String inputLanguage=LanguagePolicy.AUTO,previousLanguage=LanguagePolicy.DEFAULT,outputLanguage=LanguagePolicy.DEFAULT;
+    void setLanguages(String input,String previous,String output){inputLanguage=input;previousLanguage=LanguagePolicy.orDefault(previous);outputLanguage=LanguagePolicy.orDefault(output);}
+    private boolean selectTtsVoice(String tag){
+        if(tts==null||!ttsReady)return false;Locale target=Locale.forLanguageTag(tag);Voice best=null;int rank=Integer.MIN_VALUE;
+        Set<Voice> voices=tts.getVoices();if(voices!=null)for(Voice v:voices){
+            if(v.isNetworkConnectionRequired()||!target.getLanguage().equals(v.getLocale().getLanguage())||(v.getFeatures()!=null&&v.getFeatures().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)))continue;
+            int score=v.getQuality()+(v.getLocale().equals(target)?10000:0);if(best==null||score>rank){best=v;rank=score;}
+        }
+        return best!=null&&tts.setVoice(best)==TextToSpeech.SUCCESS;
+    }
     private boolean filters(){return cfg.audioFilters&&filtersRequested;}
     boolean isSpeaking(){return speaking;}
     void setBargeIn(boolean enabled){bargeIn=enabled;}
@@ -57,9 +67,7 @@ final class LocalVoice {
         files=c.getFilesDir();listener=l;
         tts=new TextToSpeech(c,status->main.post(()->{
             if(closed||status!=TextToSpeech.SUCCESS||tts==null)return;
-            Set<Voice> voices=tts.getVoices();Voice best=null;
-            if(voices!=null)for(Voice v:voices)if(!v.isNetworkConnectionRequired()&&"pt".equals(v.getLocale().getLanguage())&&"BR".equals(v.getLocale().getCountry())&&(v.getFeatures()==null||!v.getFeatures().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED))){if(best==null||v.getQuality()>best.getQuality())best=v;}
-            if(best!=null&&tts.setVoice(best)==TextToSpeech.SUCCESS){tts.setSpeechRate(cfg.rate);tts.setPitch(cfg.pitch);ttsReady=true;}
+            ttsReady=true;tts.setSpeechRate(cfg.rate);tts.setPitch(cfg.pitch);
         }));
         tts.setOnUtteranceProgressListener(new UtteranceProgressListener(){
             public void onStart(String id){}
@@ -76,7 +84,7 @@ final class LocalVoice {
     void close(){closed=true;stop();releaseIdle();if(tts!=null){tts.shutdown();tts=null;}}
     void speak(String text){
         stop();
-        if(!ttsReady||tts==null){listener.state("idle","Instale uma voz offline pt-BR nas configurações de síntese Android.");return;}
+        if(!selectTtsVoice(outputLanguage)){listener.state("idle","Voz offline "+outputLanguage+" indisponível. Instale o idioma nas configurações de síntese Android; resposta textual preservada.");return;}
         configurePlayback();speakingEpoch=epoch;speaking=true;active=true;listener.state("speaking","Falando");
         if(tts.speak(text,TextToSpeech.QUEUE_FLUSH,null,"eleanor-"+speakingEpoch)==TextToSpeech.ERROR){speaking=false;active=false;listener.state("idle","Falha de síntese");}
         else if(!recordingCompatibility&&bargeIn&&filters()&&context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)==android.content.pm.PackageManager.PERMISSION_GRANTED)monitorInterruption(speakingEpoch);
@@ -85,7 +93,8 @@ final class LocalVoice {
     void listen(SpeechModels.Choice choice){
         stop();final int e=epoch;
         if(choice.system()){listenSystem(choice,e);return;}
-        if(choice.whisper()){listenWhisper(choice,e);return;}
+        if(choice.whisper()){listenWhisper(choice,e,inputLanguage);return;}
+        if(!LanguagePolicy.supportsVosk(inputLanguage)){listener.state("idle","Vosk importado é português. Selecione Whisper ou Google para este idioma.");return;}
         if(!VoiceModel.ready(files)){listener.state("idle","Importe o modelo de voz português no laboratório.");return;}
         active=true;listener.state("listening","Preparando audição local...");
         worker.execute(()->{
@@ -136,7 +145,7 @@ final class LocalVoice {
             main.post(()->{if(e!=epoch||closed)return;active=false;listening=false;finishRequested=false;
                 if(err!=null)listener.state("idle","Audição: "+err);
                 else if(result==null||result.text.isEmpty())listener.state("idle","Não ouvi uma frase. "+diag);
-                else listener.heard(result,diag);
+                else listener.heard(result.withLanguage(LanguagePolicy.DEFAULT),diag);
             });
         });
     }
@@ -150,7 +159,7 @@ final class LocalVoice {
             releaseVosk();releaseWhisper();
             main.post(()->{
                 if(closed||e!=epoch||!usingSystem)return;
-                systemSpeech.start(!choice.network(),cfg.listenMs,new SystemSpeech.Callback(){
+                systemSpeech.start(!choice.network(),cfg.listenMs,inputLanguage,previousLanguage,new SystemSpeech.Callback(){
                     private boolean valid(){return !closed&&e==epoch&&usingSystem;}
                     public void ready(){if(valid()){listening=true;listener.state("listening","Ouvindo... "+choice.label);}}
                     public void partial(String text){if(valid())listener.partial(text);}
@@ -167,7 +176,7 @@ final class LocalVoice {
     }
     private int thermal(){return ((PowerManager)context.getSystemService(Context.POWER_SERVICE)).getCurrentThermalStatus();}
     @SuppressLint("MissingPermission")
-    private void listenWhisper(SpeechModels.Choice choice,int e){
+    private void listenWhisper(SpeechModels.Choice choice,int e,String language){
         if(!SpeechModels.ready(files,choice)){listener.state("idle","Importe "+choice.label+" no laboratório.");return;}
         ActivityManager.MemoryInfo mem=memory();
         if(mem.lowMemory||mem.availMem<(long)choice.minRam*1048576||thermal()>=4){listener.state("idle","RAM ou temperatura insuficiente para "+choice.label+". Escolha um modelo menor.");return;}
@@ -221,7 +230,7 @@ final class LocalVoice {
                     long t=SystemClock.elapsedRealtime();
                     int threads=Math.min(cfg.whisperThreadsMax,Math.max(1,Runtime.getRuntime().availableProcessors()));
                     if(before.totalMem<3072L*1048576||thermal()>=2)threads=Math.min(2,threads);
-                    text=WhisperEngine.transcribe(SpeechModels.file(files,choice).getAbsolutePath(),pcm,count,threads,cancel,retainSpeech());
+                    text=WhisperEngine.transcribe(SpeechModels.file(files,choice).getAbsolutePath(),pcm,count,threads,cancel,retainSpeech(),language);
                     decode=SystemClock.elapsedRealtime()-t;
                     if(blocked.get()!=null)error=blocked.get();
                     if(cancel.get()&&error==null)return;

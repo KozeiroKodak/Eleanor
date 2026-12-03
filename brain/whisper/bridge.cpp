@@ -29,7 +29,7 @@ static bool aborted(void* raw){
     return value;
 }
 extern "C" JNIEXPORT jbyteArray JNICALL Java_io_github_kozeirokodak_eleanor_WhisperEngine_decode(
-    JNIEnv* env,jclass,jbyteArray path,jshortArray audio,jint count,jint threads,jobject flag,jboolean keep){
+    JNIEnv* env,jclass,jbyteArray path,jshortArray audio,jint count,jint threads,jobject flag,jboolean keep,jbyteArray language){
     std::lock_guard<std::mutex> lock(whisper_mutex);
     try{
         if(!path||!audio||!flag||count<3200||count>320000||count>env->GetArrayLength(audio))throw std::runtime_error("Invalid PCM length");
@@ -52,7 +52,11 @@ extern "C" JNIEXPORT jbyteArray JNICALL Java_io_github_kozeirokodak_eleanor_Whis
         if(!ctx||!whisper_is_multilingual(ctx.get()))throw std::runtime_error("Invalid multilingual Whisper model");
         if(aborted(&cancel))return env->NewByteArray(0);
         auto p=whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
-        p.language="pt";p.translate=false;p.n_threads=std::clamp(static_cast<int>(threads),1,6);
+        std::string lang="auto";
+        if(language){int len=env->GetArrayLength(language);if(len<1||len>16)throw std::runtime_error("Invalid speech language");
+            lang.resize(len);env->GetByteArrayRegion(language,0,len,reinterpret_cast<jbyte*>(&lang[0]));}
+        if(lang!="auto"&&whisper_lang_id(lang.c_str())<0)throw std::runtime_error("Unsupported speech language");
+        p.language=lang.c_str();p.translate=false;p.n_threads=std::clamp(static_cast<int>(threads),1,6);
         p.print_progress=false;p.print_realtime=false;p.print_timestamps=false;p.print_special=false;
         p.no_context=true;p.no_timestamps=true;p.temperature=0.0f;p.temperature_inc=0.0f;
         p.greedy.best_of=1;p.abort_callback=aborted;p.abort_callback_user_data=&cancel;
@@ -69,7 +73,7 @@ extern "C" JNIEXPORT jbyteArray JNICALL Java_io_github_kozeirokodak_eleanor_Whis
             if(token.id>=whisper_token_eot(ctx.get())||!std::isfinite(token.p)||token.p<0||token.p>1)continue;
             sum+=token.p;min=std::min(min,(double)token.p);tokens++;
         }
-        std::ostringstream header;header.imbue(std::locale::classic());header<<tokens<<" "<<(tokens?sum/tokens:0)<<" "<<(tokens?min:0)<<"\n\n";
+        std::ostringstream header;header.imbue(std::locale::classic());const char* detected=whisper_lang_str(whisper_full_lang_id(ctx.get()));header<<tokens<<" "<<(tokens?sum/tokens:0)<<" "<<(tokens?min:0)<<" "<<(detected?detected:"und")<<"\n\n";
         text=header.str()+text;
         if(keep==JNI_TRUE&&!aborted(&cancel)){cached_path=file;cached_whisper=std::move(ctx);}
         jbyteArray result=env->NewByteArray(static_cast<jsize>(text.size()));

@@ -3,11 +3,14 @@ import org.json.*;
 import java.util.Locale;
 final class VoiceTranscript {
     final String text;
+    final String language;
     final double confidence,minimum;
     final int words;final boolean tokenScores,systemScore;
     VoiceTranscript(String text,double confidence,double minimum,int words){this(text,confidence,minimum,words,false);}
     private VoiceTranscript(String text,double confidence,double minimum,int words,boolean tokenScores){this(text,confidence,minimum,words,tokenScores,false);}
-    private VoiceTranscript(String text,double confidence,double minimum,int words,boolean tokenScores,boolean systemScore){this.text=text;this.confidence=confidence;this.minimum=minimum;this.words=words;this.tokenScores=tokenScores;this.systemScore=systemScore;}
+    private VoiceTranscript(String text,double confidence,double minimum,int words,boolean tokenScores,boolean systemScore){this(text,confidence,minimum,words,tokenScores,systemScore,"");}
+    private VoiceTranscript(String text,double confidence,double minimum,int words,boolean tokenScores,boolean systemScore,String language){this.text=text;this.confidence=confidence;this.minimum=minimum;this.words=words;this.tokenScores=tokenScores;this.systemScore=systemScore;this.language=LanguagePolicy.tag(language);}
+    VoiceTranscript withLanguage(String language){return new VoiceTranscript(text,confidence,minimum,words,tokenScores,systemScore,language);}
     static VoiceTranscript system(String text,float score){
         double valid=Float.isFinite(score)&&score>=0&&score<=1?score:Double.NaN;
         return new VoiceTranscript(text.trim(),valid,Double.NaN,0,false,true);
@@ -15,7 +18,7 @@ final class VoiceTranscript {
     static VoiceTranscript whisper(String raw){
         int i=raw.indexOf("\n\n");if(i<0)return new VoiceTranscript(raw.trim(),Double.NaN,Double.NaN,0);
         String text=raw.substring(i+2).trim();try{String[] h=raw.substring(0,i).split(" ");int n=Integer.parseInt(h[0]);double a=Double.parseDouble(h[1]),b=Double.parseDouble(h[2]);
-            if(n>0&&n<=8192&&Double.isFinite(a)&&Double.isFinite(b)&&a>=0&&a<=1&&b>=0&&b<=a)return new VoiceTranscript(text,a,b,n,true);
+            if(n>0&&n<=8192&&Double.isFinite(a)&&Double.isFinite(b)&&a>=0&&a<=1&&b>=0&&b<=a)return new VoiceTranscript(text,a,b,n,true).withLanguage(h.length>3?h[3]:"");
         }catch(RuntimeException ignored){}return new VoiceTranscript(text,Double.NaN,Double.NaN,0);
     }
     static VoiceTranscript parse(String json)throws JSONException{
