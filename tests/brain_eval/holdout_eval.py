@@ -1,5 +1,5 @@
 """Versioned raw GGUF holdout, independent of signed knowledge and online fallback."""
-import json,pathlib,sys,subprocess,tempfile,re,unicodedata,statistics,math
+import json,pathlib,sys,subprocess,tempfile,re,unicodedata,statistics,math,os
 ROOT=pathlib.Path(__file__).resolve().parents[2]
 CASES=[
  ("fact","Responda somente com o nome: qual é a capital do Japão?",("toquio","tokyo")),
@@ -64,5 +64,7 @@ def evaluate(binary,model,kind):
             assert score["total"]==old["total"]
             assert score["correct"]>=old["correct"],f"{kind}/{cat}: regression"
             assert score["unsupported"]<=old["unsupported"] and score["empty"]<=old["empty"],f"{kind}/{cat}: reliability regression"
-    else:print("BASELINE_MEASUREMENT_ONLY: freeze measured scores before release",flush=True)
+    else:
+        if os.environ.get("GITHUB_EVENT_NAME")=="push":raise AssertionError("measured baseline required on main")
+        print("BASELINE_MEASUREMENT_ONLY: freeze measured scores before release",flush=True)
 if __name__=="__main__":evaluate(*sys.argv[1:4])

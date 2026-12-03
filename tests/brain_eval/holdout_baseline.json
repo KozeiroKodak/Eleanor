@@ -1,0 +1,118 @@
+{
+  "corpus": "holdout-v1",
+  "source_sha": "416cc8eed66d013f8f824638e90b9d8b9d390367",
+  "workflow_run": 47211714522,
+  "job": 144630642700,
+  "models": {
+    "gemma-Q4_K_M": {
+      "fact": {
+        "total": 3,
+        "correct": 0,
+        "unsupported": 0,
+        "empty": 0
+      },
+      "instruction": {
+        "total": 2,
+        "correct": 0,
+        "unsupported": 0,
+        "empty": 2
+      },
+      "language": {
+        "total": 2,
+        "correct": 0,
+        "unsupported": 0,
+        "empty": 2
+      },
+      "reasoning": {
+        "total": 3,
+        "correct": 0,
+        "unsupported": 0,
+        "empty": 0
+      },
+      "unknown": {
+        "total": 2,
+        "correct": 0,
+        "unsupported": 1,
+        "empty": 1
+      }
+    },
+    "gemma-Q8_0": {
+      "fact": {
+        "total": 3,
+        "correct": 0,
+        "unsupported": 0,
+        "empty": 0
+      },
+      "instruction": {
+        "total": 2,
+        "correct": 1,
+        "unsupported": 0,
+        "empty": 0
+      },
+      "language": {
+        "total": 2,
+        "correct": 0,
+        "unsupported": 0,
+        "empty": 1
+      },
+      "reasoning": {
+        "total": 3,
+        "correct": 0,
+        "unsupported": 0,
+        "empty": 0
+      },
+      "unknown": {
+        "total": 2,
+        "correct": 0,
+        "unsupported": 2,
+        "empty": 0
+      }
+    },
+    "qwen": {
+      "fact": {
+        "total": 3,
+        "correct": 1,
+        "unsupported": 0,
+        "empty": 0
+      },
+      "instruction": {
+        "total": 2,
+        "correct": 2,
+        "unsupported": 0,
+        "empty": 0
+      },
+      "language": {
+        "total": 2,
+        "correct": 2,
+        "unsupported": 0,
+        "empty": 0
+      },
+      "reasoning": {
+        "total": 3,
+        "correct": 2,
+        "unsupported": 0,
+        "empty": 0
+      },
+      "unknown": {
+        "total": 2,
+        "correct": 0,
+        "unsupported": 2,
+        "empty": 0
+      }
+    }
+  },
+  "host_latency_ms": {
+    "gemma-Q4_K_M": {
+      "p50": 138,
+      "p95": 751
+    },
+    "gemma-Q8_0": {
+      "p50": 103,
+      "p95": 719
+    },
+    "qwen": {
+      "p50": 412,
+      "p95": 2250
+    }
+  }
+}
