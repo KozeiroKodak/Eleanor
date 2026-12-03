@@ -34,8 +34,16 @@ final class LocalVoice {
     private TextToSpeech tts;private boolean ttsReady;private volatile boolean closed;
     private int speakingEpoch=-1;
     private boolean active,listening;
-    private volatile boolean speaking,bargeIn,filtersRequested=true;
+    private volatile boolean speaking,bargeIn,filtersRequested=true,recordingCompatibility;
     void setFilters(boolean on){filtersRequested=on;}
+    void setRecordingCompatibility(boolean enabled){recordingCompatibility=enabled;}
+    private void configurePlayback(){
+        if(tts==null)return;
+        try{tts.setAudioAttributes(new AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+            .setAllowedCapturePolicy(recordingCompatibility?AudioAttributes.ALLOW_CAPTURE_BY_ALL:AudioAttributes.ALLOW_CAPTURE_BY_SYSTEM).build());}
+        catch(RuntimeException ignored){}
+    }
     private boolean filters(){return cfg.audioFilters&&filtersRequested;}
     boolean isSpeaking(){return speaking;}
     void setBargeIn(boolean enabled){bargeIn=enabled;}
@@ -69,9 +77,9 @@ final class LocalVoice {
     void speak(String text){
         stop();
         if(!ttsReady||tts==null){listener.state("idle","Instale uma voz offline pt-BR nas configurações de síntese Android.");return;}
-        speakingEpoch=epoch;speaking=true;active=true;listener.state("speaking","Falando");
+        configurePlayback();speakingEpoch=epoch;speaking=true;active=true;listener.state("speaking","Falando");
         if(tts.speak(text,TextToSpeech.QUEUE_FLUSH,null,"eleanor-"+speakingEpoch)==TextToSpeech.ERROR){speaking=false;active=false;listener.state("idle","Falha de síntese");}
-        else if(bargeIn&&filters()&&context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)==android.content.pm.PackageManager.PERMISSION_GRANTED)monitorInterruption(speakingEpoch);
+        else if(!recordingCompatibility&&bargeIn&&filters()&&context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)==android.content.pm.PackageManager.PERMISSION_GRANTED)monitorInterruption(speakingEpoch);
     }
     @SuppressLint("MissingPermission")
     void listen(SpeechModels.Choice choice){
@@ -102,9 +110,9 @@ final class LocalVoice {
                 audio.startRecording();
                 if(audio.getRecordingState()!=AudioRecord.RECORDSTATE_RECORDING)throw new IllegalStateException("Microfone indisponível");
                 main.post(()->{if(e==epoch){listening=true;listener.state("listening","Ouvindo...");}});
-                short[] buf=new short[1600];began=SystemClock.elapsedRealtime();long end=began+cfg.listenMs,lastPartial=0;
+                CaptureInput input=new CaptureInput();short[] buf=new short[1600];began=SystemClock.elapsedRealtime();long end=began+cfg.listenMs,lastPartial=0;
                 while(e==epoch&&SystemClock.elapsedRealtime()<end&&!finishRequested){
-                    int n=audio.read(buf,0,buf.length);if(e!=epoch)return;
+                    int n=input.read(audio,buf,buf.length);if(e!=epoch)return;
                     if(n<0)throw new IllegalStateException("Leitura de áudio: "+n);
                     if(n==0)continue;
                     stats.add(buf,n);signal.process(buf,n);boolean endpoint=detector.add(buf,n);
@@ -186,9 +194,9 @@ final class LocalVoice {
                 recorder=audio;if(e!=epoch||cancel.get())return;
                 audio.startRecording();if(audio.getRecordingState()!=AudioRecord.RECORDSTATE_RECORDING)throw new IllegalStateException("Microfone indisponível");
                 main.post(()->{if(e==epoch){listening=true;listener.state("listening","Ouvindo... "+choice.label);}});
-                started=SystemClock.elapsedRealtime();
+                CaptureInput input=new CaptureInput();started=SystemClock.elapsedRealtime();
                 while(e==epoch&&!cancel.get()&&!finishRequested&&count<pcm.length&&SystemClock.elapsedRealtime()-started<cfg.listenMs){
-                    int n=audio.read(chunk,0,Math.min(chunk.length,pcm.length-count));
+                    int n=input.read(audio,chunk,Math.min(chunk.length,pcm.length-count));
                     if(e!=epoch||cancel.get())return;
                     if(n<0)throw new IllegalStateException("Leitura de áudio: "+n);
                     if(n==0)continue;
@@ -237,7 +245,7 @@ final class LocalVoice {
             AudioRecord audio=null;AudioFrontEnd front=null;NeuralVad vad=null;
             short[] chunk=new short[1600];
             try{
-                if(e!=epoch||!speaking||!bargeIn)return;
+                if(e!=epoch||!speaking||!bargeIn||recordingCompatibility)return;
                 if(thermal()>=2||memory().availMem<500L*1048576){notice(e,"Interrupção por voz indisponível: RAM/temperatura");return;}
                 int min=AudioRecord.getMinBufferSize(16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT);
                 if(min<=0)return;
@@ -246,19 +254,19 @@ final class LocalVoice {
                 front=new AudioFrontEnd(audio,true);
                 if(!front.echoEnabled()){notice(e,"Interrupção por voz indisponível: AEC não ativo");return;}
                 vad=new NeuralVad(context);
-                if(e!=epoch||!speaking||!bargeIn)return;
+                if(e!=epoch||!speaking||!bargeIn||recordingCompatibility)return;
                 recorder=audio;audio.startRecording();
                 if(audio.getRecordingState()!=AudioRecord.RECORDSTATE_RECORDING){notice(e,"Microfone indisponível durante a fala");return;}
                 notice(e,"Interrupção experimental ativa | "+front.label());
-                long started=SystemClock.elapsedRealtime();int consecutive=0;
-                while(e==epoch&&speaking&&bargeIn&&filters()&&SystemClock.elapsedRealtime()-started<30000){
-                    int n=audio.read(chunk,0,chunk.length);if(n<0)break;if(n==0)continue;
+                CaptureInput input=new CaptureInput();long started=SystemClock.elapsedRealtime();int consecutive=0;
+                while(e==epoch&&speaking&&bargeIn&&!recordingCompatibility&&filters()&&SystemClock.elapsedRealtime()-started<30000){
+                    int n=input.read(audio,chunk,chunk.length);if(n<0)break;if(n==0)continue;
                     if(thermal()>=2||memory().availMem<350L*1048576)break;
                     float score=vad.add(chunk,n);
                     if(score<0||SystemClock.elapsedRealtime()-started<800)continue;
                     consecutive=score>=cfg.bargeThreshold?consecutive+1:0;
                     if(consecutive>=3){
-                        main.post(()->{if(e==epoch&&speaking&&bargeIn&&filters())interrupt();});break;
+                        main.post(()->{if(e==epoch&&speaking&&bargeIn&&!recordingCompatibility&&filters())interrupt();});break;
                     }
                 }
             }catch(Exception|LinkageError|OutOfMemoryError ex){notice(e,"Interrupção por voz indisponível: "+ex.getClass().getSimpleName());}

@@ -56,3 +56,8 @@ class SettingsLayoutTests(unittest.TestCase):
         self.assertIn('if(!t.requiresReview(getPreferences(0).getBoolean("reviewSpeech",true)))',SOURCE)
         self.assertIn('reviewSpeechSetting.setChecked(getPreferences(0).getBoolean("reviewSpeech",true))',SOURCE)
         self.assertIn('reviewNow.setOnCheckedChangeListener',SOURCE)
+
+    def test_recording_compatibility_wired(self):
+        self.assertIn('voice.setRecordingCompatibility(getPreferences(0).getBoolean("recordingCompatibility",false))',SOURCE)
+        self.assertIn("CapturePolicy.retry(autoListen",SOURCE)
+        self.assertIn("microphoneRetries=0;reviewTranscript",SOURCE)

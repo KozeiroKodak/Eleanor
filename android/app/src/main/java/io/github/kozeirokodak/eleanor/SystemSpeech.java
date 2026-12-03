@@ -127,10 +127,10 @@ final class SystemSpeech {
     static String errorLabel(int e){
         switch(e){
             case SpeechRecognizer.ERROR_NETWORK_TIMEOUT:case SpeechRecognizer.ERROR_NETWORK:return "Rede indisponível no serviço de voz; tente novamente ou selecione motor offline.";
-            case SpeechRecognizer.ERROR_AUDIO:return "Microfone indisponível no serviço de voz.";
+            case SpeechRecognizer.ERROR_AUDIO:return CapturePolicy.SERVICE_BUSY+" — conflito de captura possível; tente somente áudio interno no gravador.";
             case SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS:return "Permissão de microfone necessária.";
             case SpeechRecognizer.ERROR_NO_MATCH:case SpeechRecognizer.ERROR_SPEECH_TIMEOUT:return "Serviço não reconheceu uma frase; toque para tentar novamente.";
-            case SpeechRecognizer.ERROR_RECOGNIZER_BUSY:return "Serviço de voz ocupado; tente novamente.";
+            case SpeechRecognizer.ERROR_RECOGNIZER_BUSY:return CapturePolicy.SERVICE_BUSY+" — reconhecedor ocupado; tente novamente.";
             case SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED:case SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE:return "Português indisponível neste serviço; instale o idioma ou selecione Vosk/Whisper.";
             default:return "Falha no reconhecimento Android (código "+e+").";
         }
