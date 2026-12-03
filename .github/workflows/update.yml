@@ -33,6 +33,10 @@ jobs:
           curl --silent --show-error --fail --location --max-time 20 --max-filesize 1 --range 80000000-80000000 -H 'Accept-Encoding: identity' -D /tmp/ota-range.headers -o /tmp/ota-range.byte https://github.com/KozeiroKodak/Eleanor-ota/releases/download/v0.1.24-alpha/eleanor.apk
           test "$(wc -c < /tmp/ota-range.byte)" -eq 1
           grep -i '^content-range: bytes 80000000-80000000/136693551' /tmp/ota-range.headers
+      - name: Match GGUF public file metadata (no weights downloaded)
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, 'probe:gguf')
+        timeout-minutes: 3
+        run: python3 scripts/probe-gguf-metadata.py
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
