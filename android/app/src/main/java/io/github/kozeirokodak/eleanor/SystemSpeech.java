@@ -54,7 +54,10 @@ final class SystemSpeech {
         if(!available(context,offline)){cb.error(offline?"Serviço offline indisponível neste Android; instale o idioma pt-BR ou selecione Vosk/Whisper.":"Serviço de reconhecimento Android indisponível.");return;}
         final int g=generation;final long start=SystemClock.elapsedRealtime();
         try{
-            recognizer=offline?SpeechRecognizer.createOnDeviceSpeechRecognizer(context):SpeechRecognizer.createSpeechRecognizer(context);
+            if(offline){
+                if(Build.VERSION.SDK_INT<31){cb.error("Reconhecimento offline exige Android 12 ou superior.");return;}
+                recognizer=SpeechRecognizer.createOnDeviceSpeechRecognizer(context);
+            }else recognizer=SpeechRecognizer.createSpeechRecognizer(context);
             recognizer.setRecognitionListener(new RecognitionListener(){
                 public void onReadyForSpeech(Bundle b){if(current(g)&&!ending)cb.ready();}
                 public void onBeginningOfSpeech(){}
