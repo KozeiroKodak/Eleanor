@@ -34,6 +34,7 @@ final class VisionController {
     private volatile boolean voiceLoad,thinkingLoad,constrained,critical,diagnostic;
     private long lastPressure,lastPauseReport,lastNativeReport;
     private boolean ramCritical;
+    private String activeStream="";private long streamStarted;
     private int[] rgbBuffer;
     private VisionBenchmark nativeStats;
     void load(boolean voice,boolean thinking,boolean limited,boolean stopped){voiceLoad=voice;thinkingLoad=thinking;constrained=limited;critical=stopped;}
@@ -87,7 +88,7 @@ final class VisionController {
         config=key;active=true;int e=++epoch;
         worker.post(()->{
             if(!valid(e))return;
-            tracking=engine;trackerFailed=false;lastFrontFace=0;lastProcessed=0;lastPressure=0;lastNativeReport=0;nativeStats=null;
+            tracking=engine;trackerFailed=false;lastFrontFace=0;lastProcessed=0;lastPressure=0;lastNativeReport=0;nativeStats=null;activeStream="";streamStarted=0;
             detector.execute(()->{closeTracker();stats=new VisionBenchmark(SystemClock.elapsedRealtime(),Debug.getPss()/1024);lastPss=stats.basePss;lastMetrics=0;});
             ui.post(()->{if(valid(e)){listener.lost();listener.metrics("Iniciando "+FaceTracker.LABELS[engine]);}});
             open(e,mode,true);
@@ -184,8 +185,9 @@ final class VisionController {
                                     Rect rect=faces[0].getBounds();s.lastFace=now;point(s,e,2f*(rect.exactCenterX()-area.left)/area.width()-1,2f*(rect.exactCenterY()-area.top)/area.height()-1);
                                 }
                                 if(nativeStats==null)nativeStats=new VisionBenchmark(SystemClock.elapsedRealtime(),Debug.getPss()/1024);
-                                nativeStats.record(SystemClock.elapsedRealtime(),0,nativeStats.peak,faces!=null&&faces.length>0);
-                                if(now-lastNativeReport>=cfg.performance.metricsMs){lastNativeReport=now;metrics(e,"Nativo (amostras de metadados) · "+loadLabel()+" | "+n.getWidth()+"×"+n.getHeight()+"\n"+nativeStats.summary());}
+                                boolean report=now-lastNativeReport>=cfg.performance.metricsMs;
+                                nativeStats.record(SystemClock.elapsedRealtime(),0,report?Debug.getPss()/1024:nativeStats.peak,faces!=null&&faces.length>0);
+                                if(report){lastNativeReport=now;metrics(e,"Nativo (amostras de metadados) · "+loadLabel()+" | "+n.getWidth()+"×"+n.getHeight()+"\n"+nativeStats.summaryNative());}
                             }
                         },worker);
                         if(slots.size()==2&&slots.stream().allMatch(v->v.session!=null))status(e,"Frontal e traseira simultâneas");
@@ -227,8 +229,10 @@ final class VisionController {
             if(paused(e,now)||now-lastProcessed<interval(s,now))return;
             // Front face wins; avoid moving the same temporal tracker between camera streams.
             if(!s.front&&lastFrontFace>0&&now-lastFrontFace<Math.max(cfg.faceHoldMs,cfg.performance.busyMs*2L))return;
+            if(slots.size()>1&&!activeStream.isEmpty()&&!activeStream.equals(s.id)&&now-streamStarted<2000)return;
             if(!processing.compareAndSet(false,true))return;
             claimed=true;if(!s.lease(reader))return;leased=true;lastProcessed=now;
+            if(!activeStream.equals(s.id)){activeStream=s.id;streamStarted=now;}
             Integer sensor=s.chars.get(CameraCharacteristics.SENSOR_ORIENTATION);
             final int rotation=FaceGeometry.rotation(sensor==null?0:sensor,displayDegrees,s.front);
             final Image frame=image;final int mode=tracking;final boolean frontal=s.front,detailed=diagnostic;
@@ -269,7 +273,7 @@ final class VisionController {
                     if(valid(e)){worker.post(()->{if(valid(e)){trackerFailed=true;metrics(e,FaceTracker.LABELS[mode]+" indisponível: "+ex.getClass().getSimpleName()+": "+ex.getMessage());}});}
                     closeTracker();
                 }finally{
-                    try{if(bitmap!=null&&!bitmap.isRecycled())bitmap.recycle();s.release(frame);}finally{processing.set(false);}
+                    try{if(bitmap!=null&&!bitmap.isRecycled())bitmap.recycle();}finally{try{s.release(frame);}finally{processing.set(false);}}
                 }
             });
             submitted=true;

@@ -9,11 +9,14 @@ final class VisionBenchmark {
         windowFrames++;if(face)windowHits++;windowLatency+=elapsed;windowMax=Math.max(windowMax,elapsed);
         if(first<0)first=elapsed;
     }
-    String summary(){
+    String summaryNative(){return summary(false);}
+    String summary(){return summary(true);}
+    private String summary(boolean measured){
         long duration=last-window;
         double fps=duration>=1000?windowFrames*1000d/duration:0;
         String rate=duration>=1000?String.format(Locale.US,"%.1f FPS recentes",fps):"FPS: amostrando";
-        String result=String.format(Locale.US,"%s | %d/%d quadros com rosto\nLatência média %.0f ms | máx %d ms | 1º %d ms\nPSS do app base/pico amostrado %d/%d MiB",rate,windowHits,windowFrames,windowFrames==0?0:windowLatency/(double)windowFrames,windowMax,Math.max(first,0),basePss,peak);
+        String delay=measured?String.format(Locale.US,"Latência média %.0f ms | máx %d ms | 1º %d ms",windowFrames==0?0:windowLatency/(double)windowFrames,windowMax,Math.max(first,0)):"Latência do detector nativo não mensurada";
+        String result=String.format(Locale.US,"%s | %d/%d quadros com rosto\n%s\nPSS do app base/pico amostrado %d/%d MiB",rate,windowHits,windowFrames,delay,basePss,peak);
         if(duration>=1000){window=last;windowFrames=windowHits=windowLatency=windowMax=0;}
         return result;
     }

@@ -1,0 +1,12 @@
+# Core 25 — adaptive eyes and camera processing
+
+OTA r17 / vision v2 exposes bounded declarative settings: eyes_fps, reduced_fps, idle_ms, voice_ms, busy_ms, capture_fps, camera_width and metrics_ms. The visual geometry, colors and blink duration are unchanged. New settings may be updated via signed content without a new APK.
+
+- Eyes use Choreographer/vsync and elapsed-time smoothing. FPS counts actual EyesView draw calls, not display presentation. 60/30 are targets, not guaranteed rates.
+- Default detection interval 200 ms with face, 500 ms idle, 333 ms voice, 1000 ms thinking/thermal. Native hardware may still analyze camera frames; the rate displayed in native mode counts sampled face metadata, not hardware inference. Critical temperature/RAM pauses software detection.
+- Prefer supported 480x360 YUV format and a supported AE FPS range at/below 15 where possible. No unsupported resolution or exact FPS forced. A smaller face or low light can reduce tracking quality.
+- ML Kit uses InputImage.fromMediaImage and awaits completion before releasing the leased camera image. Single in-flight work, ImageReader maxImages=3, older frames discarded, camera reader teardown deferred until the outstanding image is released. Fast mode uses face center when diagnostics off, landmarks/eye midpoint when on. Face identity is not recognized or stored.
+- MediaPipe uses VIDEO with strictly increasing timestamps, resets on camera/orientation change. RGB conversion on detector worker, reused array, direct rotation into one bitmap; bitmap is not reused after MPImage closes. No GPU delegate yet; full model still executes.
+- Front priority and minimum stream dwell in dual camera mode; one detector, no growing queues. Both cameras still cost more than one.
+- Metrics: recent draw FPS, recent detector throughput, measured detector latency, app-wide sampled PSS (not memory isolated to vision). One update per configured interval, no extra control rows. No external API or network transmission of camera images.
+- On-device test matrix: same device, same lighting/distance, compare cameras off, native, ML Kit with and without landmarks, MediaPipe, and each during Qwen inference; repeat portrait/landscape and camera switches; record 20s of metrics per configuration. Check no camera freezes when stopping or alternating. Thermal status and battery saver must be recorded. No physical benchmark asserted by CI.

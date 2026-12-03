@@ -37,6 +37,7 @@ public final class MainActivity extends Activity {
     private TextView faceStatus,faceMetrics;private boolean cameraPermissionPending;
     private String eyePerformance="",visionPerformance="",voiceState="idle";
     private boolean visionLimited,visionCritical;
+    private volatile boolean localResearchAnalysis;
     private void performance(boolean sample){
         if(!robotOn||eyes==null)return;
         if(sample){
@@ -44,7 +45,7 @@ public final class MainActivity extends Activity {
             int thermal=pm.getCurrentThermalStatus();
             visionLimited=thermal>=3||pm.isPowerSaveMode();visionCritical=thermal>=4;
         }
-        boolean thinking=inference&&!researchActive;
+        boolean thinking=(inference&&!researchActive)||localResearchAnalysis||"thinking".equals(voiceState);
         boolean speaking="speaking".equals(voiceState)||"listening".equals(voiceState)||listenPending||"recognizing".equals(voiceState);
         eyes.performance(config().performance.fps(thinking,visionLimited));
         if(vision!=null)vision.load(speaking,thinking,visionLimited,visionCritical);
@@ -531,7 +532,8 @@ public final class MainActivity extends Activity {
                         try{
                             ActivityManager.MemoryInfo initial=new ActivityManager.MemoryInfo();((ActivityManager)getSystemService(ACTIVITY_SERVICE)).getMemoryInfo(initial);
                             peakPss=Debug.getPss()/1024;lowestRam=initial.availMem/1048576;
-                            runOnUiThread(()->{if(robotOn&&vision!=null){vision.load(false,true,visionLimited,visionCritical);eyes.performance(config().performance.reducedFps);}});
+                            localResearchAnalysis=true;
+                            runOnUiThread(()->performance(false));
                             beginSampling();
                             NativeEngine.reset();
                             if(stopped.getAsBoolean())throw new IllegalStateException("Cancelado");
@@ -543,7 +545,7 @@ public final class MainActivity extends Activity {
                                 failure="";
                             }else failure="O cérebro local não produziu síntese utilizável.";
                         }catch(Exception|LinkageError|OutOfMemoryError e){failure="A síntese local não foi concluída.";}
-                        finally{endSampling();try{NativeEngine.release();}catch(LinkageError ignored){}}
+                        finally{localResearchAnalysis=false;endSampling();try{NativeEngine.release();}catch(LinkageError ignored){}}
                     }
                     if(stopped.getAsBoolean())found=OnlineResearch.Result.fail("Pesquisa","Pesquisa cancelada ou autorização removida.");
                     else if(!failure.isEmpty())found=new OnlineResearch.Result(found.provider,failure+"\n\n"+found.text,found.sources,"",true);
@@ -687,6 +689,7 @@ public final class MainActivity extends Activity {
     private void scheduleListen(long delay){final int g=robotGeneration,t=listenTicket;handler.postDelayed(()->{if(robotOn&&g==robotGeneration&&t==listenTicket)requestListen();},delay);}
     private void reviewTranscript(VoiceTranscript t,String diagnostics){
         
+        voiceState="idle";performance(false);
         voiceTranscript.setText("Ouvi: "+t.text+"\n"+t.label()+"\n"+diagnostics);
         hear.setText("Ouvir minha voz");hear.setEnabled(false);eyes.state("idle");
         String suggested=TranscriptContext.suggest(t.text);
@@ -719,7 +722,7 @@ public final class MainActivity extends Activity {
         if(!SpeechModels.ready(getFilesDir(),choice)){robotStatus.setText("Importe "+choice.label+" nas configurações.");return;}
         if(!granted(android.Manifest.permission.RECORD_AUDIO)){requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO},PERM_MIC);return;}
         // Release cached language-model weights before allocating Vosk.
-        final int turn=robotGeneration,ticket=++listenTicket;listenPending=true;refreshRobotSpeech();hear.setText("Ouvir minha voz");hear.setEnabled(false);voiceTranscript.setText("");robotStatus.setText("Liberando memória para ouvir...");
+        final int turn=robotGeneration,ticket=++listenTicket;listenPending=true;performance(false);refreshRobotSpeech();hear.setText("Ouvir minha voz");hear.setEnabled(false);voiceTranscript.setText("");robotStatus.setText("Liberando memória para ouvir...");
         WORK.execute(()->{try{NativeEngine.release();}catch(LinkageError ignored){}runOnUiThread(()->{if(robotOn&&turn==robotGeneration&&ticket==listenTicket&&!busy&&voice!=null){listenPending=false;voice.listen(choice);refreshRobotSpeech();}});});
     }
     @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] grants){
@@ -732,7 +735,7 @@ public final class MainActivity extends Activity {
     }
     private void disableRobot(){
         if(!robotOn)return;
-        cognition.clear();robotOn=false;robotGeneration++;autoListen=false;listenPending=false;confirmingSpeech=false;++listenTicket;
+        cognition.clear();robotOn=false;robotGeneration++;autoListen=false;listenPending=false;confirmingSpeech=false;localResearchAnalysis=false;++listenTicket;
         if(vision!=null){vision.destroy();vision=null;}
         if(voice!=null){voice.close();voice=null;}
         if(inference){cancelRequested=true;try{NativeEngine.cancel();}catch(LinkageError ignored){}}
