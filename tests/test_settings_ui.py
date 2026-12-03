@@ -61,3 +61,9 @@ class SettingsLayoutTests(unittest.TestCase):
         self.assertIn('voice.setRecordingCompatibility(getPreferences(0).getBoolean("recordingCompatibility",false))',SOURCE)
         self.assertIn("CapturePolicy.retry(autoListen",SOURCE)
         self.assertIn("microphoneRetries=0;reviewTranscript",SOURCE)
+
+    def test_voice_trace_survives_next_listen(self):
+        self.assertIn('lastVoiceTrace="Enviado: "+text',SOURCE)
+        self.assertIn('renderVoiceTrace("Ouvindo: "+text)',SOURCE)
+        self.assertNotIn('voiceTranscript.setText("")',SOURCE)
+        self.assertIn('spoken&&robotOn&&!direct&&TranscriptContext.hearingCheck(original)',SOURCE)

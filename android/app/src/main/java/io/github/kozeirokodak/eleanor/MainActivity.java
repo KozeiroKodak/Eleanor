@@ -33,6 +33,7 @@ public final class MainActivity extends Activity {
     private LinearLayout robot;
     private EyesView eyes;
     private TextView robotStatus,cameraStatus,robotAnswer,voiceTranscript;
+    private String lastVoiceTrace="";
     private boolean confirmingSpeech;
     private Button power,hear,voiceImport,whisperImport;
     private SpeechModels.Choice speechChoice;
@@ -459,6 +460,12 @@ public final class MainActivity extends Activity {
         final long routedStart=android.os.SystemClock.elapsedRealtime();
         final boolean direct=SearchPolicy.directGemini(msg);
         final String original=direct?SearchPolicy.geminiQuestion(msg):CognitiveTurn.clean(msg).isEmpty()?msg:CognitiveTurn.clean(msg);
+        if(spoken&&robotOn&&!direct&&TranscriptContext.hearingCheck(original)){
+            String heard="Sim, recebi a sua fala.";
+            researchTrace.record(ResearchTrace.Status.LOCAL);
+            result.setText("Fonte: estado da audição — transcrição recebida\n\n"+heard);robotAnswer.setText(heard);
+            if(voice!=null)voice.speak(heard);return;
+        }
         if(ResearchTrace.asks(original)){
             String m=researchTrace.answer();result.setText("Fonte: histórico local de operações\n\n"+m);if(spoken&&robotOn){robotAnswer.setText(m);if(voice!=null)voice.speak(m);}return;
         }
@@ -654,7 +661,7 @@ public final class MainActivity extends Activity {
     }
     private void enableRobot(){
         if(robotOn||busy)return;
-        cognition.clear();researchTrace.clear();robotOn=true;robotGeneration++;autoListen=false;microphoneRetries=0;settingsOpen=false;home.setVisibility(View.GONE);settings.setVisibility(View.GONE);
+        cognition.clear();researchTrace.clear();robotOn=true;robotGeneration++;autoListen=false;microphoneRetries=0;lastVoiceTrace="";settingsOpen=false;home.setVisibility(View.GONE);settings.setVisibility(View.GONE);
         robot=new LinearLayout(this);robot.setOrientation(LinearLayout.VERTICAL);robot.setBackgroundColor(android.graphics.Color.BLACK);
         eyes=new EyesView(this,config());eyePerformance="Olhos: amostrando FPS";visionPerformance="";voiceState="idle";visionLimited=false;visionCritical=false;
         eyes.metrics(text->{if(robotOn){eyePerformance=text;performance(true);renderPerformance();}});
@@ -666,7 +673,7 @@ public final class MainActivity extends Activity {
         faceStatus=new TextView(this);faceStatus.setGravity(17);controls.addView(faceStatus);
         faceMetrics=new TextView(this);faceMetrics.setTextSize(11);faceMetrics.setGravity(17);controls.addView(faceMetrics);
         robotAnswer=new TextView(this);robotAnswer.setGravity(17);robotAnswer.setMaxLines(4);controls.addView(robotAnswer);
-        voiceTranscript=new TextView(this);voiceTranscript.setTextSize(11);voiceTranscript.setGravity(17);voiceTranscript.setMaxLines(7);controls.addView(voiceTranscript);
+        voiceTranscript=new TextView(this);voiceTranscript.setTextSize(11);voiceTranscript.setGravity(17);voiceTranscript.setMaxLines(12);controls.addView(voiceTranscript);
         cameraMode=new Spinner(this);
         cameraMode.setContentDescription("Selecionar câmera");
         cameraMode.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,CAMERA_LABELS));controls.addView(cameraMode);
@@ -729,9 +736,9 @@ public final class MainActivity extends Activity {
         vision.diagnostic(diagnostic.isChecked());performance(true);renderPerformance();
         voice=new LocalVoice(this,config(),sessionMode(),new LocalVoice.Listener(){
             public void state(String state,String detail){if(robotOn){voiceState=state;performance(false);eyes.state(state);robotStatus.setText(detail);boolean finish=voice!=null&&voice.canFinish();hear.setText(voice!=null&&voice.isSpeaking()?"Interromper fala":finish?"Concluir fala":"Ouvir minha voz");hear.setEnabled(!busy&&!confirmingSpeech&&(finish||(voice!=null&&(!voice.isActive()||voice.isSpeaking()))));refreshRobotSpeech();if("idle".equals(state)){if(CapturePolicy.retry(autoListen,getPreferences(0).getBoolean("recordingCompatibility",false),microphoneRetries,detail)){microphoneRetries++;robotStatus.append(" | Tentativa "+microphoneRetries+"/"+CapturePolicy.MAX_RETRIES);scheduleListen(1500L*microphoneRetries);}else if(autoListen&&detail.startsWith("Não ouvi uma frase"))scheduleListen(1000);}}}
-            public void partial(String text){if(robotOn)voiceTranscript.setText("Ouvindo: "+text);}
+            public void partial(String text){if(robotOn)renderVoiceTrace("Ouvindo: "+text);}
             public void heard(VoiceTranscript t,String diagnostics){if(robotOn){microphoneRetries=0;reviewTranscript(t,diagnostics);}}
-            public void audioNotice(String detail){if(robotOn)voiceTranscript.setText(detail);}
+            public void audioNotice(String detail){if(robotOn)renderVoiceTrace(detail);}
             public void interrupted(){if(robotOn){robotStatus.setText("Fala interrompida — pode falar após o aviso");hear.setText("Ouvir minha voz");hear.setEnabled(true);refreshRobotSpeech();scheduleListen(450);}}
             public void spoken(){if(robotOn){voiceState="idle";performance(false);refreshRobotSpeech();eyes.state("idle");hear.setText("Ouvir minha voz");hear.setEnabled(true);robotStatus.setText("Eleonor ligada");if(autoListen){final int g=robotGeneration;handler.postDelayed(()->{if(robotOn&&autoListen&&g==robotGeneration)requestListen();},350);}}}
         });
@@ -768,16 +775,20 @@ public final class MainActivity extends Activity {
     private int displayDegrees(){switch(getWindowManager().getDefaultDisplay().getRotation()){case android.view.Surface.ROTATION_90:return 90;case android.view.Surface.ROTATION_180:return 180;case android.view.Surface.ROTATION_270:return 270;default:return 0;}}
     @Override public void onConfigurationChanged(android.content.res.Configuration c){super.onConfigurationChanged(c);if(vision!=null)vision.orientation(displayDegrees());}
     private void scheduleListen(long delay){final int g=robotGeneration,t=listenTicket;handler.postDelayed(()->{if(robotOn&&g==robotGeneration&&t==listenTicket)requestListen();},delay);}
+    private void renderVoiceTrace(String live){
+        if(voiceTranscript!=null)voiceTranscript.setText(lastVoiceTrace+(live.isEmpty()?"":(lastVoiceTrace.isEmpty()?"":"\n")+live));
+    }
     private void reviewTranscript(VoiceTranscript t,String diagnostics){
         
         voiceState="idle";performance(false);
-        voiceTranscript.setText("Ouvi: "+t.text+"\n"+t.label()+"\n"+diagnostics);
+        lastVoiceTrace="Reconhecido: "+t.text+"\n"+t.label()+"\n"+diagnostics;
         hear.setText("Ouvir minha voz");hear.setEnabled(false);eyes.state("idle");
         String suggested=TranscriptContext.suggest(t.text);
         boolean changed=!suggested.equals(t.text);
-        if(changed)voiceTranscript.append("\nSugestão: "+suggested);
+        if(changed)lastVoiceTrace+="\nSugestão: "+suggested;
+        renderVoiceTrace("");
         boolean uncertain=t.uncertain(config().confidenceMin)||changed;
-        if(!t.requiresReview(getPreferences(0).getBoolean("reviewSpeech",true))){sendTranscript(t.text);return;}
+        if(!t.requiresReview(getPreferences(0).getBoolean("reviewSpeech",true))){sendTranscript(suggested);return;}
         confirmingSpeech=true;refreshRobotSpeech();robotStatus.setText(uncertain?"Transcrição incerta — confirme":"Conferir transcrição");
         EditText input=new EditText(this);input.setText(suggested);input.setSelectAllOnFocus(false);
         final int g=robotGeneration;
@@ -794,6 +805,7 @@ public final class MainActivity extends Activity {
     private void sendTranscript(String text){
         if(!robotOn)return;
         if(text.isEmpty()){robotStatus.setText("Transcrição vazia");hear.setEnabled(true);return;}
+        lastVoiceTrace="Enviado: "+text+"\n"+lastVoiceTrace;renderVoiceTrace("");
         robotStatus.setText("Você: "+text);prompt.setText(text);inferMessage(text,true);
         if(!busy&&voice!=null&&!voice.isActive())hear.setEnabled(true);
     }
@@ -815,7 +827,7 @@ public final class MainActivity extends Activity {
         if(!granted(android.Manifest.permission.RECORD_AUDIO)){requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO},PERM_MIC);return;}
         // Retain the selected brain during voice capture only when the global reserve permits.
         handler.removeCallbacks(idleRelease);
-        final int turn=robotGeneration,ticket=++listenTicket;listenPending=true;performance(false);refreshRobotSpeech();hear.setText("Ouvir minha voz");hear.setEnabled(false);voiceTranscript.setText("");robotStatus.setText("Preparando audição...");
+        final int turn=robotGeneration,ticket=++listenTicket;listenPending=true;performance(false);refreshRobotSpeech();hear.setText("Ouvir minha voz");hear.setEnabled(false);renderVoiceTrace("");robotStatus.setText("Preparando audição...");
         WORK.execute(()->{if(!keepFor((long)Math.max(350,choice.minRam)+config().runtime.reserveMiB))try{NativeEngine.release();}catch(LinkageError ignored){}runOnUiThread(()->{if(robotOn&&turn==robotGeneration&&ticket==listenTicket&&!busy&&voice!=null){listenPending=false;voice.listen(choice);refreshRobotSpeech();}});});
     }
     @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] grants){

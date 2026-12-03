@@ -82,6 +82,8 @@ final class SystemSpeech {
                     String text=first(b);float[] scores=b==null?null:b.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES);
                     VoiceTranscript transcript=VoiceTranscript.system(text,scores==null||scores.length==0?Float.NaN:scores[0]);
                     String detail=(offline?"Android offline (serviço local)":"Android (serviço padrão; rede permitida)")+" | pt-BR solicitado | tempo "+(SystemClock.elapsedRealtime()-start)+" ms | filtros e detecção do serviço";
+                    String alternatives=TranscriptContext.alternatives(b==null?null:b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION),scores);
+                    if(!alternatives.isEmpty())detail+="\n"+alternatives;
                     cancel();if(text.isEmpty())cb.error("Serviço não retornou transcrição");else cb.result(transcript,detail);
                 }
                 public void onPartialResults(Bundle b){if(current(g)&&!ending){String s=first(b);if(!s.isEmpty())cb.partial(s);}}
