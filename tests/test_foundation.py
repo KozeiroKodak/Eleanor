@@ -35,3 +35,5 @@ class FoundationTests(unittest.TestCase):
         self.assertIn('(p/"policy").write_text(current+"\\n"+current+"\\n")', evaluation)
         self.assertIn('bounded recovery returned an empty answer', evaluation)
         self.assertIn('too many empty diagnostic candidates', evaluation)
+        native = (ROOT / "tests/brain_eval/eval.cpp").read_text()
+        self.assertIn('std::string(e.what())=="Model produced no text"', native)

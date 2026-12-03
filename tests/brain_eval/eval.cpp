@@ -25,7 +25,11 @@ int main(int argc,char** argv){
                 std::replace(text.begin(),text.end(),'\r',' ');
                 std::replace(text.begin(),text.end(),'\t',' ');
                 std::cout<<"EVAL\t"<<pi<<"\t"<<qi<<"\t"<<r.tokens<<"\t"<<r.total_ms<<"\t"<<text<<std::endl;
-            }catch(const std::exception& e){std::cerr<<e.what()<<std::endl;return 1;}
+            }catch(const std::exception& e){
+                if(std::string(e.what())=="Model produced no text"){
+                    std::cout<<"EVAL\t"<<pi<<"\t"<<qi<<"\t0\t0\t"<<std::endl;
+                }else{std::cerr<<e.what()<<std::endl;return 1;}
+            }
             qi++;
         }
         pi++;release_model();
