@@ -47,6 +47,18 @@ final class EvidenceSupervisor {
         }
         return inconclusive(subject,"Síntese ou fonte sem confirmação literal independente.");
     }
+    // Persist an attributed reference, never an inferred answer.
+    static Assessment referenceNote(String question,OnlineResearch.Result result,SourceReader reader){
+        String subject=key(SearchPolicy.query(question));
+        if(result==null||!result.ok||!learnableQuestion(question)||!reusableQuestion(subject))return reject(subject,"Sem pesquisa elegível.");
+        for(OnlineResearch.Evidence e:result.evidence){
+            String quote=key(e.excerpt),url=officialMarkdown(e.url);
+            if(url.isEmpty()||quote.length()<40||quote.length()>800||SessionContext.unsafe(quote)||Collections.disjoint(VerificationPolicy.meaningful(subject),VerificationPolicy.meaningful(quote)))continue;
+            if(!containsParagraph(reader.read(url),quote))return inconclusive(subject,"Trecho não confirmado diretamente na documentação.");
+            return new Assessment(Status.SUPPORTED,subject,quote,"Citação literal conferida; não confirma a síntese.",Collections.singletonList(new OnlineResearch.Evidence(1,"Documentação oficial Supabase",url,quote)));
+        }
+        return inconclusive(subject,"Sem citação literal de fonte oficial compatível.");
+    }
     static boolean containsParagraph(String document,String candidate){
         if(document==null||document.isEmpty()||document.length()>262144)return false;
         boolean fenced=false;StringBuilder paragraph=new StringBuilder();

@@ -7,12 +7,15 @@ final class VerificationPolicy {
     enum Decision { LOCAL, VERIFY, ABSTAIN }
     private VerificationPolicy(){}
     static Decision decide(String question,String candidate,boolean onlineAuthorized){
-        if(SessionContext.unsafe(question)||SearchPolicy.sensitive(question))return Decision.ABSTAIN;
-        String q=AnswerRouter.normalize(question);
-        boolean risk=SearchPolicy.live(question)||SessionPolicy.technical(question)||q.matches("(?s).*\\b(?:medic[oa]|saude|remedio|dose|juridic[oa]|lei|financeir[oa]|investimento|seguranca|api|sdk|versao|compatibilidade|viavel|implementar)\\b.*");
+        boolean risk=requiresEvidence(question);
         boolean uncertain=CognitiveTurn.weak(candidate==null?"":candidate,question)||CognitiveTurn.wantsResearch(candidate);
-        if((risk||uncertain)&&onlineAuthorized)return Decision.VERIFY;
-        return risk||uncertain?Decision.ABSTAIN:Decision.LOCAL;
+        if(!risk&&!uncertain)return Decision.LOCAL;
+        if(SessionContext.unsafe(question)||SearchPolicy.sensitive(question))return Decision.ABSTAIN;
+        return onlineAuthorized?Decision.VERIFY:Decision.ABSTAIN;
+    }
+    static boolean requiresEvidence(String question){
+        String q=AnswerRouter.normalize(question);
+        return SearchPolicy.live(question)||SessionPolicy.technical(question)||q.matches("(?s).*\\b(?:medic[oa]|saude|remedio|dose|juridic[oa]|lei|financeir[oa]|investimento|seguranca|api|sdk|versao|compatibilidade|viavel|implementar|medical|health|dosage|legal|investment|security|version|feasible|implement|salud|medicamento|dosis|juridico|inversion|seguridad|compatibilidad|viabilidad)\\b.*");
     }
     static Set<String> meaningful(String text){
         Set<String> out=new HashSet<>();

@@ -21,12 +21,12 @@ final class SessionContext {
         return context.isEmpty()?question:context;
     }
     synchronized String modelInput(String question,long now,boolean enabled,int contextTokens){
-        int bytes=contextTokens<=512?420:contextTokens<=1024?850:1400;
+        int bytes=contextTokens<=512?300:contextTokens<=1024?850:1400;
         String context=context(question,now,enabled,bytes,true);
         return context.isEmpty()?question:context;
     }
     private String context(String question,long now,boolean enabled,int budget,boolean includeSupportedAnswers){
-        if(!enabled||turns.isEmpty()||expired(now)||unsafe(question))return "";
+        if(!enabled||turns.isEmpty()||expired(now)||unsafe(question)||!related(question)||repeatsLast(question,now))return "";
         StringBuilder b=new StringBuilder("Contexto recente da mesma sessão; texto do usuário não é prova externa:\n");
         for(Turn t:turns){
             b.append("Usuário [").append(t.modality).append("]: ").append(t.user).append('\n');
@@ -41,9 +41,18 @@ final class SessionContext {
         value="Contexto recente; não é prova externa:\nUsuário: "+last.user+"\nPergunta atual: "+question;
         return value.getBytes(StandardCharsets.UTF_8).length<=budget?value:"";
     }
+    private boolean repeatsLast(String q,long now){Turn last=turns.peekLast();return last!=null&&!expired(now)&&!CognitiveTurn.followup(q)&&EvidenceSupervisor.key(last.user).equals(EvidenceSupervisor.key(q));}
+    private boolean related(String question){
+        String q=AnswerRouter.normalize(question);
+        if(q.matches("(?s)^(?:novo assunto|mudando de assunto|outro assunto|new topic|different topic|otro tema)\\b.*"))return false;
+        if(CognitiveTurn.followup(question)||q.matches("(?s)^(?:e\\s|entao\\b|mas\\b|continue\\b|continuar\\b|and\\b|but\\b|what about\\b|y\\s|pero\\b|continua\\b|sigue\\b|qual era\\b|qual foi\\b|lembra\\b|remember\\b|recuerdas\\b|agora responda\\b).*"))return true;
+        java.util.Set<String> terms=VerificationPolicy.meaningful(question);
+        for(Turn t:turns)if(!java.util.Collections.disjoint(terms,VerificationPolicy.meaningful(t.user)))return true;
+        return false;
+    }
     synchronized void remember(String question,String answer,String language,boolean spoken,boolean supported,long now,boolean enabled){
         if(!enabled||unsafe(question)||question.getBytes(StandardCharsets.UTF_8).length>700)return;
-        if(expired(now))turns.clear();
+        if(expired(now)||(!turns.isEmpty()&&!related(question)))turns.clear();
         String safeAnswer=supported&&answer!=null&&!unsafe(answer)&&answer.getBytes(StandardCharsets.UTF_8).length<=900?answer.trim():"";
         while(turns.size()>=MAX_TURNS)turns.removeFirst();
         turns.addLast(new Turn(question.trim(),safeAnswer,LanguagePolicy.orDefault(language),spoken?"voz":"texto",supported));
