@@ -16,3 +16,7 @@ Deno.test("real general generation uses same fallback without grounding",async()
  });
  if(!("value" in a)||a.model!=="gemini-3.6-flash"||a.attempted.length!==2)throw Error("fallback failed");
 });
+
+Deno.test("current existence and availability cannot use ungrounded generation",()=>{
+ for(const q of ["O canal do YouTube do Yoda ainda existe?","A loja continua funcionando?","O produto está disponível?","A lei está em vigor?"])if(generalQuery(q))throw Error(q);
+});

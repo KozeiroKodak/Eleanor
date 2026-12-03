@@ -32,10 +32,12 @@ Deno.serve(async(req:Request)=>{
   if(!pub)try{pub=Object.values(JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS")??"{}")).find(v=>typeof v==="string"&&v.startsWith("sb_publishable_")) as string|undefined;}catch{}
   if(!url||!pub||!owner||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(owner))return error(503,"OWNER_SETUP_REQUIRED");
   try{
+    const authStart=performance.now();
     const verified=await fetch(url+"/auth/v1/user",{headers:{Authorization:auth,apikey:pub},redirect:"error",signal:AbortSignal.timeout(7000)});
     if(!verified.ok)return error(401,"SESSION_INVALID");
     const user=await boundedJson(verified,32768);
     if(user.id!==owner||user.is_anonymous!==false||!user.email_confirmed_at)return error(403,"OWNER_REQUIRED");
+    const authMs=Math.round(performance.now()-authStart);
     let body:any;try{body=await boundedJson(req,4096);}catch{return error(400,"INVALID_REQUEST");}
     if(!body||typeof body!=="object"||Array.isArray(body))return error(400,"INVALID_REQUEST");
     let kind:DiagnosticKind|undefined;
@@ -105,9 +107,10 @@ Deno.serve(async(req:Request)=>{
       };
       const result=mode==="research_multi"?await multiResearch(body.query,publicQuery,remoteGenerate(generate,boundedJson,env),(q,t)=>webSearch(q,t,boundedJson,env)):await auxiliaryResearch(body.query,publicQuery,generate,(q,t)=>tavilySearch(q,t,boundedJson));
       if(!result.ok){console.log(JSON.stringify({event:"eleanor_auxiliary_result",ok:false,code:result.error}));return error(result.error==="PUBLIC_QUERY_REQUIRED"?400:502,result.error);}
-      console.log(JSON.stringify({event:"eleanor_auxiliary_result",ok:true,model:result.model,sources:result.sources.length}));
-      if(kind==="report")return output(200,{ok:true,model:result.model,summary:("Pesquisa web externa: "+("search_provider" in result?result.search_provider:"Tavily")+" (sem Google Search)\nPlanejador: "+result.planner_model+"\n"+result.answer+"\nFontes:\n"+result.sources.join("\n")).slice(0,2000)});
-      return output(200,{...result,research_kind:"external_web"});
+      const timing="timing" in result?{...result.timing,auth_ms:authMs}:undefined;
+      console.log(JSON.stringify({event:"eleanor_auxiliary_result",ok:true,model:result.model,sources:result.sources.length,timing}));
+      if(kind==="report")return output(200,{ok:true,model:result.model,timing,summary:("Pesquisa web externa: "+("search_provider" in result?result.search_provider:"Tavily")+" (sem Google Search)\nPlanejador: "+result.planner_model+"\n"+result.answer+"\nFontes:\n"+result.sources.join("\n")).slice(0,2000)});
+      return output(200,{...result,timing,research_kind:"external_web"});
     }
     if(mode!=="research"&&mode!=="synthesize"&&mode!=="general")return error(400,"INVALID_REQUEST");
     if((mode==="research"||mode==="general")&&Object.keys(body).some(k=>k!=="mode"&&k!=="query"))return error(400,"INVALID_REQUEST");

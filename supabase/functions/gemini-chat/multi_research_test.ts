@@ -42,3 +42,15 @@ Deno.test("Groq prepared, xAI and paid OpenRouter never called by default",async
 Deno.test("crossref returns real DOI only",()=>{
  check(parseCrossref({message:{items:[{DOI:"10.1234/test",title:["A long research paper title about a real topic"],published:{"date-parts":[[2025]]}}]}}).length===1);
 });
+
+Deno.test("simple status query searches first, one review, measured timings",async()=>{
+ let calls=0,clock=100;
+ const q="O canal do YouTube do Yoda ainda existe?";
+ const v=await multiResearch(q,()=>true,async()=>{calls++;clock+=350;return {model:"gemini-3.5-flash-lite",text:'{"answer":"Não é possível confirmar com estes trechos.","source_ids":[1]}'}},async(actual)=>{check(calls===0&&actual===q);clock+=700;return {provider:"you",evidence:parseYou({structuredContent:raw})};},()=>clock);
+ check(v.ok&&calls===1&&v.timing.plan_skipped&&v.timing.plan_ms===0&&v.timing.search_ms===700&&v.timing.review_ms===350&&v.timing.total_ms===1050);
+});
+Deno.test("complex query retains bounded planning",async()=>{
+ let calls=0;
+ const v=await multiResearch("Compare diferentes fontes sobre FastAPI",()=>true,async()=>({model:"gemini-3.5-flash-lite",text:++calls===1?'{"tool":"web_search","query":"FastAPI fontes"}':'{"answer":"Trechos limitados.","source_ids":[1]}'}),async(q)=>{check(q==="FastAPI fontes");return {provider:"you",evidence:parseYou({structuredContent:raw})};},()=>100);
+ check(v.ok&&calls===2&&!v.timing.plan_skipped);
+});
