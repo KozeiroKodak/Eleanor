@@ -43,9 +43,11 @@ class SettingsLayoutTests(unittest.TestCase):
         self.assertIn("applyUi();refresh();",SOURCE)
         self.assertIn("config().ui.robotPct/100f",SOURCE)
     def test_ota_checks_while_robot_active_and_defers_apply(self):
-        self.assertIn("if(!autoOtaInFlight&&!otaDownloading)checkOtaQuietly()",SOURCE)
+        self.assertIn("if(!autoOtaInFlight&&!otaDownloading&&!busy&&!researchActive)checkOtaQuietly()",SOURCE)
         self.assertIn("if(envelope!=null)pendingContent=envelope",SOURCE)
         self.assertIn("if(release!=null&&(pendingApk==null||release.code>=pendingApk.code))pendingApk=release",SOURCE)
         self.assertIn("if(manual){manualOta=true;lastOtaNotice=0;}",SOURCE)
-        self.assertIn("handler.postDelayed(autoOta,30000)",SOURCE)
+        self.assertIn("Math.min(900000L,Math.max(120000L,otaBackoffMs*2))",SOURCE)
+        self.assertIn("if(!manual&&(busy||researchActive))return;",SOURCE)
+        self.assertIn("handler.postDelayed(autoOta,Math.max(config().integrations.otaPollMs,otaBackoffMs))",SOURCE)
         self.assertIn("PERM_OTA",SOURCE)

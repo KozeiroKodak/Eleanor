@@ -107,7 +107,7 @@ Deno.serve(async(req:Request)=>{
       };
       const result=mode==="research_multi"?await multiResearch(body.query,publicQuery,remoteGenerate(generate,boundedJson,env),(q,t)=>webSearch(q,t,boundedJson,env)):await auxiliaryResearch(body.query,publicQuery,generate,(q,t)=>tavilySearch(q,t,boundedJson));
       if(!result.ok){console.log(JSON.stringify({event:"eleanor_auxiliary_result",ok:false,code:result.error}));return error(result.error==="PUBLIC_QUERY_REQUIRED"?400:502,result.error);}
-      const timing="timing" in result?{...result.timing,auth_ms:authMs}:undefined;
+      const timing="timing" in result&&result.timing&&typeof result.timing==="object"?{...result.timing,auth_ms:authMs}:undefined;
       console.log(JSON.stringify({event:"eleanor_auxiliary_result",ok:true,model:result.model,sources:result.sources.length,timing}));
       if(kind==="report")return output(200,{ok:true,model:result.model,timing,summary:("Pesquisa web externa: "+("search_provider" in result?result.search_provider:"Tavily")+" (sem Google Search)\nPlanejador: "+result.planner_model+"\n"+result.answer+"\nFontes:\n"+result.sources.join("\n")).slice(0,2000)});
       return output(200,{...result,timing,research_kind:"external_web"});
