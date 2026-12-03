@@ -1,4 +1,4 @@
-"""Compare actual model outputs and enforce a small factual regression floor."""
+"""Raw diagnostics and known-answer integration contracts, not model factual certification."""
 import json, pathlib, sys, subprocess, tempfile, re, unicodedata
 ROOT=pathlib.Path(__file__).resolve().parents[2]
 CASES=[
@@ -26,11 +26,27 @@ def knowledge_key(s):
 def java(*args):
     return subprocess.check_output(["java","-cp","/tmp/eleanor-cognition","io.github.kozeirokodak.eleanor.RouterHarness",*args],text=True).strip()
 
+# Fixed expectations independent of the signed table.
+EXPECTED=[
+ "A capital do Brasil é Brasília.","A capital do Brasil é Brasília.","A capital brasileira é Brasília.",
+ "Uma chave de fenda serve para apertar e soltar parafusos com fenda.",
+ "A água evapora, o vapor esfria e se condensa em gotas nas nuvens; quando ficam pesadas, elas caem como chuva.",
+ None,None,
+ "Fotossíntese é o processo em que plantas usam luz para transformar água e dióxido de carbono em açúcares, liberando oxigênio.",
+ "Um termômetro serve para medir temperatura.","Um termômetro mede temperatura.",
+ "Na evaporação, moléculas de um líquido ganham energia e passam para o estado gasoso na superfície.",
+ "Um hexágono tem seis lados.",None,
+ "Um motor elétrico converte energia elétrica em rotação por meio da interação entre campos magnéticos."
+]
+def known_contract(q,a):
+    expected=EXPECTED[next(i for i,(question,_) in enumerate(CASES) if question==q)]
+    return expected is not None and norm(a).strip()==norm(expected).strip()
+
 def main():
     binary,model,kind=sys.argv[1:4]
     current=json.loads((ROOT/"modules/content.json").read_text())["modules"]["brain"]["prompt"]
     entries=json.loads((ROOT/"modules/content.json").read_text())["modules"]["knowledge"]["entries"]
-    knowledge={knowledge_key(x["question"]):x["answer"] for x in entries}
+    knowledge={java("key",x["question"]):x["answer"] for x in entries}
     prepared=[java("prepare",q).splitlines() for q,_ in CASES]
     # Preserve the first input and test the exact simplified alternate independently.
     inputs=[x[0] for x in prepared]+[x[1] for x in prepared]
@@ -74,16 +90,16 @@ def main():
     assert all(x["answer"].strip() for x in chosen), "bounded recovery returned an empty answer"
     runtime=[]
     for final,(q,keys) in zip(chosen,CASES):
-        local=java("local",q);answer=local or knowledge.get(knowledge_key(q)) or final["answer"]
-        hit=any(k in norm(answer) for k in keys) if keys else None
-        runtime.append({"question":q,"answer":answer,"source":"deterministic" if local else "signed_knowledge" if knowledge_key(q) in knowledge else "model","keyword_hit":hit})
+        local=java("local",q);key=java("key",q);answer=local or knowledge.get(key) or final["answer"]
+        hit=known_contract(q,answer) if keys else None
+        runtime.append({"question":q,"answer":answer,"source":"deterministic" if local else "signed_knowledge" if key in knowledge else "model","keyword_hit":hit})
         print(json.dumps({"policy":"runtime_answer","model":kind,**runtime[-1]},ensure_ascii=False))
     known=[x for x in runtime if x["keyword_hit"] is not None]
     hits=sum(bool(x["keyword_hit"]) for x in known)
     required=len(known)
-    assert hits>=required, f"factual regression: {hits}/{len(known)} keyword-grounded answers; minimum {required}"
+    assert hits>=required, f"factual regression: {hits}/{len(known)} known-answer integration contracts; minimum {required}"
     for x in runtime:
         if x["question"] in ("Qual é o nome do meu vizinho?","Qual é o nome do meu cachorro?"):
             assert "nao tenho" in norm(x["answer"]) and "inventar" in norm(x["answer"]), "personal name was invented"
-    print(json.dumps({"model":kind,"policy":"bounded_recovery","keyword_hits":hits,"known_questions":len(known),"minimum_required":required,"empty_candidates":empty_count},ensure_ascii=False))
+    print(json.dumps({"model":kind,"policy":"known_answer_integration","contract_hits":hits,"known_questions":len(known),"minimum_required":required,"empty_candidates":empty_count},ensure_ascii=False))
 if __name__=="__main__":main()

@@ -22,6 +22,7 @@ final class SystemSpeech {
         void decoding();
         void result(VoiceTranscript transcript,String detail);
         void error(String detail);
+        default void failure(SpeechFailure kind,String detail){error(detail);}
     }
     private final Context context;
     private final Handler main=new Handler(Looper.getMainLooper());
@@ -51,9 +52,10 @@ final class SystemSpeech {
     }
     private void clearDeadline(){if(deadline!=null){main.removeCallbacks(deadline);deadline=null;}}
     private boolean current(int g){return g==generation&&recognizer!=null;}
-    private void fail(int g,Callback cb,String reason){if(current(g)){cancel();cb.error(reason);}}
+    private void fail(int g,Callback cb,String reason){fail(g,cb,SpeechFailure.TECHNICAL,reason);}
+    private void fail(int g,Callback cb,SpeechFailure kind,String reason){if(current(g)){cancel();cb.failure(kind,reason);}}
     private void arm(int g,Callback cb,long delay,boolean finish){
-        clearDeadline();deadline=()->{if(!current(g))return;if(finish)stop(g,cb);else fail(g,cb,"Tempo limite do serviço de reconhecimento");};main.postDelayed(deadline,delay);
+        clearDeadline();deadline=()->{if(!current(g))return;if(finish)stop(g,cb);else fail(g,cb,SpeechFailure.TIMEOUT,"Tempo limite do serviço de reconhecimento");};main.postDelayed(deadline,delay);
     }
     private Callback callback;
     void finish(){if(recognizer!=null&&callback!=null)stop(generation,callback);}
@@ -64,14 +66,14 @@ final class SystemSpeech {
     }
     void start(boolean offline,int maxMs,String inputMode,String previous,Callback cb){
         cancel();callback=cb;
-        if(!available(context,offline)){cb.error(unavailableReason(offline));return;}
+        if(!available(context,offline)){cb.failure(SpeechFailure.UNAVAILABLE,unavailableReason(offline));return;}
         final int g=generation;final long start=SystemClock.elapsedRealtime();
         final boolean automatic=LanguagePolicy.AUTO.equals(inputMode);
         final String requested=LanguagePolicy.orDefault(automatic?previous:inputMode);
         final String[] reported={automatic?"":requested};
         try{
             if(offline){
-                if(Build.VERSION.SDK_INT<31){cb.error("Reconhecimento offline exige Android 12 ou superior.");return;}
+                if(Build.VERSION.SDK_INT<31){cb.failure(SpeechFailure.UNAVAILABLE,"Reconhecimento offline exige Android 12 ou superior.");return;}
                 recognizer=SpeechRecognizer.createOnDeviceSpeechRecognizer(context);
             }else recognizer=SpeechRecognizer.createSpeechRecognizer(context);
             recognizer.setRecognitionListener(new RecognitionListener(){
@@ -83,7 +85,7 @@ final class SystemSpeech {
                     if(Build.VERSION.SDK_INT>=34&&current(g)&&automatic&&b!=null&&b.getInt(SpeechRecognizer.LANGUAGE_DETECTION_CONFIDENCE_LEVEL)>=SpeechRecognizer.LANGUAGE_DETECTION_CONFIDENCE_LEVEL_CONFIDENT){String detected=LanguagePolicy.tag(b.getString(SpeechRecognizer.DETECTED_LANGUAGE));if(!detected.isEmpty())reported[0]=detected;}
                 }
                 public void onEndOfSpeech(){if(current(g)){ending=true;cb.decoding();arm(g,cb,6000,false);}}
-                public void onError(int error){fail(g,cb,errorLabel(error));}
+                public void onError(int error){fail(g,cb,errorKind(error),errorLabel(error));}
                 public void onResults(Bundle b){
                     if(!current(g))return;
                     String text=first(b);float[] scores=b==null?null:b.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES);
@@ -91,7 +93,7 @@ final class SystemSpeech {
                     String detail=(offline?"Android offline (serviço local)":"Android (serviço padrão; rede permitida)")+" | idioma inicial "+requested+" | detectado "+(reported[0].isEmpty()?"não informado":reported[0])+" | tempo "+(SystemClock.elapsedRealtime()-start)+" ms | filtros e detecção do serviço";
                     String alternatives=TranscriptContext.alternatives(b==null?null:b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION),scores);
                     if(!alternatives.isEmpty())detail+="\n"+alternatives;
-                    cancel();if(text.isEmpty())cb.error("Serviço não retornou transcrição");else cb.result(transcript,detail);
+                    cancel();if(text.isEmpty())cb.failure(SpeechFailure.NO_MATCH,"Serviço não retornou transcrição");else cb.result(transcript,detail);
                 }
                 public void onPartialResults(Bundle b){if(current(g)&&!ending){String s=first(b);if(!s.isEmpty())cb.partial(s);}}
                 public void onEvent(int type,Bundle b){}
@@ -115,10 +117,10 @@ final class SystemSpeech {
                         public void onSupportResult(RecognitionSupport support){
                             if(!current(g)||deadline==null||startedListening)return;
                             if(hasLocale(support.getInstalledOnDeviceLanguages(),requested))begin(g,cb,i,maxMs);
-                            else if(hasLocale(support.getPendingOnDeviceLanguages(),requested))fail(g,cb,"Idioma "+requested+" offline: download pendente. Use Wi-Fi ou Whisper.");
-                            else if(hasLocale(support.getSupportedOnDeviceLanguages(),requested))fail(g,cb,"Idioma "+requested+" offline não instalado. Baixe pelo Android no Wi-Fi ou use Whisper.");
+                            else if(hasLocale(support.getPendingOnDeviceLanguages(),requested))fail(g,cb,SpeechFailure.UNAVAILABLE,"Idioma "+requested+" offline: download pendente. Use Wi-Fi ou Whisper.");
+                            else if(hasLocale(support.getSupportedOnDeviceLanguages(),requested))fail(g,cb,SpeechFailure.UNAVAILABLE,"Idioma "+requested+" offline não instalado. Baixe pelo Android no Wi-Fi ou use Whisper.");
                             else if(support.getInstalledOnDeviceLanguages().isEmpty()&&support.getSupportedOnDeviceLanguages().isEmpty())begin(g,cb,i,maxMs);
-                            else fail(g,cb,"O serviço local não informou suporte ao idioma inicial. Use Whisper ou instale o idioma compatível.");
+                            else fail(g,cb,SpeechFailure.UNAVAILABLE,"O serviço local não informou suporte ao idioma inicial. Use Whisper ou instale o idioma compatível.");
                         }
                         public void onError(int error){if(current(g)&&!startedListening)begin(g,cb,i,maxMs);}
                     });
@@ -135,6 +137,14 @@ final class SystemSpeech {
     private static String first(Bundle b){
         ArrayList<String> a=b==null?null:b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
         return a==null||a.isEmpty()||a.get(0)==null?"":a.get(0).trim();
+    }
+    static SpeechFailure errorKind(int e){
+        switch(e){
+            case SpeechRecognizer.ERROR_NO_MATCH:case SpeechRecognizer.ERROR_SPEECH_TIMEOUT:return SpeechFailure.NO_MATCH;
+            case SpeechRecognizer.ERROR_NETWORK_TIMEOUT:return SpeechFailure.TIMEOUT;
+            case SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED:case SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE:case SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS:return SpeechFailure.UNAVAILABLE;
+            default:return SpeechFailure.TECHNICAL;
+        }
     }
     static String errorLabel(int e){
         switch(e){
