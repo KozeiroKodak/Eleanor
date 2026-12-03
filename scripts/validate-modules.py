@@ -27,7 +27,12 @@ def validate_ui(u,min_core):
     for k,s in u["labels"].items():
         string(u["labels"],k,1,120);require(s.strip() and not any(ord(ch)<32 or 127<=ord(ch)<=159 for ch in s),"invalid UI label")
 def validate_runtime(s):
-    keys(s,"version","threads_max","batch_threads_max","context_max","batch_max","output_max","qwen_cache_ms","gemma_cache_ms")
+    fields=("version","threads_max","batch_threads_max","context_max","batch_max","output_max","qwen_cache_ms","gemma_cache_ms")
+    if "session" in s:
+        keys(s,*fields,"session");integer(s,"version",2,2100000000)
+        a=s["session"];keys(a,"mode","reserve_mib","compact_tokens");require(a["mode"] in ("economy","adaptive","continuous"),"invalid session mode")
+        integer(a,"reserve_mib",700,2400);integer(a,"compact_tokens",16,64)
+    else: keys(s,*fields)
     for k,lo,hi in (("version",1,2100000000),("threads_max",1,6),("batch_threads_max",1,6),("context_max",512,2048),("batch_max",32,256),("output_max",16,128),("qwen_cache_ms",0,15000),("gemma_cache_ms",0,45000)):integer(s,k,lo,hi)
     require(s["context_max"] in (512,1024,2048) and s["batch_max"] in (32,64,128,256),"invalid runtime profile")
 INTEGRATION_LABELS=set(["plugins_title","plugins_back","plugins_intro","wikipedia_name","wikipedia_help","duckduckgo_name","duckduckgo_help","openmeteo_name","openmeteo_help","gemini_name","gemini_help","city","diagnostic_help","connectors_title","connectors_back","connectors_intro","active","available","empty","all_added","future_title","future_help","supabase_name","supabase_help","github_name","github_help","add","remove","test"])
@@ -81,7 +86,9 @@ def validate(d):
     keys(m,*IDS,*extra)
     if extra: require(d["min_core"]>=13,"extra modules need core 13")
     if "ui" in m: validate_ui(m["ui"],d["min_core"])
-    if "runtime" in m: validate_runtime(m["runtime"])
+    if "runtime" in m:
+        validate_runtime(m["runtime"])
+        if "session" in m["runtime"]: require(d["min_core"]>=27,"session needs core 27")
     if "integrations" in m:
         require(d["min_core"]>=19,"integrations need core 19");validate_integrations(m["integrations"])
         if "general_policy" in m["integrations"]: require(d["min_core"]>=20,"Gemini general needs core 20")

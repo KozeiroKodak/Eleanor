@@ -4,6 +4,12 @@ import static org.junit.Assert.*;
 import java.io.*;
 import java.nio.file.Files;
 public class ModelsTest {
+    @Test public void trustedAlternateOnly(){
+        String hash="b1baabd6b729e4041822220d3e648e00d99cac5df86b10dffb77bcccf0688e39";
+        assertTrue(Models.acceptsHash(Models.Quant.Q4_K_M,hash));
+        assertFalse(Models.acceptsHash(Models.Quant.Q8_0,hash));
+        assertFalse(Models.acceptsHash(Models.Quant.Q4_K_M,"a".repeat(64)));
+    }
     @Test public void independentPaths() {
         File dir=new File("models");
         assertEquals(new File(dir,"Q4_K_M.gguf"),Models.file(dir,Models.Quant.Q4_K_M));

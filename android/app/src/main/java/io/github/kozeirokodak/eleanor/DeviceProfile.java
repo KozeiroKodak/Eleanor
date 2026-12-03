@@ -33,5 +33,6 @@ final class DeviceProfile {
         int ctx=Math.min(context,s.context);
         return new DeviceProfile(name,Math.min(threads,s.threads),Math.min(batchThreads,s.batchThreads),ctx,Math.min(batch,s.batch),Math.min(limit,s.output),keep&&(qwen?s.qwenCacheMs:s.gemmaCacheMs)>0,allowed,minMiB);
     }
+    DeviceProfile withKeep(boolean value){return new DeviceProfile(name,threads,batchThreads,context,batch,limit,value&&allowed,allowed,minMiB);}
     String label(){return name+" | "+threads+"/"+batchThreads+" threads | "+context+" contexto | "+batch+" batch | "+limit+" saída"+(keep?" | cache":" | descarrega");}
 }

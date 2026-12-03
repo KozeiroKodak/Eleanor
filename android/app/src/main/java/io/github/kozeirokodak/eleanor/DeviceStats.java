@@ -20,6 +20,12 @@ final class DeviceStats {
         int fast=0;for(long v:freqs)if(v>=max*0.85)fast++;
         return Math.max(1,fast);
     }
+    static boolean retain(Context c,RuntimeSpec cfg,long extra){
+        ActivityManager.MemoryInfo m=new ActivityManager.MemoryInfo();
+        ((ActivityManager)c.getSystemService(Context.ACTIVITY_SERVICE)).getMemoryInfo(m);
+        PowerManager p=(PowerManager)c.getSystemService(Context.POWER_SERVICE);
+        return SessionPolicy.retain(cfg.sessionMode,m.availMem/1048576,m.lowMemory,p.getCurrentThermalStatus(),p.isPowerSaveMode(),Math.max(cfg.reserveMiB,extra));
+    }
     static DeviceProfile profile(Context c,Models.Quant model){
         ActivityManager a=(ActivityManager)c.getSystemService(Context.ACTIVITY_SERVICE);
         ActivityManager.MemoryInfo m=new ActivityManager.MemoryInfo();a.getMemoryInfo(m);

@@ -3,9 +3,16 @@ import org.json.*;
 import java.util.*;
 final class RuntimeSpec{
     final int threads,batchThreads,context,batch,output,qwenCacheMs,gemmaCacheMs;
+    final String sessionMode;final int reserveMiB,compactTokens;
     RuntimeSpec(JSONObject o)throws JSONException{
         String[] keys={"version","threads_max","batch_threads_max","context_max","batch_max","output_max","qwen_cache_ms","gemma_cache_ms"};
-        if(o.length()!=keys.length)throw new JSONException("Campos runtime inválidos");
+        if(o.length()!=keys.length+(o.has("session")?1:0))throw new JSONException("Campos runtime inválidos");
+        if(o.has("session")){
+            number(o,"version",2,2100000000);JSONObject a=o.getJSONObject("session");
+            if(a.length()!=3||!a.has("mode")||!a.has("reserve_mib")||!a.has("compact_tokens"))throw new JSONException("Sessão inválida");
+            sessionMode=a.getString("mode");if(!Arrays.asList("economy","adaptive","continuous").contains(sessionMode))throw new JSONException("Modo inválido");
+            reserveMiB=number(a,"reserve_mib",700,2400);compactTokens=number(a,"compact_tokens",16,64);
+        }else{sessionMode="adaptive";reserveMiB=1200;compactTokens=32;}
         for(String key:keys)if(!o.has(key))throw new JSONException("Campo runtime ausente");
         number(o,"version",0,2100000000);
         threads=number(o,"threads_max",1,6);batchThreads=number(o,"batch_threads_max",1,6);

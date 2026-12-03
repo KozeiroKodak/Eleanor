@@ -19,6 +19,9 @@ final class Models {
             return new Quant(id,sha,label,maxBytes,"qwen2".equals(family),true,false);
         }
     }
+    static boolean acceptsHash(Quant q,String hash){
+        return q.sha.equals(hash)||q==Quant.Q4_K_M&&"b1baabd6b729e4041822220d3e648e00d99cac5df86b10dffb77bcccf0688e39".equals(hash);
+    }
     static File file(File dir, Quant quant) { return new File(dir,quant.filename()); }
     static void install(InputStream in, File dir, Quant q) throws Exception {
         if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("Pasta indisponivel");
@@ -39,7 +42,7 @@ final class Models {
             }
             StringBuilder hash=new StringBuilder();
             for(byte b:md.digest()) hash.append(String.format(java.util.Locale.ROOT,"%02x",b&255));
-            if (!q.sha.equals(hash.toString())) throw new IOException("SHA-256 incorreto para "+q.label);
+            if (!acceptsHash(q,hash.toString())) throw new IOException("SHA-256 não catalogado para "+q.label+"; "+total+" bytes; recebido "+hash+"; esperado "+q.sha);
             Files.move(tmp.toPath(),file(dir,q).toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
         } finally { if(tmp.exists()) tmp.delete(); }
     }

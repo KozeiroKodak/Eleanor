@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "revision": 18,
-  "min_core": 26,
+  "revision": 19,
+  "min_core": 27,
   "modules": {
     "brain": {
       "version": 5,
@@ -129,14 +129,19 @@
       "robot_controls_pct": 70
     },
     "runtime": {
-      "version": 1,
+      "version": 2,
       "threads_max": 6,
       "batch_threads_max": 6,
       "context_max": 2048,
       "batch_max": 256,
       "output_max": 128,
       "qwen_cache_ms": 15000,
-      "gemma_cache_ms": 45000
+      "gemma_cache_ms": 45000,
+      "session": {
+        "mode": "adaptive",
+        "reserve_mib": 1200,
+        "compact_tokens": 32
+      }
     },
     "integrations": {
       "version": 8,

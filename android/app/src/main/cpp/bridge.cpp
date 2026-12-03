@@ -20,9 +20,9 @@ Java_io_github_kozeirokodak_eleanor_NativeEngine_reset(JNIEnv*,jclass){cancelled
 extern "C" JNIEXPORT void JNICALL
 Java_io_github_kozeirokodak_eleanor_NativeEngine_cancel(JNIEnv*,jclass){cancelled.store(true);}
 extern "C" JNIEXPORT void JNICALL
-Java_io_github_kozeirokodak_eleanor_NativeEngine_release(JNIEnv*,jclass){release_model();}
+Java_io_github_kozeirokodak_eleanor_NativeEngine_releaseNative(JNIEnv*,jclass){release_model();}
 extern "C" JNIEXPORT jbyteArray JNICALL
-Java_io_github_kozeirokodak_eleanor_NativeEngine_run(JNIEnv* env,jclass,jbyteArray path,jbyteArray prompt,jbyteArray policy,jint threads,jint bt,jint context,jint batch,jint limit,jboolean keep,jboolean qwen,jboolean plainGemma,jobject progress) {
+Java_io_github_kozeirokodak_eleanor_NativeEngine_runNative(JNIEnv* env,jclass,jbyteArray path,jbyteArray prompt,jbyteArray policy,jint threads,jint bt,jint context,jint batch,jint limit,jboolean keep,jboolean qwen,jboolean plainGemma,jobject progress) {
     try {
         jclass cls=progress?env->GetObjectClass(progress):nullptr;
         jmethodID cb=cls?env->GetMethodID(cls,"onBytes","([B)V"):nullptr;

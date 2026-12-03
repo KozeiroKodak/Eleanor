@@ -85,7 +85,7 @@ Result generate(const std::string& path,const std::string& user,Profile p,std::a
     const int required=need+limit;
     const int chosen_ctx=p.qwen?(required<=512?512:required<=1024?1024:2048):p.context;
     int prefix=0;
-    if(ctx&&p.qwen&&p.keep&&prior_ctx==chosen_ctx&&prior_batch==p.batch){
+    if(ctx&&p.keep&&prior_ctx==chosen_ctx&&prior_batch==p.batch){
         while(prefix<need-1&&prefix<(int)prior.size()&&prior[prefix]==tokens[prefix])++prefix;
         if(prefix==0||!llama_memory_seq_rm(llama_get_memory(ctx.get()),0,prefix,-1)){ctx.reset();prefix=0;}
     }else ctx.reset();
@@ -128,8 +128,7 @@ Result generate(const std::string& path,const std::string& user,Profile p,std::a
     if (result.text.empty()) throw std::runtime_error("Model produced no text");
     if(progress)progress(result.text);
     if(p.keep&&!cancelled.load()){
-        if(p.qwen){cached_context=std::move(ctx);cached_tokens=tokens;cached_ctx=chosen_ctx;cached_batch=p.batch;}
-        else ctx.reset();
+        cached_context=std::move(ctx);cached_tokens=tokens;cached_ctx=chosen_ctx;cached_batch=p.batch;
         cached_model=std::move(model);cached_path=path;
     }else ctx.reset();
     return result;

@@ -7,6 +7,7 @@ class ContentTests(unittest.TestCase):
     @staticmethod
     def legacy_vision(d):
         v=d["modules"]["vision"];v.pop("performance",None);v["version"]=1
+        if "runtime" in d["modules"]: d["modules"]["runtime"].pop("session",None);d["modules"]["runtime"]["version"]=1
     def test_valid(self): m["validate"](self.data)
     def test_range(self):
         d=copy.deepcopy(self.data);d["modules"]["vision"]["interval_ms"]=1
@@ -158,4 +159,12 @@ class ContentTests(unittest.TestCase):
         d["min_core"]=24
         with self.assertRaises(ValueError):m["validate"](d)
         d["min_core"]=25;d["modules"]["vision"]["performance"]["eyes_fps"]=120
+        with self.assertRaises(ValueError):m["validate"](d)
+
+    def test_global_session_signed(self):
+        d=copy.deepcopy(self.data);d["revision"]+=1;d["modules"]["runtime"]["version"]+=1
+        d["modules"]["runtime"]["session"]["mode"]="economy";m["upgrade"](self.data,d)
+        d["min_core"]=26
+        with self.assertRaises(ValueError):m["validate"](d)
+        d["min_core"]=27;d["modules"]["runtime"]["session"]["reserve_mib"]=0
         with self.assertRaises(ValueError):m["validate"](d)
