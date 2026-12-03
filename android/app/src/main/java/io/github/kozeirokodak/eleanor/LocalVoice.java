@@ -16,7 +16,7 @@ import org.vosk.Model;
 import org.vosk.Recognizer;
 
 final class LocalVoice {
-    interface Listener{void state(String state,String detail);void partial(String text);void heard(VoiceTranscript transcript,String diagnostics);void spoken();void interrupted();void audioNotice(String detail);}
+    interface Listener{void state(String state,String detail);void partial(String text);void heard(VoiceTranscript transcript,String diagnostics);void spoken();void interrupted();void audioNotice(String detail);default void failed(SpeechFailure kind,String detail){state("idle",detail);}}
     private final Handler main=new Handler(Looper.getMainLooper());
     private static final ExecutorService worker=Executors.newSingleThreadExecutor();
     private final Context context;private final String sessionMode;private final SystemSpeech systemSpeech;private boolean usingSystem;
@@ -96,8 +96,8 @@ final class LocalVoice {
         stop();final int e=epoch;
         if(choice.system()){listenSystem(choice,e);return;}
         if(choice.whisper()){listenWhisper(choice,e,inputLanguage);return;}
-        if(!LanguagePolicy.supportsVosk(inputLanguage)){listener.state("idle","Vosk importado é português. Selecione Whisper ou Google para este idioma.");return;}
-        if(!VoiceModel.ready(files)){listener.state("idle","Importe o modelo de voz português no laboratório.");return;}
+        if(!LanguagePolicy.supportsVosk(inputLanguage)){listener.failed(SpeechFailure.UNAVAILABLE,"Vosk importado é português. Selecione Whisper ou Google para este idioma.");return;}
+        if(!VoiceModel.ready(files)){listener.failed(SpeechFailure.UNAVAILABLE,"Importe o modelo de voz português no laboratório.");return;}
         active=true;listener.state("listening","Preparando audição local...");
         worker.execute(()->{
             VoiceTranscript transcript=null;String error=null,reason="limite de tempo",effects="";AudioRecord audio=null;AudioFrontEnd front=null;
@@ -145,16 +145,16 @@ final class LocalVoice {
             final VoiceTranscript result=transcript;final String err=error;
             final String diag="Vosk | "+rate+" Hz | "+effects+" | "+vadLabel+" | "+signal.label()+" | "+stats.label()+" | "+reason+" | "+(began==0?0:SystemClock.elapsedRealtime()-began)+" ms";
             main.post(()->{if(e!=epoch||closed)return;active=false;listening=false;finishRequested=false;
-                if(err!=null)listener.state("idle","Audição: "+err);
-                else if(result==null||result.text.isEmpty())listener.state("idle","Não ouvi uma frase. "+diag);
+                if(err!=null)listener.failed(SpeechFailure.TECHNICAL,"Audição: "+err);
+                else if(result==null||result.text.isEmpty())listener.failed(SpeechFailure.NO_MATCH,"Não ouvi uma frase. "+diag);
                 else listener.heard(result.withLanguage(LanguagePolicy.DEFAULT),diag);
             });
         });
     }
     private void listenSystem(SpeechModels.Choice choice,int e){
-        if(!SystemSpeech.available(context,!choice.network())){listener.state("idle","Reconhecimento "+choice.label+" indisponível; selecione outro motor.");return;}
+        if(!SystemSpeech.available(context,!choice.network())){listener.failed(SpeechFailure.UNAVAILABLE,"Reconhecimento "+choice.label+" indisponível; selecione outro motor.");return;}
         ActivityManager.MemoryInfo mem=memory();
-        if(mem.lowMemory||mem.availMem<350L*1048576||thermal()>=4){listener.state("idle","RAM/temperatura insuficiente para reconhecimento Android");return;}
+        if(mem.lowMemory||mem.availMem<350L*1048576||thermal()>=4){listener.failed(SpeechFailure.UNAVAILABLE,"RAM/temperatura insuficiente para reconhecimento Android");return;}
         active=true;usingSystem=true;listener.state("listening","Preparando "+choice.label+"...");
         // Wait for prior local capture/decoder to release its microphone; no concurrent AudioRecord.
         worker.execute(()->{
@@ -167,7 +167,8 @@ final class LocalVoice {
                     public void partial(String text){if(valid())listener.partial(text);}
                     public void decoding(){if(valid()){listening=false;listener.state("thinking","Transcrevendo com "+choice.label+"...");}}
                     public void result(VoiceTranscript t,String detail){if(valid()){active=listening=usingSystem=false;listener.heard(t,detail);}}
-                    public void error(String detail){if(valid()){active=listening=usingSystem=false;listener.state("idle","Audição: "+detail);}}
+                    public void error(String detail){failure(SpeechFailure.TECHNICAL,detail);}
+                    public void failure(SpeechFailure kind,String detail){if(valid()){active=listening=usingSystem=false;listener.failed(kind,"Audição: "+detail);}}
                 });
             });
         });
@@ -179,9 +180,9 @@ final class LocalVoice {
     private int thermal(){return ((PowerManager)context.getSystemService(Context.POWER_SERVICE)).getCurrentThermalStatus();}
     @SuppressLint("MissingPermission")
     private void listenWhisper(SpeechModels.Choice choice,int e,String language){
-        if(!SpeechModels.ready(files,choice)){listener.state("idle","Importe "+choice.label+" no laboratório.");return;}
+        if(!SpeechModels.ready(files,choice)){listener.failed(SpeechFailure.UNAVAILABLE,"Importe "+choice.label+" no laboratório.");return;}
         ActivityManager.MemoryInfo mem=memory();
-        if(mem.lowMemory||mem.availMem<(long)choice.minRam*1048576||thermal()>=4){listener.state("idle","RAM ou temperatura insuficiente para "+choice.label+". Escolha um modelo menor.");return;}
+        if(mem.lowMemory||mem.availMem<(long)choice.minRam*1048576||thermal()>=4){listener.failed(SpeechFailure.UNAVAILABLE,"RAM ou temperatura insuficiente para "+choice.label+". Escolha um modelo menor.");return;}
         AtomicBoolean cancel=new AtomicBoolean();whisperCancel=cancel;
         active=true;listener.state("listening","Preparando "+choice.label+"...");
         worker.execute(()->{
@@ -241,8 +242,8 @@ final class LocalVoice {
             finally{if(guard!=null)guard.cancel(false);if(detector!=null)detector.close();if(error!=null||cancel.get()||!retainSpeech())releaseWhisper();if(front!=null)front.close();recorder=null;if(audio!=null){try{audio.stop();}catch(RuntimeException ignored){}audio.release();}Arrays.fill(pcm,(short)0);Arrays.fill(chunk,(short)0);}
             final VoiceTranscript spoken=VoiceTranscript.whisper(text);final String err=error,diag=choice.label+" | "+vadLabel+" | "+effects+" | "+signal.label()+" | 16000 Hz | "+stats.label()+" | "+reason+" | captação "+capture+" ms | transcrição "+decode+" ms | PSS pico amostrado "+peak.get()+" MiB | RAM mínima "+minRam.get()+" MiB";
             main.post(()->{if(e!=epoch||closed)return;active=false;listening=false;finishRequested=false;
-                if(err!=null)listener.state("idle","Audição: "+err);
-                else if(spoken.text.isEmpty())listener.state("idle","Não ouvi uma frase. "+diag);
+                if(err!=null)listener.failed(SpeechFailure.TECHNICAL,"Audição: "+err);
+                else if(spoken.text.isEmpty())listener.failed(SpeechFailure.NO_MATCH,"Não ouvi uma frase. "+diag);
                 else listener.heard(spoken,diag);
             });
         });

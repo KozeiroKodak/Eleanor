@@ -1,59 +1,109 @@
 package io.github.kozeirokodak.eleanor;
 
+import android.content.ContentValues;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.database.Cursor;
+import android.database.sqlite.SQLiteDatabase;
+import android.database.sqlite.SQLiteOpenHelper;
 import org.json.JSONArray;
 import org.json.JSONObject;
-import java.util.LinkedHashMap;
-import java.util.Locale;
-import java.util.Map;
+import java.util.*;
 
-/** Bounded local text/metric history. Deliberately stores no PCM or audio files. */
+/** Private SQLite; all methods are invoked on the dedicated laboratory executor. */
 final class SpeechLabStore {
     private static final String PREFS="speech_lab",KEY="trials";
-    private static final int MAX_TRIALS=100;
+    static final int MAX_TRIALS=5000;
     private SpeechLabStore(){}
-
-    static boolean add(Context context,SpeechModels.Choice engine,String language,String reference,String hypothesis,SpeechMetrics.Result metric,long elapsedMs,String diagnostics){
-        SharedPreferences p=context.getSharedPreferences(PREFS,Context.MODE_PRIVATE);
-        JSONArray old=read(p),next=new JSONArray();
-        int start=Math.max(0,old.length()-(MAX_TRIALS-1));
-        for(int i=start;i<old.length();i++){JSONObject item=old.optJSONObject(i);if(item!=null)next.put(item);}
-        JSONObject item=new JSONObject();
+    private static final class Db extends SQLiteOpenHelper{
+        Db(Context c){super(c.getApplicationContext(),"speech_lab.db",null,1);}
+        @Override public void onCreate(SQLiteDatabase db){
+            db.execSQL("CREATE TABLE trials (id TEXT PRIMARY KEY, at_ms INTEGER NOT NULL, payload TEXT NOT NULL)");
+            db.execSQL("CREATE TABLE meta (key TEXT PRIMARY KEY)");
+        }
+        @Override public void onUpgrade(SQLiteDatabase db,int oldVersion,int newVersion){throw new IllegalStateException("Versão de histórico não suportada");}
+    }
+    private static void migrate(Context c,SQLiteDatabase db)throws Exception{
+        db.beginTransaction();
         try{
-            item.put("at",System.currentTimeMillis()).put("engine",clip(engine.id,40)).put("label",clip(engine.label,120))
-                .put("language",clip(LanguagePolicy.orDefault(language),20)).put("reference",clip(reference,500)).put("hypothesis",clip(hypothesis,500))
-                .put("word_errors",metric.wordErrors).put("reference_words",metric.referenceWords)
-                .put("character_errors",metric.characterErrors).put("reference_characters",metric.referenceCharacters)
-                .put("elapsed_ms",Math.max(0,elapsedMs)).put("diagnostics",clip(diagnostics,1200));
-            next.put(item);return p.edit().putString(KEY,next.toString()).commit();
-        }catch(Exception ignored){return false;}
+            try(Cursor cur=db.rawQuery("SELECT key FROM meta WHERE key='legacy-v1'",null)){if(cur.moveToFirst()){db.setTransactionSuccessful();return;}}
+            SharedPreferences old=c.getSharedPreferences(PREFS,Context.MODE_PRIVATE);
+            JSONArray rows=new JSONArray(old.getString(KEY,"[]"));
+            for(int i=0;i<rows.length();i++){
+                JSONObject row=rows.optJSONObject(i);if(row==null)throw new IllegalStateException("Registro legado inválido");
+                row.put("outcome","SUCCESS").put("profile","legacy-v1").put("environment","não informado").put("model","não informado");
+                insert(db,"legacy-"+i,row.optLong("at"),row);
+            }
+            db.execSQL("INSERT INTO meta(key) VALUES ('legacy-v1')");db.setTransactionSuccessful();
+        }finally{db.endTransaction();}
     }
-
-    static String report(Context context){
-        JSONArray data=read(context.getSharedPreferences(PREFS,Context.MODE_PRIVATE));
-        if(data.length()==0)return "Nenhum teste salvo neste aparelho.";
-        Map<String,long[]> totals=new LinkedHashMap<>();
-        for(int i=0;i<data.length();i++){
-            JSONObject x=data.optJSONObject(i);if(x==null)continue;
-            String key=x.optString("label",x.optString("engine","?"))+" | "+x.optString("language","?");
-            long[] n=totals.computeIfAbsent(key,k->new long[5]);n[0]++;n[1]+=x.optLong("word_errors");n[2]+=x.optLong("reference_words");n[3]+=x.optLong("character_errors");n[4]+=x.optLong("reference_characters");
-        }
-        StringBuilder out=new StringBuilder("Resumo local (texto e métricas; sem áudio):\n");
-        for(Map.Entry<String,long[]> e:totals.entrySet()){
-            long[] n=e.getValue();double wer=n[2]==0?Double.NaN:100d*n[1]/n[2],cer=n[4]==0?Double.NaN:100d*n[3]/n[4];
-            out.append(String.format(Locale.US,"%s — %d teste(s), WER %.1f%%, CER %.1f%%\n",e.getKey(),n[0],wer,cer));
-        }
-        out.append("\nÚltimos resultados:\n");
-        for(int i=Math.max(0,data.length()-8);i<data.length();i++){
-            JSONObject x=data.optJSONObject(i);if(x==null)continue;
-            double wer=x.optLong("reference_words")==0?Double.NaN:100d*x.optLong("word_errors")/x.optLong("reference_words");
-            out.append(String.format(Locale.US,"• %s | %s | WER %.1f%% | %d ms\n  Esperado: %s\n  Ouvido: %s\n",x.optString("label",x.optString("engine","?")),x.optString("language","?"),wer,x.optLong("elapsed_ms"),x.optString("reference",""),x.optString("hypothesis","")));
-        }
-        return out.toString().trim();
+    private static void insert(SQLiteDatabase db,String id,long at,JSONObject payload){
+        ContentValues values=new ContentValues();values.put("id",id);values.put("at_ms",at);values.put("payload",payload.toString());db.insertOrThrow("trials",null,values);
     }
-
-    static void clear(Context context){context.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit().remove(KEY).apply();}
-    private static JSONArray read(SharedPreferences p){try{return new JSONArray(p.getString(KEY,"[]"));}catch(Exception ignored){return new JSONArray();}}
+    static boolean add(Context c,SpeechLabTrial trial,String hypothesis,String detected,SpeechMetrics.Result metric,long elapsedMs,String diagnostics){
+        try(Db helper=new Db(c)){
+            SQLiteDatabase db=helper.getWritableDatabase();migrate(c,db);
+            db.beginTransaction();try{
+                try(Cursor cur=db.rawQuery("SELECT count(*) FROM trials",null)){if(!cur.moveToFirst()||cur.getLong(0)>=MAX_TRIALS)return false;}
+                JSONObject row=new JSONObject().put("at",trial.wallTime).put("engine",trial.engine).put("label",trial.label)
+                    .put("model",trial.model).put("language",trial.language).put("detected",clip(detected,40)).put("environment",trial.environment)
+                    .put("profile",trial.profile).put("reference",trial.reference).put("hypothesis",clip(hypothesis,4096))
+                    .put("outcome",trial.outcome().name()).put("elapsed_ms",elapsedMs).put("diagnostics",clip(diagnostics,1800));
+                if(metric!=null)row.put("word_errors",metric.wordErrors).put("reference_words",metric.referenceWords).put("character_errors",metric.characterErrors).put("reference_characters",metric.referenceCharacters);
+                insert(db,trial.id,trial.wallTime,row);db.setTransactionSuccessful();return true;
+            }finally{db.endTransaction();}
+        }catch(Exception e){return false;}
+    }
+    private static final class Aggregate{
+        long success,noMatch,technical,timeout,unavailable,cancelled,interrupted,wordErrors,words,charErrors,chars;
+        final ArrayList<Long> times=new ArrayList<>();
+        void add(JSONObject x){
+            switch(x.optString("outcome")){
+                case "SUCCESS":success++;wordErrors+=x.optLong("word_errors");words+=x.optLong("reference_words");charErrors+=x.optLong("character_errors");chars+=x.optLong("reference_characters");times.add(x.optLong("elapsed_ms"));break;
+                case "NO_MATCH":noMatch++;break;
+                case "TECHNICAL":technical++;break;
+                case "TIMEOUT":timeout++;break;
+                case "UNAVAILABLE":unavailable++;break;
+                case "CANCELLED":cancelled++;break;
+                case "INTERRUPTED":interrupted++;break;
+            }
+        }
+        String summary(){
+            long attempts=success+noMatch+technical+timeout;
+            String delivery=attempts==0?"—":String.format(Locale.US,"%.1f%%",100d*success/attempts);
+            String wer=words==0?"—":String.format(Locale.US,"%.1f%%",100d*wordErrors/words),cer=chars==0?"—":String.format(Locale.US,"%.1f%%",100d*charErrors/chars);
+            Collections.sort(times);
+            String latency=times.isEmpty()?"—":times.get((int)Math.ceil(times.size()*.5)-1)+"/"+times.get((int)Math.ceil(times.size()*.95)-1)+" ms";
+            return "entrega "+delivery+" ("+success+"/"+attempts+") | WER "+wer+" | CER "+cer+" | p50/p95 "+latency+" | sem texto "+noMatch+" | erro "+technical+" | timeout "+timeout+" | indisponível "+unavailable+" | cancelado "+cancelled+" | interrompido "+interrupted;
+        }
+    }
+    static String report(Context c){
+        try(Db helper=new Db(c)){
+            SQLiteDatabase db=helper.getWritableDatabase();migrate(c,db);
+            Map<String,Aggregate> totals=new LinkedHashMap<>();List<String> recent=new ArrayList<>();int count=0;
+            try(Cursor cur=db.rawQuery("SELECT payload FROM trials ORDER BY at_ms DESC,id DESC",null)){
+                while(cur.moveToNext()){
+                    JSONObject x=new JSONObject(cur.getString(0));count++;
+                    String key=x.optString("engine")+" | "+x.optString("label")+" | "+x.optString("model")+" | "+x.optString("language")+" | "+x.optString("environment")+" | "+x.optString("profile");
+                    totals.computeIfAbsent(key,k->new Aggregate()).add(x);
+                    if(recent.size()<8)recent.add(x.optString("label")+" | "+x.optString("outcome")+" | "+x.optLong("elapsed_ms")+" ms\n  Esperado: "+x.optString("reference")+"\n  Ouvido: "+x.optString("hypothesis")+"\n  "+x.optString("diagnostics"));
+                }
+            }
+            if(count==0)return "Nenhum teste salvo neste aparelho.";
+            StringBuilder out=new StringBuilder("Histórico local: "+count+"/"+MAX_TRIALS+" (sem áudio). WER/CER apenas quando há transcrição; taxa de entrega inclui falhas e timeouts, exclui cancelamentos e indisponibilidade. Dados legados não têm denominadores completos.\n");
+            if(count>=MAX_TRIALS)out.append("Limite atingido; novos testes não serão salvos. Apague o histórico somente se desejar.\n");
+            for(Map.Entry<String,Aggregate> item:totals.entrySet())out.append(item.getKey()).append("\n").append(item.getValue().summary()).append("\n");
+            out.append("\nÚltimos resultados:\n");for(String row:recent)out.append(row).append("\n");
+            return out.toString();
+        }catch(Exception e){return "Não foi possível ler/migrar o histórico. Nenhum dado foi apagado.";}
+    }
+    static boolean clear(Context c){
+        try(Db helper=new Db(c)){
+            SQLiteDatabase db=helper.getWritableDatabase();migrate(c,db);
+            // Legacy data is removed only after explicit user confirmation.
+            if(!c.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit().remove(KEY).commit())return false;
+            db.delete("trials",null,null);return true;
+        }catch(Exception e){return false;}
+    }
     private static String clip(String value,int max){String s=value==null?"":value;return s.length()<=max?s:s.substring(0,max);}
 }

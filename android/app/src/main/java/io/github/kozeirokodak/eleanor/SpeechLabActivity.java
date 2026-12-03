@@ -5,6 +5,10 @@ import android.app.AlertDialog;
 import android.content.pm.PackageManager;
 import android.os.Bundle;
 import android.os.SystemClock;
+import android.os.Handler;
+import android.os.Looper;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import android.view.View;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
@@ -24,8 +28,10 @@ public final class SpeechLabActivity extends Activity {
         {"Eleonor puedes escucharme con claridad","Hoy necesito organizar tres tareas importantes","El camión llegó temprano al depósito"}
     };
     private ModuleConfig config;private LocalVoice voice;private SpeechModels.Choice[] engines;
-    private Spinner engine,language;private EditText reference;private TextView status,result,history;private Button start,finish;
-    private boolean busy,networkApproved;private int phraseIndex;private long started;
+    private Spinner engine,language;private EditText reference;private TextView status,result,history;private Button start,finish,next,clear;private Spinner environment;
+    private boolean busy,networkApproved,saving;private int phraseIndex;private SpeechLabTrial trial;
+    private final Handler handler=new Handler(Looper.getMainLooper());private Runnable deadline;
+    private static final ExecutorService STORAGE=Executors.newSingleThreadExecutor();
 
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
@@ -39,13 +45,14 @@ public final class SpeechLabActivity extends Activity {
         SpeechModels.Choice selected=config.modelCatalog.speechOrDefault(getIntent().getStringExtra("speechChoice"));engine.setSelection(ModelCatalog.index(engines,selected));
         text(page,"Idioma da frase",18);language=new Spinner(this);language.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Português","English","Español"}));page.addView(language);
         language.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onNothingSelected(android.widget.AdapterView<?> p){}public void onItemSelected(android.widget.AdapterView<?> p,View v,int pos,long id){phraseIndex=0;loadPhrase();}});
+        text(page,"Ambiente",18);environment=new Spinner(this);environment.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Silencioso","Ruído moderado","Ruído intenso","Gravação de tela","Não informado"}));page.addView(environment);
         reference=new EditText(this);reference.setHint("Frase de referência");reference.setMinLines(2);page.addView(reference);
-        button(page,"Próxima frase",v->{phraseIndex=(phraseIndex+1)%PHRASES[language.getSelectedItemPosition()].length;loadPhrase();});
+        next=button(page,"Próxima frase",v->{if(busy||saving)return;phraseIndex=(phraseIndex+1)%PHRASES[language.getSelectedItemPosition()].length;loadPhrase();});
         start=button(page,"Iniciar teste",v->begin());finish=button(page,"Concluir fala",v->{if(voice!=null&&voice.canFinish()){voice.finish();finish.setEnabled(false);}});finish.setEnabled(false);
         button(page,"Cancelar teste",v->cancel());
         status=text(page,"Pronto para medir.",15);result=text(page,"",14);result.setTextIsSelectable(true);
         text(page,"Histórico comparativo",18);history=text(page,"",13);history.setTextIsSelectable(true);
-        button(page,"Apagar histórico local",v->new AlertDialog.Builder(this).setTitle("Apagar métricas?").setMessage("Remove somente textos e métricas do Laboratório de fala neste aparelho.").setPositiveButton("Apagar",(d,w)->{SpeechLabStore.clear(this);renderHistory();}).setNegativeButton("Cancelar",null).show());
+        clear=button(page,"Apagar histórico local",v->new AlertDialog.Builder(this).setTitle("Apagar métricas?").setMessage("Remove somente textos e métricas do Laboratório de fala neste aparelho.").setPositiveButton("Apagar",(d,w)->clearHistory()).setNegativeButton("Cancelar",null).show());
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.addView(page);setContentView(scroll);loadPhrase();renderHistory();
     }
 
@@ -54,39 +61,57 @@ public final class SpeechLabActivity extends Activity {
     private void loadPhrase(){if(reference!=null)reference.setText(PHRASES[language.getSelectedItemPosition()][phraseIndex]);}
     private SpeechModels.Choice choice(){int i=Math.max(0,Math.min(engines.length-1,engine.getSelectedItemPosition()));return engines[i];}
     private void begin(){
-        if(busy)return;String expected=reference.getText().toString().trim();if(expected.isEmpty()){status.setText("Digite uma frase de referência.");return;}
+        if(busy||saving)return;String expected=reference.getText().toString().trim();if(SpeechMetrics.normalize(expected).isEmpty()||expected.length()>500){status.setText("Digite uma frase de referência válida de até 500 caracteres.");return;}
         SpeechModels.Choice selected=choice();
         if(selected.network()&&!networkApproved){new AlertDialog.Builder(this).setTitle("Permitir reconhecimento com internet?").setMessage("O serviço Android pode enviar o áudio deste teste para processamento externo e consumir dados móveis. A autorização vale somente nesta tela.").setPositiveButton("Permitir",(d,w)->{networkApproved=true;begin();}).setNegativeButton("Cancelar",null).show();return;}
         if(!SpeechModels.ready(getFilesDir(),selected)){status.setText("Importe "+selected.label+" nas Configurações.");return;}
         if(checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO},PERM_MIC);return;}
-        ensureVoice();busy=true;started=SystemClock.elapsedRealtime();start.setEnabled(false);finish.setEnabled(false);engine.setEnabled(false);language.setEnabled(false);status.setText("Preparando "+selected.label+"...");result.setText("");
-        String tag=LANGUAGES[language.getSelectedItemPosition()];voice.setLanguages(tag,tag,tag);voice.listen(selected);
+        String tag=LANGUAGES[language.getSelectedItemPosition()];
+        String profile=android.os.Build.MODEL+" / core 33 r"+config.revision+" / economy / filtros "+getIntent().getBooleanExtra("audioFilters",true)+" / gravação "+getIntent().getBooleanExtra("recordingCompatibility",false);
+        trial=new SpeechLabTrial(expected,selected.id,selected.label,selected.sha.isEmpty()?"serviço/modelo instalado":selected.sha,tag,String.valueOf(environment.getSelectedItem()),profile,SystemClock.elapsedRealtime(),System.currentTimeMillis());
+        busy=true;lock();status.setText("Preparando "+selected.label+"...");result.setText("");
+        SpeechLabTrial current=trial;
+        deadline=()->{if(trial==current&&current.pending()){terminal(SpeechLabTrial.Outcome.TIMEOUT,null,"Tempo limite do laboratório");if(voice!=null)voice.stop();}};
+        handler.postDelayed(deadline,config.listenMs+180000L);
+        try{ensureVoice();voice.setLanguages(tag,tag,tag);voice.listen(selected);}
+        catch(RuntimeException|LinkageError e){terminal(SpeechLabTrial.Outcome.TECHNICAL,null,"Falha ao iniciar: "+e.getClass().getSimpleName());if(voice!=null)voice.stop();}
     }
 
     private void ensureVoice(){
         if(voice!=null)return;
         voice=new LocalVoice(this,config,"economy",new LocalVoice.Listener(){
-            public void state(String state,String detail){status.setText(detail);finish.setEnabled(voice!=null&&voice.canFinish());if("idle".equals(state)&&busy){busy=false;unlock();}}
-            public void partial(String text){status.setText("Ouvindo: "+text);finish.setEnabled(voice!=null&&voice.canFinish());}
-            public void heard(VoiceTranscript transcript,String diagnostics){complete(transcript,diagnostics);}
-            public void spoken(){}public void interrupted(){}public void audioNotice(String detail){status.setText(detail);}
+            public void state(String state,String detail){if(!busy)return;status.setText(detail);finish.setEnabled(voice!=null&&voice.canFinish());if("idle".equals(state))terminal(SpeechLabTrial.Outcome.TECHNICAL,null,detail);}
+            public void failed(SpeechFailure kind,String detail){terminal(SpeechLabTrial.outcome(kind),null,detail);}
+            public void partial(String text){if(!busy)return;status.setText("Ouvindo: "+text);finish.setEnabled(voice!=null&&voice.canFinish());}
+            public void heard(VoiceTranscript transcript,String diagnostics){terminal(SpeechLabTrial.Outcome.SUCCESS,transcript,diagnostics);}
+            public void spoken(){}public void interrupted(){}public void audioNotice(String detail){if(busy)status.setText(detail);}
         });
         voice.setFilters(getIntent().getBooleanExtra("audioFilters",true));voice.setBargeIn(false);voice.setRecordingCompatibility(getIntent().getBooleanExtra("recordingCompatibility",false));
     }
 
-    private void complete(VoiceTranscript transcript,String diagnostics){
-        long elapsed=Math.max(0,SystemClock.elapsedRealtime()-started);String expected=reference.getText().toString().trim();SpeechMetrics.Result metric=SpeechMetrics.compare(expected,transcript.text);
-        boolean saved=SpeechLabStore.add(this,choice(),LANGUAGES[language.getSelectedItemPosition()],expected,transcript.text,metric,elapsed,diagnostics);
-        result.setText("Esperado: "+expected+"\nOuvido: "+transcript.text+"\n"+metric.label()+"\nTempo total "+elapsed+" ms\n"+diagnostics);
-        status.setText(saved?"Teste concluído. Repita a mesma frase no mesmo ambiente para comparar motores.":"Teste concluído, mas o histórico local não pôde ser salvo.");busy=false;unlock();renderHistory();
+    private void terminal(SpeechLabTrial.Outcome outcome,VoiceTranscript transcript,String diagnostics){
+        SpeechLabTrial current=trial;if(current==null||!current.finish(outcome))return;
+        trial=null;busy=false;if(deadline!=null){handler.removeCallbacks(deadline);deadline=null;}
+        long elapsed=current.elapsed(SystemClock.elapsedRealtime());
+        String heard=transcript==null?"":transcript.text;
+        SpeechMetrics.Result metric=outcome==SpeechLabTrial.Outcome.SUCCESS?SpeechMetrics.compare(current.reference,heard):null;
+        result.setText("Esperado: "+current.reference+"\nOuvido: "+heard+"\n"+(metric==null?outcome.name():metric.label())+"\nTempo total "+elapsed+" ms\n"+diagnostics);
+        saving=true;lock();status.setText("Salvando resultado local...");
+        STORAGE.execute(()->{
+            boolean saved=SpeechLabStore.add(getApplicationContext(),current,heard,transcript==null?"":transcript.language,metric,elapsed,diagnostics);
+            String report=SpeechLabStore.report(getApplicationContext());
+            runOnUiThread(()->{if(isDestroyed())return;saving=false;unlock();history.setText(report);status.setText(saved?"Resultado registrado: "+outcome.name():"Histórico local não pôde ser salvo (limite ou erro).");});
+        });
     }
-    private void unlock(){start.setEnabled(true);finish.setEnabled(false);engine.setEnabled(true);language.setEnabled(true);}
-    private void cancel(){if(voice!=null)voice.stop();busy=false;unlock();status.setText("Teste cancelado; nenhum resultado foi salvo.");}
-    private void renderHistory(){if(history!=null)history.setText(SpeechLabStore.report(this));}
+    private void lock(){start.setEnabled(false);finish.setEnabled(busy&&voice!=null&&voice.canFinish());engine.setEnabled(false);language.setEnabled(false);reference.setEnabled(false);next.setEnabled(false);environment.setEnabled(false);clear.setEnabled(false);}
+    private void unlock(){if(busy||saving){lock();return;}start.setEnabled(true);finish.setEnabled(false);engine.setEnabled(true);language.setEnabled(true);reference.setEnabled(true);next.setEnabled(true);environment.setEnabled(true);clear.setEnabled(true);}
+    private void cancel(){if(trial==null)return;terminal(SpeechLabTrial.Outcome.CANCELLED,null,"Cancelado pelo usuário");if(voice!=null)voice.stop();}
+    private void renderHistory(){STORAGE.execute(()->{String report=SpeechLabStore.report(getApplicationContext());runOnUiThread(()->{if(!isDestroyed()&&history!=null)history.setText(report);});});}
+    private void clearHistory(){if(busy||saving)return;saving=true;lock();STORAGE.execute(()->{boolean ok=SpeechLabStore.clear(getApplicationContext());String report=SpeechLabStore.report(getApplicationContext());runOnUiThread(()->{if(isDestroyed())return;saving=false;unlock();history.setText(report);status.setText(ok?"Histórico apagado.":"Não foi possível apagar o histórico.");});});}
     @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] grants){super.onRequestPermissionsResult(request,permissions,grants);if(request==PERM_MIC){if(grants.length>0&&grants[0]==PackageManager.PERMISSION_GRANTED)begin();else status.setText("Permissão de microfone necessária.");}}
     @Override protected void onStop(){
+        if(trial!=null)terminal(SpeechLabTrial.Outcome.INTERRUPTED,null,"Teste interrompido ao sair da tela");
         if(voice!=null){voice.close();voice=null;}
-        if(busy&&status!=null)status.setText("Teste interrompido ao sair da tela; nenhum resultado foi salvo.");
         busy=false;networkApproved=false;if(start!=null)unlock();super.onStop();
     }
 }
