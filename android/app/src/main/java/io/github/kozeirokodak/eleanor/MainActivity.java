@@ -24,6 +24,7 @@ public final class MainActivity extends Activity {
     private String pendingContent;
     private boolean manualOta,otaDialog,otaDownloading;
     private volatile boolean otaPause;
+    private final ResearchTrace researchTrace=new ResearchTrace();
     private String otaMessage="OTA: verificando ao abrir";
     private Button speechSelect,cameraSelect,faceSelect;
     private CheckBox audioFiltersSetting,bargeSetting,faceDiagnosticSetting;
@@ -417,6 +418,10 @@ public final class MainActivity extends Activity {
         final long routedStart=android.os.SystemClock.elapsedRealtime();
         final boolean direct=SearchPolicy.directGemini(msg);
         final String original=direct?SearchPolicy.geminiQuestion(msg):CognitiveTurn.clean(msg).isEmpty()?msg:CognitiveTurn.clean(msg);
+        if(ResearchTrace.asks(original)){
+            String m=researchTrace.answer();result.setText("Fonte: histórico local de operações\n\n"+m);if(spoken&&robotOn){robotAnswer.setText(m);if(voice!=null)voice.speak(m);}return;
+        }
+        researchTrace.clear();
         final String modelKey=selected.name();
         final boolean remember=cfg.memoryTurns>0;
         final String contextual=cognition.contextualize(original,routedStart,modelKey,cfg.revision,remember);
@@ -446,6 +451,7 @@ public final class MainActivity extends Activity {
         }
         if(!remoteAlreadyTried&&direct&&local==null){String m="Gemini indisponível ou pergunta exige pesquisa ou tratamento local. Verifique os Plugins.";result.setText(m);if(spoken&&robotOn){robotAnswer.setText(m);if(voice!=null)voice.speak(m);}return;}
         if(local!=null){
+            researchTrace.record(ResearchTrace.Status.LOCAL);
             cognition.remember(original,local.source.equals("Limite de informação")||local.source.equals("Limite de visão")?null:local.text,routedStart,modelKey,cfg.revision,remember);
             result.setText("Fonte: "+local.source+" | "+(android.os.SystemClock.elapsedRealtime()-routedStart)+" ms\n\n"+local.text);
             if(spoken&&robotOn&&turn==robotGeneration){robotAnswer.setText(local.text);if(voice!=null)voice.speak(local.text);}
@@ -508,7 +514,7 @@ public final class MainActivity extends Activity {
                 return;
             }
             if(cancelRequested||destroyed||!foreground){try{NativeEngine.release();}catch(LinkageError ignored){}}
-            runOnUiThread(()->{if(destroyed)return; inference=false; endSampling(); busy=false; if(foreground&&!cancelRequested&&!answer.startsWith("Falha de inferência:")&&(!spoken||robotOn&&turn==robotGeneration))cognition.remember(original,null,android.os.SystemClock.elapsedRealtime(),modelKey,cfg.revision,remember); result.setText("Fonte: "+chosen.label+" local — resposta não verificada\n"+answer+"\n\n"+p.label()+"\nPSS máximo amostrado: "+peakPss+" MiB | RAM mínima: "+lowestRam+" MiB\nAntes: "+before+"\nDepois: "+ram());refresh();if(spoken&&robotOn&&turn==robotGeneration){if(answer.startsWith("Falha de inferência:")){eyes.state("idle");robotStatus.setText(answer);hear.setEnabled(true);}else{int split=answer.indexOf("\n\n");String said=split>=0?answer.substring(split+2):answer;robotAnswer.setText(said);if(voice!=null)voice.speak(said);}}if(p.keep&&foreground)handler.postDelayed(idleRelease,chosen.qwen()?cfg.runtime.qwenCacheMs:Math.min(cfg.runtime.gemmaCacheMs,p.context==2048?45000:20000));});
+            runOnUiThread(()->{if(destroyed)return; inference=false; endSampling(); busy=false; if(foreground&&!cancelRequested&&!answer.startsWith("Falha de inferência:")&&(!spoken||robotOn&&turn==robotGeneration)){researchTrace.record(ResearchTrace.Status.LOCAL);cognition.remember(original,null,android.os.SystemClock.elapsedRealtime(),modelKey,cfg.revision,remember);} result.setText("Fonte: "+chosen.label+" local — resposta não verificada\n"+answer+"\n\n"+p.label()+"\nPSS máximo amostrado: "+peakPss+" MiB | RAM mínima: "+lowestRam+" MiB\nAntes: "+before+"\nDepois: "+ram());refresh();if(spoken&&robotOn&&turn==robotGeneration){if(answer.startsWith("Falha de inferência:")){eyes.state("idle");robotStatus.setText(answer);hear.setEnabled(true);}else{int split=answer.indexOf("\n\n");String said=split>=0?answer.substring(split+2):answer;robotAnswer.setText(said);if(voice!=null)voice.speak(said);}}if(p.keep&&foreground)handler.postDelayed(idleRelease,chosen.qwen()?cfg.runtime.qwenCacheMs:Math.min(cfg.runtime.gemmaCacheMs,p.context==2048?45000:20000));});
         });
     }
     private void researchTurn(String question,boolean spoken,int turn,String fallback){researchTurn(question,spoken,turn,fallback,false,false);}
@@ -527,7 +533,7 @@ public final class MainActivity extends Activity {
             final String remoteTiming=found.timing;
             // A single bounded second pass, only after authenticated structured evidence.
             // No source content is executed, persisted, or submitted back to an external service.
-            if(found.ok&&!directGeneral&&researchConfig.integrations.auxiliaryEnabled&&!found.evidence.isEmpty()){
+            if(found.ok&&researchConfig.integrations.auxiliaryEnabled&&!found.evidence.isEmpty()){
                 final SharedPreferences rp=OnlineResearch.prefs(this);
                 final java.util.function.BooleanSupplier stopped=()->cancelRequested||destroyed||!foreground||!OnlineResearch.allowed(rp)||!OnlineResearch.enabled(rp,"gemini")||!SupabaseSession.present(rp);
                 if(!stopped.getAsBoolean()){
@@ -565,8 +571,9 @@ public final class MainActivity extends Activity {
                 if(destroyed)return;busy=false;inference=false;researchActive=false;
                 boolean valid=foreground&&!cancelRequested&&(!spoken||robotOn&&turn==robotGeneration);
                 if(!valid){result.setText("Pesquisa cancelada.");refresh();if(spoken&&robotOn&&turn==robotGeneration){eyes.state("idle");robotStatus.setText("Pesquisa cancelada");hear.setEnabled(true);}return;}
-                if(!hit.ok&&retryLocal&&Models.file(dir,selected).isFile()&&profile().allowed){maintenance("Gemini indisponível: "+hit.text+" — usando modelo local.");inferMessage(question,spoken,true);return;}
-                cognition.clear();
+                if(!hit.ok&&retryLocal&&!"Pesquisa".equals(hit.provider)&&Models.file(dir,selected).isFile()&&profile().allowed){maintenance("Gemini indisponível: "+hit.text+" — usando modelo local.");inferMessage(question,spoken,true);return;}
+                researchTrace.record(hit.ok&&!hit.sources.isEmpty()?ResearchTrace.Status.SOURCES:hit.ok&&directGeneral?ResearchTrace.Status.REMOTE_TEXT:ResearchTrace.Status.NO_CONFIRMED_SOURCES);
+                if(hit.ok)cognition.remember(question,null,android.os.SystemClock.elapsedRealtime(),researchModel.name(),researchConfig.revision,researchConfig.memoryTurns>0);
                 String answer=hit.ok?hit.display():(directGeneral?"Gemini não respondeu: ":"Não consegui consultar online: ")+hit.text+(fallback==null?"":"\n\nResposta local não verificada:\n"+CognitiveTurn.body(fallback));
                 String elapsed="Consulta: "+(networkDone-researchStart)+" ms | Análise local: "+(analysisDone-networkDone)+" ms | Total: "+(android.os.SystemClock.elapsedRealtime()-researchStart)+" ms";
                 result.setText("Fonte: "+hit.provider+"\n"+elapsed+(remoteTiming.isEmpty()?"":"\n"+remoteTiming)+"\n\n"+answer);refresh();
@@ -597,7 +604,7 @@ public final class MainActivity extends Activity {
     }
     private void enableRobot(){
         if(robotOn||busy)return;
-        cognition.clear();robotOn=true;robotGeneration++;autoListen=false;settingsOpen=false;home.setVisibility(View.GONE);settings.setVisibility(View.GONE);
+        cognition.clear();researchTrace.clear();robotOn=true;robotGeneration++;autoListen=false;settingsOpen=false;home.setVisibility(View.GONE);settings.setVisibility(View.GONE);
         robot=new LinearLayout(this);robot.setOrientation(LinearLayout.VERTICAL);robot.setBackgroundColor(android.graphics.Color.BLACK);
         eyes=new EyesView(this,config());eyePerformance="Olhos: amostrando FPS";visionPerformance="";voiceState="idle";visionLimited=false;visionCritical=false;
         eyes.metrics(text->{if(robotOn){eyePerformance=text;performance(true);renderPerformance();}});
@@ -756,7 +763,7 @@ public final class MainActivity extends Activity {
     @Override public void onBackPressed(){if(robotOn)disableRobot();else if(settingsOpen)showHome();else super.onBackPressed();}
     private void releaseLater(){handler.removeCallbacks(idleRelease);WORK.execute(()->{try{NativeEngine.release();}catch(LinkageError ignored){}});}
     @Override protected void onStart(){super.onStart();foreground=true;handler.removeCallbacks(autoOta);handler.postDelayed(autoOta,1500);handler.post(this::drainOta);}
-    @Override protected void onStop(){cognition.clear();foreground=false;if(researchActive){cancelRequested=true;try{NativeEngine.cancel();}catch(LinkageError ignored){}}if(searchSuggestionsDialog!=null)searchSuggestionsDialog.dismiss();handler.removeCallbacks(autoOta);if(robotOn)disableRobot();releaseLater();super.onStop();}
+    @Override protected void onStop(){cognition.clear();researchTrace.clear();foreground=false;if(researchActive){cancelRequested=true;try{NativeEngine.cancel();}catch(LinkageError ignored){}}if(searchSuggestionsDialog!=null)searchSuggestionsDialog.dismiss();handler.removeCallbacks(autoOta);if(robotOn)disableRobot();releaseLater();super.onStop();}
     @Override public void onTrimMemory(int level){
         super.onTrimMemory(level);
         if(level>=TRIM_MEMORY_RUNNING_LOW){

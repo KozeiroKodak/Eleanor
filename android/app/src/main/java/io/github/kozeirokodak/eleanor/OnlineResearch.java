@@ -29,14 +29,18 @@ final class OnlineResearch {
         BooleanSupplier stopped=()->cancel.getAsBoolean()||!generalAllowed(p,spec,q)||!network(c,p);
         try{
             if(stopped.getAsBoolean())return Result.fail("Gemini","Geração cancelada.");
-            Result result=parseGeneral(SupabaseSession.call(p,new JSONObject().put("mode","general").put("query",q),stopped));
+            boolean automatic=auto(p)&&spec.auxiliaryEnabled;
+            JSONObject reply=SupabaseSession.call(p,new JSONObject().put("mode",automatic?"general_auto":"general").put("query",q),stopped);
+            if(automatic&&!auto(p))return Result.fail("Pesquisa","Autorização automática removida.");
+            Result result=automatic&&"external_web".equals(reply.optString("research_kind"))?parseAuxiliary(reply):
+                automatic&&"search_failed".equals(reply.optString("answer_kind"))?Result.fail("Pesquisa","A consulta externa não retornou evidências verificáveis ("+limit(reply.optString("error"),100)+")."):parseGeneral(reply);
             return stopped.getAsBoolean()?Result.fail("Gemini","Geração cancelada."):result;
         }catch(Exception e){return Result.fail("Gemini",SupabaseSession.describe(e));}
     }
     static Result parseGeneral(JSONObject j){
         String answer=j.optString("answer").trim(),model=j.optString("model");
-        if(!"general".equals(j.optString("answer_kind"))||answer.isEmpty()||answer.length()>4000||!model.matches("gemini-[A-Za-z0-9.-]{1,60}")||j.has("sources")||j.has("suggestions"))return Result.fail("Gemini","Resposta geral inválida.");
-        return new Result("Gemini remoto ("+model+") — geração sem pesquisa",answer,"","",true);
+        if(!"general".equals(j.optString("answer_kind"))||answer.isEmpty()||answer.length()>4000||!researchModelId(model,"")||model.isEmpty()||j.has("sources")||j.has("suggestions"))return Result.fail("Gemini","Resposta geral inválida.");
+        return new Result("Inteligência auxiliar ("+model+") — geração sem pesquisa",answer,"","",true);
     }
     static boolean network(Context c,SharedPreferences p){
         ConnectivityManager cm=(ConnectivityManager)c.getSystemService(Context.CONNECTIVITY_SERVICE);

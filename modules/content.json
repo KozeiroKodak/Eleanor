@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "revision": 17,
-  "min_core": 25,
+  "revision": 18,
+  "min_core": 26,
   "modules": {
     "brain": {
       "version": 5,
@@ -139,7 +139,7 @@
       "gemma_cache_ms": 45000
     },
     "integrations": {
-      "version": 7,
+      "version": 8,
       "plugin_order": [
         "wikipedia",
         "duckduckgo",
@@ -204,7 +204,29 @@
         "ainda tem suporte",
         "foi removido",
         "foi removida",
-        "ainda esta no ar"
+        "ainda esta no ar",
+        "como esta o jogo",
+        "como ta o jogo",
+        "como esta a partida",
+        "como ta a partida",
+        "como esta o campeonato",
+        "como esta a classificacao",
+        "como esta o transito",
+        "como esta a bolsa",
+        "como esta o dolar",
+        "como esta a situacao",
+        "como anda",
+        "quem esta ganhando",
+        "quem ganhou o jogo",
+        "qual o resultado do jogo",
+        "resultado da partida",
+        "qual o proximo jogo",
+        "onde assistir",
+        "quando joga",
+        "que horas joga",
+        "esta passando",
+        "esta no ar",
+        "saiu a atualizacao"
       ]
     },
     "catalog": {

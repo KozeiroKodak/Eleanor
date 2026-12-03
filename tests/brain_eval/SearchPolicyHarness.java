@@ -25,6 +25,11 @@ public class SearchPolicyHarness {
         for(String q:new String[]{"Eleonor, o canal do YouTube do Yoda ainda existe?","A loja continua funcionando?","O produto está disponível?","Qual o preço, quanto custa?","A lei está em vigor?"}){check(SearchPolicy.live(q),"current: "+q);check(!SearchPolicy.generalRemote(q),"no ungrounded answer: "+q);}
         check(SearchPolicy.live("O pacote recebeu suporte?",java.util.Arrays.asList("recebeu suporte")),"modular phrase");
         check(!SearchPolicy.live("Como funciona a fotossíntese?"),"timeless");
+        check(SearchPolicy.live("Eleonor, como está o jogo do Grêmio?",java.util.Arrays.asList("como esta o jogo")),"live sports modular");
+        ResearchTrace trace=new ResearchTrace();trace.record(ResearchTrace.Status.REMOTE_TEXT);
+        check(ResearchTrace.asks("chegou a procurar online antes de responder?"),"provenance question");
+        check(trace.answer().contains("não usei"),"actual remote text status");
+        trace.record(ResearchTrace.Status.SOURCES);check(trace.answer().startsWith("Sim."),"source status");
         System.out.println("Search policy host checks passed");
     }
 }

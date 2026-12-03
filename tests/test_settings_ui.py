@@ -21,7 +21,7 @@ class SettingsLayoutTests(unittest.TestCase):
         self.assertIn("vision.start(mode,faceChoice(),displayDegrees())",SOURCE)
         self.assertIn('voice.setBargeIn(getPreferences(0).getBoolean("bargeIn",false))',SOURCE)
         self.assertIn('voice.setFilters(getPreferences(0).getBoolean("audioFilters",true))',SOURCE)
-        self.assertIn("stop.setVisibility(inference?View.VISIBLE:View.GONE)",SOURCE)
+        self.assertIn("stop.setVisibility(inference||otaDownloading?View.VISIBLE:View.GONE)",SOURCE)
 
     def test_live_robot_test_controls_preserved(self):
         robot=SOURCE.split("private void enableRobot(){",1)[1].split("private void startVision(){",1)[0]

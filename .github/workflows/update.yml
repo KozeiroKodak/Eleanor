@@ -18,7 +18,7 @@ jobs:
         run: |
           p=android/app/src/main/java/io/github/kozeirokodak/eleanor
           mkdir -p /tmp/eleanor-search
-          javac -encoding UTF-8 -d /tmp/eleanor-search "$p/AnswerRouter.java" "$p/CognitiveTurn.java" "$p/SearchPolicy.java" tests/brain_eval/SearchPolicyHarness.java
+          javac -encoding UTF-8 -d /tmp/eleanor-search "$p/AnswerRouter.java" "$p/CognitiveTurn.java" "$p/SearchPolicy.java" "$p/ResearchTrace.java" tests/brain_eval/SearchPolicyHarness.java
           java -cp /tmp/eleanor-search io.github.kozeirokodak.eleanor.SearchPolicyHarness
       - name: Simulate interrupted and resumed APK transfer
         run: |
@@ -26,13 +26,20 @@ jobs:
           mkdir -p /tmp/eleanor-ota-test
           javac --add-modules jdk.httpserver -encoding UTF-8 -d /tmp/eleanor-ota-test "$p/OtaTransfer.java" tests/brain_eval/OtaResumeHarness.java
           java --add-modules jdk.httpserver -cp /tmp/eleanor-ota-test io.github.kozeirokodak.eleanor.OtaResumeHarness
+      - name: Probe real release CDN range (one byte, no full APK)
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, 'probe:ota-range')
+        continue-on-error: true
+        run: |
+          curl --silent --show-error --fail --location --max-time 20 --max-filesize 1 --range 80000000-80000000 -H 'Accept-Encoding: identity' -D /tmp/ota-range.headers -o /tmp/ota-range.byte https://github.com/KozeiroKodak/Eleanor-ota/releases/download/v0.1.24-alpha/eleanor.apk
+          test "$(wc -c < /tmp/ota-range.byte)" -eq 1
+          grep -i '^content-range: bytes 80000000-80000000/136693551' /tmp/ota-range.headers
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
       - name: Check Gemini gateway and grounding parser
         run: |
           deno check supabase/functions/gemini-chat/index.ts
-          deno test supabase/functions/gemini-chat/grounding_test.ts supabase/functions/gemini-chat/routing_test.ts supabase/functions/gemini-chat/diagnostics_test.ts supabase/functions/gemini-chat/general_test.ts supabase/functions/gemini-chat/research_test.ts supabase/functions/gemini-chat/auxiliary_test.ts supabase/functions/gemini-chat/multi_research_test.ts
+          deno test supabase/functions/gemini-chat/grounding_test.ts supabase/functions/gemini-chat/routing_test.ts supabase/functions/gemini-chat/diagnostics_test.ts supabase/functions/gemini-chat/general_test.ts supabase/functions/gemini-chat/research_test.ts supabase/functions/gemini-chat/auxiliary_test.ts supabase/functions/gemini-chat/multi_research_test.ts supabase/functions/gemini-chat/intent_test.ts
       - name: One-time public web research probe (no Gemini credentials)
         if: github.event_name == 'push' && contains(github.event.head_commit.message, 'probe:keyless')
         run: python3 tests/probe_keyless.py

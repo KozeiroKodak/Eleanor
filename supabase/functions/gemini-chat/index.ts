@@ -2,7 +2,8 @@
 import { parseGrounded,parseGenerateGrounded,parseSynthesis } from "./grounding.ts";
 import { candidates,ModelRouter } from "./routing.ts";
 import {resolveDiagnostic, type DiagnosticKind} from "./diagnostics.ts";
-import {generalQuery,generalPrompt} from "./general.ts";
+import {generalQuery,generalPrompt,requiresCurrent} from "./general.ts";
+import {decide} from "./intent.ts";
 import {researchRequest} from "./research.ts";
 import {auxiliaryResearch,tavilySearch} from "./auxiliary.ts";
 import {webSearch,configuredSearchIds} from "./web_providers.ts";
@@ -51,7 +52,7 @@ Deno.serve(async(req:Request)=>{
     if(body.mode==="provider_status"&&Object.keys(body).length===1){
       return output(200,{ok:true,summary:("Pesquisa sem chave: You.com MCP, Tavily keyless, Crossref, Stack Exchange e Wikipedia (conforme assunto).\nGemini: "+(key?"configurado":"sem chave")+"\n"+remoteStatus(env).map(x=>x.id+": "+(x.enabled?"habilitado":x.configured?"configurado, desativado":"aguarda chave")).join("\n")+"\nBusca com chave habilitada: "+(configuredSearchIds(env).join(", ")||"nenhuma")+"\nCatálogo não verifica cota real.").slice(0,2000)});
     }
-    if(!key&&body.mode!=="research_multi")return error(503,"GEMINI_SETUP_REQUIRED");
+    if(!key&&body.mode!=="research_multi"&&body.mode!=="general_auto")return error(503,"GEMINI_SETUP_REQUIRED");
     // Paid grounding is not enabled by default. Never switch billing or accounts.
     const paid=Deno.env.get("GEMINI_SEARCH_ALLOW_PAID")==="true";
     if(body.mode==="probe"&&Object.keys(body).length===1){
@@ -90,7 +91,7 @@ Deno.serve(async(req:Request)=>{
     }
     if(typeof body.query!=="string"||!publicQuery(body.query))return error(400,"PUBLIC_QUERY_REQUIRED");
     const mode=body.mode;
-    if(mode==="research_aux"||mode==="research_multi"){
+    if(mode==="research_aux"||mode==="research_multi"||mode==="general_auto"){
       if(Object.keys(body).some(k=>k!=="mode"&&k!=="query"))return error(400,"INVALID_REQUEST");
       const generate=async(prompt:string,budget:number)=>{
         if(!key)return null;
@@ -105,8 +106,20 @@ Deno.serve(async(req:Request)=>{
         },Date.now,budget);
         return "value" in generated?{model:generated.model,text:generated.value}:null;
       };
-      const result=mode==="research_multi"?await multiResearch(body.query,publicQuery,remoteGenerate(generate,boundedJson,env),(q,t)=>webSearch(q,t,boundedJson,env)):await auxiliaryResearch(body.query,publicQuery,generate,(q,t)=>tavilySearch(q,t,boundedJson));
-      if(!result.ok){console.log(JSON.stringify({event:"eleanor_auxiliary_result",ok:false,code:result.error}));return error(result.error==="PUBLIC_QUERY_REQUIRED"?400:502,result.error);}
+      const combined=remoteGenerate(generate,boundedJson,env);
+      const autoStart=Date.now();
+      if(mode==="general_auto"){
+        // Automatic mode only requested by compatible clients with local online consent.
+        if(!requiresCurrent(body.query)){
+          if(!generalQuery(body.query))return error(400,"GENERAL_QUERY_REQUIRES_SOURCE_OR_LOCAL");
+          const decision=await decide(body.query,combined,6500);
+          console.log(JSON.stringify({event:"eleanor_intent",action:decision.action}));
+          if(decision.action==="answer")return output(200,{answer_kind:"general",answer:decision.answer,model:decision.model});
+          if(decision.action==="unavailable")return error(502,"INTENT_UNAVAILABLE");
+        }
+      }
+      const result=mode==="research_multi"||mode==="general_auto"?await multiResearch(body.query,publicQuery,combined,(q,t)=>webSearch(q,t,boundedJson,env),Date.now,Math.max(1500,23000-(Date.now()-autoStart))):await auxiliaryResearch(body.query,publicQuery,generate,(q,t)=>tavilySearch(q,t,boundedJson));
+      if(!result.ok){console.log(JSON.stringify({event:"eleanor_auxiliary_result",ok:false,code:result.error}));return mode==="general_auto"?output(200,{answer_kind:"search_failed",error:result.error}):error(result.error==="PUBLIC_QUERY_REQUIRED"?400:502,result.error);}
       const timing="timing" in result&&result.timing&&typeof result.timing==="object"?{...result.timing,auth_ms:authMs}:undefined;
       console.log(JSON.stringify({event:"eleanor_auxiliary_result",ok:true,model:result.model,sources:result.sources.length,timing}));
       if(kind==="report")return output(200,{ok:true,model:result.model,timing,summary:("Pesquisa web externa: "+("search_provider" in result?result.search_provider:"Tavily")+" (sem Google Search)\nPlanejador: "+result.planner_model+"\n"+result.answer+"\nFontes:\n"+result.sources.join("\n")).slice(0,2000)});
