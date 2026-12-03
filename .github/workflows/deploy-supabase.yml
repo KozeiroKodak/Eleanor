@@ -30,18 +30,29 @@ jobs:
       - name: Verify exact gateway source
         run: |
           set -euo pipefail
-          test -n "$SUPABASE_ACCESS_TOKEN"
           test "$(git rev-parse HEAD)" = "$DEPLOY_SHA"
           deno check supabase/functions/gemini-chat/index.ts
           deno test supabase/functions/gemini-chat/*_test.ts
+      - name: Check deployment credential
+        id: credential
+        run: |
+          if [[ -n "$SUPABASE_ACCESS_TOKEN" ]]; then echo 'configured=true' >> "$GITHUB_OUTPUT"; else echo 'configured=false' >> "$GITHUB_OUTPUT"; fi
       - name: Deploy and attest source commit
+        if: steps.credential.outputs.configured == 'true'
         run: |
           set -euo pipefail
           npx --yes supabase@3.5.0 secrets set "ELEANOR_DEPLOY_SHA=$DEPLOY_SHA" --remote="$PROJECT_REF" --yes
           npx --yes supabase@3.5.0 functions deploy gemini-chat --remote="$PROJECT_REF" --use-api --yes
           python3 - <<'PY'
           import json,os,datetime
-          json.dump({"project_ref":os.environ["PROJECT_REF"],"function":"gemini-chat","source_sha":os.environ["DEPLOY_SHA"],"deployed_at":datetime.datetime.now(datetime.timezone.utc).isoformat()},open("deployment-summary.json","w"),indent=2)
+          json.dump({"status":"deployed","project_ref":os.environ["PROJECT_REF"],"function":"gemini-chat","source_sha":os.environ["DEPLOY_SHA"],"deployed_at":datetime.datetime.now(datetime.timezone.utc).isoformat()},open("deployment-summary.json","w"),indent=2)
+          PY
+      - name: Record unavailable deployment credential
+        if: steps.credential.outputs.configured != 'true'
+        run: |
+          python3 - <<'PY'
+          import json,os
+          json.dump({"status":"credential_not_configured","project_ref":os.environ["PROJECT_REF"],"function":"gemini-chat","source_sha":os.environ["DEPLOY_SHA"]},open("deployment-summary.json","w"),indent=2)
           PY
       - name: Preserve deployment attestation
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
