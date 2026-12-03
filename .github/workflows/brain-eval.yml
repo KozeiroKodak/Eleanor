@@ -22,7 +22,7 @@ jobs:
         run: |
           set -euo pipefail
           git diff --name-only "$BASE_SHA" HEAD > /tmp/changed-files
-          if grep -Eq '^(modules/content\.json|brain/native/|brain/models\.json|tests/brain_eval/|scripts/fetch-llama\.sh|android/app/src/main/java/io/github/kozeirokodak/eleanor/(AnswerRouter|CognitiveTurn|LanguagePolicy|MainActivity|ModuleConfig|SearchPolicy|TranscriptContext)\.java|\.github/workflows/brain-eval\.yml)$' /tmp/changed-files; then
+          if [[ "${{ github.event_name }}" == push ]] || python3 tests/brain_eval/classify.py /tmp/changed-files; then
             echo 'brain=true' >> "$GITHUB_OUTPUT"
           else
             echo 'brain=false' >> "$GITHUB_OUTPUT"
@@ -61,6 +61,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p /tmp/eleanor-brain-weights
+          mkdir -p build/reports/brain
           python3 - <<'PY'
           import json, pathlib, hashlib, subprocess
           root=pathlib.Path('/tmp/eleanor-brain-weights')
@@ -76,4 +77,12 @@ jobs:
               kind='qwen' if m.get('architecture')=='qwen2' else 'gemma-'+m['quant']
               print('MODEL',kind,flush=True)
               subprocess.run(['python3','tests/brain_eval/evaluate.py','/tmp/eleanor-brain-eval/brain_eval',str(file),kind],check=True)
+              subprocess.run(['python3','tests/brain_eval/holdout_eval.py','/tmp/eleanor-brain-eval/brain_eval',str(file),kind],check=True)
           PY
+      - name: Preserve brain reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: brain-quality-${{ github.sha }}
+          path: build/reports/brain/
+          if-no-files-found: warn
