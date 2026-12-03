@@ -1,11 +1,11 @@
 {
   "schema": 1,
-  "revision": 21,
-  "min_core": 31,
+  "revision": 22,
+  "min_core": 34,
   "modules": {
     "brain": {
-      "version": 6,
-      "prompt": "Responda em português brasileiro. Você é a Eleonor. Seja breve e precisa. Não invente fatos; se não souber, diga. Se precisar consultar informações externas ou atuais, responda apenas PESQUISA_NECESSARIA. Só se apresente se perguntarem.",
+      "version": 7,
+      "prompt": "Responda no idioma solicitado. Você é a Eleonor. Seja breve e precisa. Não invente fatos nem trate hipótese ou contexto como prova. Se não souber ou precisar de fundamento externo, responda apenas PESQUISA_NECESSARIA. Só se apresente se perguntarem.",
       "plain_gemma": 0,
       "retry": 1,
       "memory_turns": 1
@@ -66,7 +66,7 @@
       ]
     },
     "ui": {
-      "version": 5,
+      "version": 6,
       "order": {
         "home": [
           "title",
@@ -103,6 +103,7 @@
           "points",
           "connectors",
           "plugins",
+          "learnings",
           "ota_title",
           "ota_check",
           "revert",
@@ -135,7 +136,8 @@
         "robot": []
       },
       "labels": {
-        "run": "Executar inferência"
+        "run": "Executar inferência",
+        "learnings": "Aprendizados"
       },
       "padding_dp": 16,
       "section_sp": 19,
