@@ -48,7 +48,7 @@ public final class MainActivity extends Activity {
             visionLimited=thermal>=3||pm.isPowerSaveMode();visionCritical=thermal>=4;
         }
         boolean thinking=(inference&&!researchActive)||localResearchAnalysis||"thinking".equals(voiceState);
-        if(sample&&!inference&&!busy&&!NativeEngine.resident().isEmpty()&&!keepFor(0))releaseLater();
+        if(sample&&!inference&&!busy&&!keepFor(0)){if(!NativeEngine.resident().isEmpty())releaseLater();if(voice!=null&&!voice.isActive())voice.releaseIdle();}
         boolean speaking="speaking".equals(voiceState)||"listening".equals(voiceState)||listenPending||"recognizing".equals(voiceState);
         eyes.performance(config().performance.fps(thinking,visionLimited));
         if(vision!=null)vision.load(speaking,thinking,visionLimited,visionCritical);
@@ -60,7 +60,7 @@ public final class MainActivity extends Activity {
     }
     private VisionController vision;
     private LocalVoice voice;
-    private boolean robotOn,autoListen,listenPending;
+    private volatile boolean robotOn;private boolean autoListen,listenPending;
     private int listenTicket;
     private Switch automatic;
     private int robotGeneration;
@@ -349,15 +349,16 @@ public final class MainActivity extends Activity {
         final Uri uri=data.getData(); final Models.Quant q=request==PICK_MODEL?config().modelCatalog.findModel(pendingModelId):request==PICK4?Models.Quant.Q4_K_M:request==PICK8?Models.Quant.Q8_0:Models.Quant.QWEN_CODER_Q4_K_M;
         if(q==null||(request==PICK_MODEL&&!q.sha.equals(pendingModelSha))){maintenance("Catálogo mudou; escolha o modelo novamente.");return;}
         pendingModelId="";pendingModelSha="";
+        final Models.Quant[] allowedModels=config().modelCatalog.models();
         busy=true; refresh(); stop.setEnabled(false); maintenance("Verificando e importando GGUF...");
         WORK.execute(()->{
-            String message; boolean ok=false;
+            String message; Models.Quant imported=null;
             try(InputStream in=getContentResolver().openInputStream(uri)){
                 if(in==null)throw new IOException("Arquivo indisponível");
-                NativeEngine.release(); Models.install(in,dir,q); ok=true; message="Importação validada: "+q.label;
+                NativeEngine.release(); imported=Models.installMatching(in,dir,q,allowedModels); message="Importação validada: "+imported.label;
             }catch(Exception|LinkageError e){message="Falha na importação: "+e.getMessage();}
-            final String msg=message; final boolean success=ok;
-            runOnUiThread(()->{if(destroyed)return; if(success){cognition.clear();selected=q;save();} busy=false; maintenance(msg);refresh();});
+            final String msg=message; final Models.Quant actual=imported;
+            runOnUiThread(()->{if(destroyed)return; if(actual!=null){selected=actual;save();} busy=false; maintenance(msg);refresh();if(actual==null)new AlertDialog.Builder(this).setTitle("Falha na importação GGUF").setMessage(msg).setPositiveButton("OK",null).show();});
         });
     }
     private void checkOtaQuietly(){requestOta(false);}
@@ -798,7 +799,7 @@ public final class MainActivity extends Activity {
         super.onTrimMemory(level);
         if(level>=TRIM_MEMORY_RUNNING_LOW){
             if(inference&&level==TRIM_MEMORY_RUNNING_CRITICAL){cancelRequested=true;try{NativeEngine.cancel();}catch(LinkageError ignored){}}
-            releaseLater();
+            releaseLater();if(voice!=null)voice.releaseIdle();
         }
     }
     @Override protected void onDestroy(){

@@ -4,8 +4,15 @@ import java.util.Locale;
 final class VoiceTranscript {
     final String text;
     final double confidence,minimum;
-    final int words;
-    VoiceTranscript(String text,double confidence,double minimum,int words){this.text=text;this.confidence=confidence;this.minimum=minimum;this.words=words;}
+    final int words;final boolean tokenScores;
+    VoiceTranscript(String text,double confidence,double minimum,int words){this(text,confidence,minimum,words,false);}
+    private VoiceTranscript(String text,double confidence,double minimum,int words,boolean tokenScores){this.text=text;this.confidence=confidence;this.minimum=minimum;this.words=words;this.tokenScores=tokenScores;}
+    static VoiceTranscript whisper(String raw){
+        int i=raw.indexOf("\n\n");if(i<0)return new VoiceTranscript(raw.trim(),Double.NaN,Double.NaN,0);
+        String text=raw.substring(i+2).trim();try{String[] h=raw.substring(0,i).split(" ");int n=Integer.parseInt(h[0]);double a=Double.parseDouble(h[1]),b=Double.parseDouble(h[2]);
+            if(n>0&&n<=8192&&Double.isFinite(a)&&Double.isFinite(b)&&a>=0&&a<=1&&b>=0&&b<=a)return new VoiceTranscript(text,a,b,n,true);
+        }catch(RuntimeException ignored){}return new VoiceTranscript(text,Double.NaN,Double.NaN,0);
+    }
     static VoiceTranscript parse(String json)throws JSONException{
         JSONObject o=new JSONObject(json);
         String text=o.optString("text","").trim();
@@ -22,7 +29,7 @@ final class VoiceTranscript {
     }
     boolean uncertain(float threshold){return words==0||confidence<threshold||minimum<.45||text.contains("[unk]");}
     String label(){
-        return words==0?"Confiança indisponível":String.format(Locale.US,"Confiança estimada %.0f%% | menor %.0f%%",confidence*100,minimum*100);
+        return words==0?"Confiança indisponível":String.format(Locale.US,tokenScores?"Confiança por token (não calibrada) %.0f%% | menor %.0f%%":"Confiança estimada %.0f%% | menor %.0f%%",confidence*100,minimum*100);
     }
     static final class AudioStats{
         long samples,clipped;double squares;

@@ -23,9 +23,11 @@ final class Models {
         return q.sha.equals(hash)||q==Quant.Q4_K_M&&"b1baabd6b729e4041822220d3e648e00d99cac5df86b10dffb77bcccf0688e39".equals(hash);
     }
     static File file(File dir, Quant quant) { return new File(dir,quant.filename()); }
-    static void install(InputStream in, File dir, Quant q) throws Exception {
+    static void install(InputStream in, File dir, Quant q) throws Exception {installMatching(in,dir,q,new Quant[]{q});}
+    static Quant installMatching(InputStream in,File dir,Quant preferred,Quant[] candidates)throws Exception{
         if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("Pasta indisponivel");
-        if(dir.getUsableSpace()<q.maxBytes+32L*1048576)throw new IOException("Espaço insuficiente para importar "+q.label);
+        long max=preferred.maxBytes;for(Quant q:candidates)max=Math.max(max,q.maxBytes);
+        if(dir.getUsableSpace()<32L*1048576)throw new IOException("Espaço insuficiente para importar GGUF");
         File tmp=File.createTempFile("model-", ".part",dir);
         try {
             MessageDigest md=MessageDigest.getInstance("SHA-256");
@@ -35,15 +37,20 @@ final class Models {
                 while ((n=in.read(buffer))!=-1) {
                     if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException("Importacao cancelada");
                     total+=n;
-                    if (total>q.maxBytes) throw new IOException("Arquivo maior que o permitido");
+                    if(total>max)throw new IOException("Arquivo maior que o catálogo permite");
+                    if(dir.getUsableSpace()<16L*1048576)throw new IOException("Espaço insuficiente durante importação");
                     md.update(buffer,0,n); out.write(buffer,0,n);
                 }
                 out.getFD().sync();
             }
             StringBuilder hash=new StringBuilder();
             for(byte b:md.digest()) hash.append(String.format(java.util.Locale.ROOT,"%02x",b&255));
-            if (!acceptsHash(q,hash.toString())) throw new IOException("SHA-256 não catalogado para "+q.label+"; "+total+" bytes; recebido "+hash+"; esperado "+q.sha);
-            Files.move(tmp.toPath(),file(dir,q).toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
+            Quant matched=acceptsHash(preferred,hash.toString())?preferred:null;
+            if(matched==null)for(Quant q:candidates)if(acceptsHash(q,hash.toString())){matched=q;break;}
+            if(matched==null||total>matched.maxBytes)throw new IOException("SHA-256 não catalogado; "+total+" bytes; recebido "+hash+"; esperado para "+preferred.label+": "+preferred.sha);
+            try(DataInputStream header=new DataInputStream(new FileInputStream(tmp))){if(header.readInt()!=0x47475546)throw new IOException("Cabeçalho GGUF inválido");}
+            Files.move(tmp.toPath(),file(dir,matched).toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
+            return matched;
         } finally { if(tmp.exists()) tmp.delete(); }
     }
 }

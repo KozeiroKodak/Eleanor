@@ -5,6 +5,16 @@
 #include <string>
 #include <memory>
 #include <stdexcept>
+#include <mutex>
+#include <cmath>
+#include <sstream>
+#include <iomanip>
+#include <locale>
+using WhisperPtr=std::unique_ptr<whisper_context,decltype(&whisper_free)>;
+static WhisperPtr cached_whisper(nullptr,whisper_free);
+static std::string cached_path;
+static std::mutex whisper_mutex;
+extern "C" JNIEXPORT void JNICALL Java_io_github_kozeirokodak_eleanor_WhisperEngine_releaseNative(JNIEnv*,jclass){std::lock_guard<std::mutex> lock(whisper_mutex);cached_whisper.reset();cached_path.clear();}
 struct Cancel {JavaVM* vm;jobject flag;jmethodID get;};
 static bool aborted(void* raw){
     auto* c=static_cast<Cancel*>(raw);
@@ -19,7 +29,8 @@ static bool aborted(void* raw){
     return value;
 }
 extern "C" JNIEXPORT jbyteArray JNICALL Java_io_github_kozeirokodak_eleanor_WhisperEngine_decode(
-    JNIEnv* env,jclass,jbyteArray path,jshortArray audio,jint count,jint threads,jobject flag){
+    JNIEnv* env,jclass,jbyteArray path,jshortArray audio,jint count,jint threads,jobject flag,jboolean keep){
+    std::lock_guard<std::mutex> lock(whisper_mutex);
     try{
         if(!path||!audio||!flag||count<3200||count>320000||count>env->GetArrayLength(audio))throw std::runtime_error("Invalid PCM length");
         auto n=env->GetArrayLength(path);if(n<=0||n>4096)throw std::runtime_error("Invalid model path");
@@ -35,7 +46,9 @@ extern "C" JNIEXPORT jbyteArray JNICALL Java_io_github_kozeirokodak_eleanor_Whis
         Cancel cancel{vm,global,get};
         if(aborted(&cancel))return env->NewByteArray(0);
         auto cp=whisper_context_default_params();cp.use_gpu=false;
-        std::unique_ptr<whisper_context,decltype(&whisper_free)> ctx(whisper_init_from_file_with_params(file.c_str(),cp),whisper_free);
+        WhisperPtr ctx(nullptr,whisper_free);
+        if(cached_whisper&&cached_path==file)ctx=std::move(cached_whisper);else{cached_whisper.reset();ctx.reset(whisper_init_from_file_with_params(file.c_str(),cp));}
+        cached_path.clear();
         if(!ctx||!whisper_is_multilingual(ctx.get()))throw std::runtime_error("Invalid multilingual Whisper model");
         if(aborted(&cancel))return env->NewByteArray(0);
         auto p=whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
@@ -49,6 +62,16 @@ extern "C" JNIEXPORT jbyteArray JNICALL Java_io_github_kozeirokodak_eleanor_Whis
         if(rc!=0)throw std::runtime_error("Whisper inference failed");
         std::string text;for(int i=0;i<whisper_full_n_segments(ctx.get());i++)text+=whisper_full_get_segment_text(ctx.get(),i);
         if(text.size()>4096)throw std::runtime_error("Transcript exceeds limit");
+        // Whisper token scores are estimates, not calibrated word accuracy.
+        double sum=0,min=1;int tokens=0;
+        for(int i=0;i<whisper_full_n_segments(ctx.get());i++)for(int j=0;j<whisper_full_n_tokens(ctx.get(),i);j++){
+            auto token=whisper_full_get_token_data(ctx.get(),i,j);
+            if(token.id>=whisper_token_eot(ctx.get())||!std::isfinite(token.p)||token.p<0||token.p>1)continue;
+            sum+=token.p;min=std::min(min,(double)token.p);tokens++;
+        }
+        std::ostringstream header;header.imbue(std::locale::classic());header<<tokens<<" "<<(tokens?sum/tokens:0)<<" "<<(tokens?min:0)<<"\n\n";
+        text=header.str()+text;
+        if(keep==JNI_TRUE&&!aborted(&cancel)){cached_path=file;cached_whisper=std::move(ctx);}
         jbyteArray result=env->NewByteArray(static_cast<jsize>(text.size()));
         if(result&&!text.empty())env->SetByteArrayRegion(result,0,static_cast<jsize>(text.size()),reinterpret_cast<const jbyte*>(text.data()));
         return result;
