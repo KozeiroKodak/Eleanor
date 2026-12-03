@@ -67,7 +67,7 @@ def validate_integrations(i):
         string(i["labels"],k,1,480);require(v.strip() and not any(ord(ch)<32 or 127<=ord(ch)<=159 for ch in v),"invalid integration label")
 def validate_catalog(c):
     keys(c,"version","gguf","whisper");integer(c,"version",1,2100000000)
-    for k,reserved in (("gguf",{"Q4_K_M","Q8_0","QWEN_CODER_Q4_K_M"}),("whisper",{"VOSK","TINY","BASE","SMALL"})):
+    for k,reserved in (("gguf",{"Q4_K_M","Q8_0","QWEN_CODER_Q4_K_M"}),("whisper",{"VOSK","TINY","BASE","SMALL","ANDROID_ON_DEVICE","ANDROID_NETWORK"})):
         a=c[k];require(type(a) is list and len(a)<=16,"invalid catalog size");ids=set(reserved)
         for x in a:
             keys(x,"id","label","sha256",*(("family","max_bytes") if k=="gguf" else ("max_mib","min_ram_mib")))

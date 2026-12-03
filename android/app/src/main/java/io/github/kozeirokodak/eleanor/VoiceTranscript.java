@@ -4,9 +4,14 @@ import java.util.Locale;
 final class VoiceTranscript {
     final String text;
     final double confidence,minimum;
-    final int words;final boolean tokenScores;
+    final int words;final boolean tokenScores,systemScore;
     VoiceTranscript(String text,double confidence,double minimum,int words){this(text,confidence,minimum,words,false);}
-    private VoiceTranscript(String text,double confidence,double minimum,int words,boolean tokenScores){this.text=text;this.confidence=confidence;this.minimum=minimum;this.words=words;this.tokenScores=tokenScores;}
+    private VoiceTranscript(String text,double confidence,double minimum,int words,boolean tokenScores){this(text,confidence,minimum,words,tokenScores,false);}
+    private VoiceTranscript(String text,double confidence,double minimum,int words,boolean tokenScores,boolean systemScore){this.text=text;this.confidence=confidence;this.minimum=minimum;this.words=words;this.tokenScores=tokenScores;this.systemScore=systemScore;}
+    static VoiceTranscript system(String text,float score){
+        double valid=Float.isFinite(score)&&score>=0&&score<=1?score:Double.NaN;
+        return new VoiceTranscript(text.trim(),valid,Double.NaN,0,false,true);
+    }
     static VoiceTranscript whisper(String raw){
         int i=raw.indexOf("\n\n");if(i<0)return new VoiceTranscript(raw.trim(),Double.NaN,Double.NaN,0);
         String text=raw.substring(i+2).trim();try{String[] h=raw.substring(0,i).split(" ");int n=Integer.parseInt(h[0]);double a=Double.parseDouble(h[1]),b=Double.parseDouble(h[2]);
@@ -27,8 +32,9 @@ final class VoiceTranscript {
         }
         return new VoiceTranscript(text,count==0?Double.NaN:total/count,count==0?Double.NaN:min,count);
     }
-    boolean uncertain(float threshold){return words==0||confidence<threshold||minimum<.45||text.contains("[unk]");}
+    boolean uncertain(float threshold){return systemScore?(!Double.isFinite(confidence)||confidence<threshold||text.contains("[unk]")):words==0||confidence<threshold||minimum<.45||text.contains("[unk]");}
     String label(){
+        if(systemScore)return Double.isFinite(confidence)?String.format(Locale.US,"Confiança da frase (serviço, não calibrada) %.0f%%",confidence*100):"Confiança indisponível";
         return words==0?"Confiança indisponível":String.format(Locale.US,tokenScores?"Confiança por token (não calibrada) %.0f%% | menor %.0f%%":"Confiança estimada %.0f%% | menor %.0f%%",confidence*100,minimum*100);
     }
     static final class AudioStats{

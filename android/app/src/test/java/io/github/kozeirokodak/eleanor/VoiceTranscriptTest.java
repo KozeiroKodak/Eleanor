@@ -12,6 +12,11 @@ public class VoiceTranscriptTest{
     }
     @Test public void noConfidenceNeverTrusted()throws Exception{assertTrue(VoiceTranscript.parse("{\"text\":\"oi\"}").uncertain(.75f));}
     @Test public void invalidConfNotUsed()throws Exception{assertTrue(VoiceTranscript.parse("{\"text\":\"oi\",\"result\":[{\"conf\":3}]}").uncertain(.75f));}
+    @Test public void systemConfidenceIsPhraseLevelAndUnknownIsUncertain(){
+        VoiceTranscript a=VoiceTranscript.system("bom dia",.9f);
+        assertEquals("bom dia",a.text);assertEquals(0,a.words);assertFalse(a.uncertain(.75f));assertTrue(a.label().contains("frase"));
+        for(float c:new float[]{-1,Float.NaN,Float.POSITIVE_INFINITY,2,.4f})assertTrue(VoiceTranscript.system("oi",c).uncertain(.75f));
+    }
     @Test public void audioStats(){VoiceTranscript.AudioStats s=new VoiceTranscript.AudioStats();s.add(new short[]{0,32767,-32768,100},4);assertEquals(4,s.samples);assertEquals(2,s.clipped);assertTrue(s.label().contains("50.00%"));}
     @Test public void oldSchemaAndNew()throws Exception{
         ModuleConfig old=ModuleConfig.defaults();assertEquals(1600,old.endSilenceMs);

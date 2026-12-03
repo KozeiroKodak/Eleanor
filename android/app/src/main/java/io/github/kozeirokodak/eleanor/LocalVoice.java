@@ -19,7 +19,7 @@ final class LocalVoice {
     interface Listener{void state(String state,String detail);void partial(String text);void heard(VoiceTranscript transcript,String diagnostics);void spoken();void interrupted();void audioNotice(String detail);}
     private final Handler main=new Handler(Looper.getMainLooper());
     private static final ExecutorService worker=Executors.newSingleThreadExecutor();
-    private final Context context;private final String sessionMode;
+    private final Context context;private final String sessionMode;private final SystemSpeech systemSpeech;private boolean usingSystem;
     private static final ScheduledExecutorService GUARD=Executors.newSingleThreadScheduledExecutor();
     private AtomicBoolean whisperCancel;
     private Model cachedVosk;private String voskPath="";
@@ -43,9 +43,9 @@ final class LocalVoice {
     private volatile boolean finishRequested;
     boolean isActive(){return active;}
     boolean canFinish(){return listening;}
-    void finish(){if(listening)finishRequested=true;}
+    void finish(){if(listening){if(usingSystem)systemSpeech.finish();else finishRequested=true;}}
     LocalVoice(Context c,ModuleConfig cfg,String mode,Listener l){
-        this.sessionMode=mode;this.cfg=cfg;context=c.getApplicationContext();
+        this.sessionMode=mode;this.cfg=cfg;context=c.getApplicationContext();systemSpeech=new SystemSpeech(context);
         files=c.getFilesDir();listener=l;
         tts=new TextToSpeech(c,status->main.post(()->{
             if(closed||status!=TextToSpeech.SUCCESS||tts==null)return;
@@ -61,7 +61,7 @@ final class LocalVoice {
         });
     }
     void stop(){
-        ++epoch;speaking=false;if(whisperCancel!=null)whisperCancel.set(true);active=false;listening=false;finishRequested=false;
+        ++epoch;usingSystem=false;systemSpeech.cancel();speaking=false;if(whisperCancel!=null)whisperCancel.set(true);active=false;listening=false;finishRequested=false;
         AudioRecord a=recorder;if(a!=null)try{a.stop();}catch(RuntimeException ignored){}
         if(tts!=null)tts.stop();
     }
@@ -76,6 +76,7 @@ final class LocalVoice {
     @SuppressLint("MissingPermission")
     void listen(SpeechModels.Choice choice){
         stop();final int e=epoch;
+        if(choice.system()){listenSystem(choice,e);return;}
         if(choice.whisper()){listenWhisper(choice,e);return;}
         if(!VoiceModel.ready(files)){listener.state("idle","Importe o modelo de voz português no laboratório.");return;}
         active=true;listener.state("listening","Preparando audição local...");
@@ -128,6 +129,27 @@ final class LocalVoice {
                 if(err!=null)listener.state("idle","Audição: "+err);
                 else if(result==null||result.text.isEmpty())listener.state("idle","Não ouvi uma frase. "+diag);
                 else listener.heard(result,diag);
+            });
+        });
+    }
+    private void listenSystem(SpeechModels.Choice choice,int e){
+        if(!SystemSpeech.available(context,!choice.network())){listener.state("idle","Reconhecimento "+choice.label+" indisponível; selecione outro motor.");return;}
+        ActivityManager.MemoryInfo mem=memory();
+        if(mem.lowMemory||mem.availMem<350L*1048576||thermal()>=4){listener.state("idle","RAM/temperatura insuficiente para reconhecimento Android");return;}
+        active=true;usingSystem=true;listener.state("listening","Preparando "+choice.label+"...");
+        // Wait for prior local capture/decoder to release its microphone; no concurrent AudioRecord.
+        worker.execute(()->{
+            releaseVosk();releaseWhisper();
+            main.post(()->{
+                if(closed||e!=epoch||!usingSystem)return;
+                systemSpeech.start(!choice.network(),cfg.listenMs,new SystemSpeech.Callback(){
+                    private boolean valid(){return !closed&&e==epoch&&usingSystem;}
+                    public void ready(){if(valid()){listening=true;listener.state("listening","Ouvindo... "+choice.label);}}
+                    public void partial(String text){if(valid())listener.partial(text);}
+                    public void decoding(){if(valid()){listening=false;listener.state("thinking","Transcrevendo com "+choice.label+"...");}}
+                    public void result(VoiceTranscript t,String detail){if(valid()){active=listening=usingSystem=false;listener.heard(t,detail);}}
+                    public void error(String detail){if(valid()){active=listening=usingSystem=false;listener.state("idle","Audição: "+detail);}}
+                });
             });
         });
     }

@@ -60,7 +60,7 @@ public final class MainActivity extends Activity {
     }
     private VisionController vision;
     private LocalVoice voice;
-    private volatile boolean robotOn;private boolean autoListen,listenPending;
+    private volatile boolean robotOn;private boolean autoListen,listenPending,networkSpeechApproved,networkSpeechDialog;
     private int listenTicket;
     private Switch automatic;
     private int robotGeneration;
@@ -162,7 +162,7 @@ public final class MainActivity extends Activity {
         speechSelect=button(options,"Selecionar motor de audição",v->selectSpeech());
         voiceImport=button(options,"Importar voz offline (Vosk PT ZIP)",v->pick(PICK_VOICE));
         whisperImport=button(options,"Importar Whisper",v->pickCatalogSpeech());
-        TextView voiceHelp=new TextView(this);voiceHelp.setText("Audição offline: Vosk ou Whisper. Síntese: voz pt-BR do Android.");options.addView(voiceHelp);
+        TextView voiceHelp=new TextView(this);voiceHelp.setText("Audição: Vosk, Whisper ou serviço Google/Android. Offline estrito quando disponível; modo com rede exige autorização por sessão. Filtros do serviço são próprios. Síntese: voz pt-BR do Android.");options.addView(voiceHelp);
         preference(options,"Conferir toda transcrição antes de enviar","reviewSpeech",true);
         audioFiltersSetting=preference(options,"Filtros de áudio (AEC/NS + DSP)","audioFilters",true);
         bargeSetting=preference(options,"Interrupção por voz (experimental)","bargeIn",false);
@@ -248,10 +248,14 @@ public final class MainActivity extends Activity {
                 if(!busy&&!robotOn){getPreferences(0).edit().putInt(camera?"cameraMode":"faceMode",w).apply();refresh();}d.dismiss();
             }).setNegativeButton("Cancelar",null).show();
     }
+    private String speechLabel(SpeechModels.Choice c,boolean settings){
+        if(c.system())return c.label+(SystemSpeech.available(this,!c.network())?" — serviço disponível":" — indisponível");
+        return c.label+(SpeechModels.ready(getFilesDir(),c)?(settings?" — importado":""):" — não importado");
+    }
     private void selectSpeech(){
         if(busy||robotOn)return;
         SpeechModels.Choice[] choices=config().modelCatalog.speech();String[] labels=new String[choices.length];
-        for(int i=0;i<choices.length;i++)labels[i]=choices[i].label+(SpeechModels.ready(getFilesDir(),choices[i])?" — importado":" — não importado");
+        for(int i=0;i<choices.length;i++)labels[i]=speechLabel(choices[i],true);
         new AlertDialog.Builder(this).setTitle("Motor de audição").setSingleChoiceItems(labels,ModelCatalog.index(choices,speechChoice),(d,w)->{
             SpeechModels.Choice current=config().modelCatalog.findSpeech(choices[w].id);if(!busy&&!robotOn&&current!=null&&current.sha.equals(choices[w].sha)){speechChoice=current;getPreferences(0).edit().putString("speechChoice",speechChoice.name()).apply();refresh();}d.dismiss();
         }).setNegativeButton("Cancelar",null).show();
@@ -308,7 +312,7 @@ public final class MainActivity extends Activity {
         refreshRobotSpeech();performance(false);
         homeSummary.setText("Versão "+installedVersion()+" | "+selected.label+(ready?"":" — não importado"));
         choose.setText("Modelo de inteligência — "+(autoBrain?"automático":"manual")+"\n"+selected.label);
-        speechSelect.setText("Motor de audição\n"+speechChoice.label+(SpeechModels.ready(getFilesDir(),speechChoice)?"":" — não importado"));
+        speechSelect.setText("Motor de audição\n"+speechLabel(speechChoice,false));
         cameraSelect.setText("Câmera\n"+CAMERA_LABELS[cameraChoice()]);
         faceSelect.setText("Rastreamento facial\n"+FaceTracker.LABELS[faceChoice()]);
         StringBuilder imported=new StringBuilder("Whisper: ");for(SpeechModels.Choice c:config().modelCatalog.speech())if(c.whisper())imported.append(c.name()).append(SpeechModels.ready(getFilesDir(),c)?" ✓ ":" — ");whisperImport.setText("Importar Whisper\n"+imported);
@@ -675,7 +679,7 @@ public final class MainActivity extends Activity {
         diagnostic.setOnCheckedChangeListener((v,on)->{getPreferences(0).edit().putBoolean("faceDiagnostic",on).apply();if(robotOn){eyes.diagnostic(on);if(vision!=null)vision.diagnostic(on);}});
         speechMode=new Spinner(this);speechMode.setContentDescription("Selecionar motor de audição");
         SpeechModels.Choice[] choices=config().modelCatalog.speech();String[] labels=new String[choices.length];
-        for(int i=0;i<choices.length;i++)labels[i]=choices[i].label+(SpeechModels.ready(getFilesDir(),choices[i])?"":" — não importado");
+        for(int i=0;i<choices.length;i++)labels[i]=speechLabel(choices[i],false);
         speechMode.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,labels));controls.addView(speechMode);
         speechMode.setSelection(ModelCatalog.index(choices,speechChoice));
         hear=button(controls,"Ouvir minha voz",v->{if(voice!=null&&voice.isSpeaking()){voice.interrupt();}else if(voice!=null&&voice.canFinish()){voice.finish();hear.setEnabled(false);robotStatus.setText("Finalizando fala...");}else requestListen();});
@@ -732,7 +736,7 @@ public final class MainActivity extends Activity {
             public void onItemSelected(AdapterView<?> p,View v,int pos,long id){
                 if(!robotOn||p!=speechMode||pos==ModelCatalog.index(choices,speechChoice))return;
                 if(busy||listenPending||confirmingSpeech||(voice!=null&&voice.isActive())){speechMode.setSelection(ModelCatalog.index(choices,speechChoice));return;}
-                if(voice!=null)voice.releaseIdle();speechChoice=choices[pos];getPreferences(0).edit().putString("speechChoice",speechChoice.name()).apply();
+                if(voice!=null)voice.releaseIdle();networkSpeechApproved=false;speechChoice=choices[pos];getPreferences(0).edit().putString("speechChoice",speechChoice.name()).apply();
             }
         });
         refreshRobotSpeech();startVision();
@@ -779,6 +783,17 @@ public final class MainActivity extends Activity {
     private void requestListen(){
         if(!robotOn||busy||voice==null||listenPending||confirmingSpeech||voice.isActive())return;
         final SpeechModels.Choice choice=speechChoice;
+        if(choice.system()&&!SystemSpeech.available(this,!choice.network())){robotStatus.setText("Serviço de reconhecimento indisponível. Selecione outro motor.");return;}
+        if(choice.network()&&!networkSpeechApproved){
+            if(networkSpeechDialog)return;
+            networkSpeechDialog=true;final int g=robotGeneration;
+            AlertDialog consent=new AlertDialog.Builder(this).setTitle("Permitir reconhecimento com internet?")
+                .setMessage("O serviço de voz padrão do Android (Google se configurado) pode enviar seu áudio para processamento externo e consumir dados móveis. A autorização vale somente enquanto a Eleonor estiver ligada.")
+                .setPositiveButton("Permitir nesta sessão",(d,w)->{if(robotOn&&g==robotGeneration){networkSpeechApproved=true;networkSpeechDialog=false;requestListen();}})
+                .setNegativeButton("Não permitir",(d,w)->{if(robotOn&&g==robotGeneration){networkSpeechDialog=false;automatic.setChecked(false);robotStatus.setText("Reconhecimento online não autorizado.");}}).create();
+            consent.setOnDismissListener(d->{if(g==robotGeneration)networkSpeechDialog=false;});
+            consent.show();return;
+        }
         if(!SpeechModels.ready(getFilesDir(),choice)){robotStatus.setText("Importe "+choice.label+" nas configurações.");return;}
         if(!granted(android.Manifest.permission.RECORD_AUDIO)){requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO},PERM_MIC);return;}
         // Retain the selected brain during voice capture only when the global reserve permits.
@@ -796,7 +811,7 @@ public final class MainActivity extends Activity {
     }
     private void disableRobot(){
         if(!robotOn)return;
-        cognition.clear();robotOn=false;robotGeneration++;autoListen=false;listenPending=false;confirmingSpeech=false;localResearchAnalysis=false;++listenTicket;
+        cognition.clear();robotOn=false;robotGeneration++;networkSpeechApproved=false;networkSpeechDialog=false;autoListen=false;listenPending=false;confirmingSpeech=false;localResearchAnalysis=false;++listenTicket;
         if(vision!=null){vision.destroy();vision=null;}
         if(voice!=null){voice.close();voice=null;}
         if(inference){cancelRequested=true;try{NativeEngine.cancel();}catch(LinkageError ignored){}}
