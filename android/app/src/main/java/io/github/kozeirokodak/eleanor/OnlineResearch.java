@@ -20,7 +20,7 @@ final class OnlineResearch {
     static boolean allowed(SharedPreferences p){return p.getBoolean("online",false);}
     static boolean auto(SharedPreferences p){return allowed(p)&&p.getBoolean("auto",false);}
     static boolean generalAllowed(SharedPreferences p,IntegrationSpec spec,String q){
-        return spec.generalEnabled&&allowed(p)&&enabled(p,"gemini")&&SupabaseSession.present(p)&&SearchPolicy.generalRemote(q);
+        return spec.generalEnabled&&allowed(p)&&enabled(p,"gemini")&&SupabaseSession.present(p)&&SearchPolicy.generalRemote(q)&&!SearchPolicy.live(q,spec.livePhrases);
     }
     static Result general(Context c,String q,IntegrationSpec spec,BooleanSupplier cancel){
         SharedPreferences p=prefs(c);
@@ -46,9 +46,10 @@ final class OnlineResearch {
     }
     static final class Result{
         final String provider,text,sources,suggestions;final boolean ok;
-        final List<Evidence> evidence;
+        final List<Evidence> evidence;final String timing;
         Result(String p,String t,String s,String h,boolean ok){this(p,t,s,h,ok,Collections.emptyList());}
-        Result(String p,String t,String s,String h,boolean ok,List<Evidence> e){provider=p;text=t;sources=s;suggestions=h;this.ok=ok;evidence=Collections.unmodifiableList(new ArrayList<>(e));}
+        Result(String p,String t,String s,String h,boolean ok,List<Evidence> e){this(p,t,s,h,ok,e,"");}
+        Result(String p,String t,String s,String h,boolean ok,List<Evidence> e,String timing){provider=p;text=t;sources=s;suggestions=h;this.ok=ok;evidence=Collections.unmodifiableList(new ArrayList<>(e));this.timing=timing;}
         static Result fail(String p,String t){return new Result(p,t,"","",false);}
         String display(){return text+(sources.isEmpty()?"":"\n\nFontes:\n"+sources);}
     }
@@ -129,7 +130,7 @@ final class OnlineResearch {
             }
             if(!enabled(p,"gemini"))return Result.fail("Pesquisa","Ative Open-Meteo ou a ferramenta de clima do Gemini em Configurações > Plugins.");
         }
-        boolean fresh=SearchPolicy.live(question);
+        boolean fresh=SearchPolicy.live(question,spec.livePhrases);
         StringBuilder failures=new StringBuilder();
         // On timeless questions favor free public sources; on fresh questions require search grounding.
         for(String id:fresh?Collections.singletonList("gemini"):spec.research){
@@ -269,7 +270,13 @@ final class OnlineResearch {
         String provider=j.optString("search_provider","tavily_keyless");
         if(!Arrays.asList("you","tavily_keyless","tavily","exa","brave","firecrawl","crossref","stackexchange","wikipedia").contains(provider))return invalid;
         String origin=provider.equals("you")?"You.com MCP":provider.equals("tavily_keyless")?"Tavily (keyless)":provider;
-        return new Result("Pesquisa externa — "+origin,"local-evidence".equals(model)?answer:"Síntese auxiliar ("+model+"):\n"+answer,String.join("\n",uniqueInOrder(evidence)),"",true,evidence);
+        return new Result("Pesquisa externa — "+origin,"local-evidence".equals(model)?answer:"Síntese auxiliar ("+model+"):\n"+answer,String.join("\n",uniqueInOrder(evidence)),"",true,evidence,formatTiming(j));
+    }
+    static String formatTiming(JSONObject j){
+        JSONObject t=j.optJSONObject("timing");if(t==null)return "";
+        String[] keys={"auth_ms","plan_ms","search_ms","review_ms","total_ms"};String[] labels={"Autorização","Plano","Busca","Revisão","Gateway (pesquisa)"};
+        StringBuilder b=new StringBuilder();for(int i=0;i<keys.length;i++){long value=t.optLong(keys[i],-1);if(value<0||value>120000)continue;if(b.length()>0)b.append(" | ");b.append(labels[i]).append(": ").append(value).append(" ms");}
+        if(t.optBoolean("plan_skipped",false))b.append(" | Plano direto");return b.toString();
     }
     static boolean researchModelId(String model,String local){
         return model.equals(local)||model.matches("gemini-[A-Za-z0-9.-]{1,60}")||model.matches("(groq|openrouter|xai):[A-Za-z0-9][A-Za-z0-9_./:-]{0,100}");

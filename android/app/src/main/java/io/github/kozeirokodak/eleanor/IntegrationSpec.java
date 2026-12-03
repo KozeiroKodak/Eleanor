@@ -9,7 +9,7 @@ final class IntegrationSpec {
     static final String[] RESEARCH={"wikipedia","duckduckgo","gemini"};
     static final String[] CONNECTORS={"supabase","github"};
     static final String[] LABELS={"plugins_title","plugins_back","plugins_intro","wikipedia_name","wikipedia_help","duckduckgo_name","duckduckgo_help","openmeteo_name","openmeteo_help","gemini_name","gemini_help","city","diagnostic_help","connectors_title","connectors_back","connectors_intro","active","available","empty","all_added","future_title","future_help","supabase_name","supabase_help","github_name","github_help","add","remove","test"};
-    final List<String> plugins,research,connectors;
+    final List<String> plugins,research,connectors,livePhrases;
     final List<Diagnostic> diagnostics;
     final Map<String,String> labels;
     final int connectMs,readMs,otaPollMs;final boolean generalEnabled,weatherTool,auxiliaryEnabled;final String auxiliaryPrompt;
@@ -25,7 +25,10 @@ final class IntegrationSpec {
         auxiliaryEnabled=o.has("auxiliary_policy")&&"enabled".equals(string(o,"auxiliary_policy",32));
         auxiliaryPrompt=o.has("auxiliary_prompt")?string(o,"auxiliary_prompt",480):"Responda usando os trechos externos.";
         if(o.has("auxiliary_policy")||o.has("auxiliary_prompt")){
-            keys(o,"version","plugin_order","research_order","connector_order","diagnostics","labels","connect_ms","read_ms","ota_poll_ms","general_policy","weather_tool","auxiliary_policy","auxiliary_prompt");
+            if(o.has("live_phrases")){
+                keys(o,"version","plugin_order","research_order","connector_order","diagnostics","labels","connect_ms","read_ms","ota_poll_ms","general_policy","weather_tool","auxiliary_policy","auxiliary_prompt","live_phrases");
+                number(o,"version",7,2100000000);
+            }else keys(o,"version","plugin_order","research_order","connector_order","diagnostics","labels","connect_ms","read_ms","ota_poll_ms","general_policy","weather_tool","auxiliary_policy","auxiliary_prompt");
             number(o,"version",5,2100000000);
             String ap=string(o,"auxiliary_policy",32);
             if(!"enabled".equals(ap)&&!"disabled".equals(ap))throw new JSONException("Política auxiliar inválida");
@@ -43,6 +46,14 @@ final class IntegrationSpec {
             String policy=string(o,"general_policy",32);if(!"enabled".equals(policy)&&!"disabled".equals(policy))throw new JSONException("Política Gemini inválida");
             generalEnabled="enabled".equals(policy);
         }else{keys(o,"version","plugin_order","research_order","connector_order","diagnostics","labels","connect_ms","read_ms","ota_poll_ms");generalEnabled=false;weatherTool=false;}
+        List<String> phrases=new ArrayList<>();
+        if(o.has("live_phrases")){
+            JSONArray a=o.getJSONArray("live_phrases");if(a.length()>48)throw new JSONException("Limite de regras atuais");
+            for(int i=0;i<a.length();i++){Object item=a.get(i);if(!(item instanceof String))throw new JSONException("Regra atual inválida");String s=(String)item;
+                if(s.length()<3||s.length()>64||!s.matches("[a-z0-9]+(?: [a-z0-9]+)*")||phrases.contains(s))throw new JSONException("Regra atual inválida");
+                phrases.add(s);}
+        }
+        livePhrases=Collections.unmodifiableList(phrases);
         number(o,"version",1,2100000000);connectMs=number(o,"connect_ms",2000,10000);readMs=number(o,"read_ms",3000,15000);otaPollMs=number(o,"ota_poll_ms",120000,900000);
         plugins=order(o.getJSONArray("plugin_order"),PLUGINS);
         research=order(o.getJSONArray("research_order"),RESEARCH);

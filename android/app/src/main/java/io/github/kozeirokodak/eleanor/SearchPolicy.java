@@ -16,7 +16,20 @@ final class SearchPolicy {
             &&!s.matches("(?s).*\\b(?:cpu|processador|celular|bateria|aparelho|inferencia|execucao|viagem|gramatical|verbal|espera|se forma|funciona|o que e|por que|porque|historico|financeira|mercado|vendas)\\b.*")
             &&s.matches("(?s).*(?:\\b(?:hoje|amanha|agora|atual|previsao|vai|esta|ta|em|chover)\\b|^(?:qual|como|quanto)\\b).*");
     }
-    static boolean live(String q){String s=norm(q);return weather(q)||s.matches("(?s).*\\b(?:hoje|agora|amanha|atual(?:mente)?|ultim[oa]s?|recentes?|noticias|cotacao|placar|previsao|neste momento)\\b.*");}
+    private static final String[] CURRENT_PHRASES={"ainda existe","ainda existem","ainda funciona","ainda funcionam","ainda esta","ainda estao","continua funcionando","continua existindo","continua ativo","continua ativa","esta disponivel","estao disponiveis","esta ativo","esta ativa","esta aberto","esta aberta","esta em funcionamento","em vigor","foi desativado","foi excluido","foi encerrado","quanto custa","quanto vale","versao mais nova","mais recente","ultima versao","quem e o presidente","quem e o governador","quem e o prefeito"};
+    private static boolean containsPhrase(String s,String phrase){
+        return (" "+s.replaceAll("[^\\p{L}\\p{N}]+"," ").trim()+" ").contains(" "+phrase+" ");
+    }
+    static boolean live(String q,java.util.List<String> extra){
+        if(live(q))return true;
+        String s=norm(q);
+        for(String phrase:extra)if(containsPhrase(s,phrase))return true;
+        return false;
+    }
+    static boolean live(String q){String s=norm(q);
+        for(String phrase:CURRENT_PHRASES)if(containsPhrase(s,phrase))return true;
+        return weather(q)||s.matches("(?s).*\\b(?:hoje|ontem|agora|amanha|atual(?:mente)?|ultim[oa]s?|recentes?|noticias|cotacao|placar|previsao|neste momento)\\b.*");
+    }
     static String query(String q){
         String x=clean(q).replaceFirst("(?iu)^(?:por favor[, ]+)?(?:pesquise|pesquisa|procure|busque|consulte na internet|pesquisar|buscar)(?:\\s+(?:na internet|online|sobre|por))?\\s*[: ,]*","");
         return x;

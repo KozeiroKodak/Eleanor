@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "revision": 15,
-  "min_core": 23,
+  "revision": 16,
+  "min_core": 24,
   "modules": {
     "brain": {
       "version": 5,
@@ -129,7 +129,7 @@
       "gemma_cache_ms": 45000
     },
     "integrations": {
-      "version": 6,
+      "version": 7,
       "plugin_order": [
         "wikipedia",
         "duckduckgo",
@@ -173,7 +173,7 @@
       ],
       "labels": {
         "gemini_name": "Inteligência auxiliar — pesquisa multimotor",
-        "gemini_help": "Pesquisa via You.com MCP e Tavily sem chave; fontes especializadas conforme assunto. Gemini auxilia o cérebro local. Outros motores ficam desativados até configuração."
+        "gemini_help": "Pesquisa multimotor: consultas claras vão diretamente ao buscador, o auxiliar interpreta as fontes e o cérebro local formula a resposta. Métricas exibidas por etapa."
       },
       "connect_ms": 5000,
       "read_ms": 7000,
@@ -181,7 +181,21 @@
       "general_policy": "enabled",
       "weather_tool": "enabled",
       "auxiliary_policy": "enabled",
-      "auxiliary_prompt": "Responda em português brasileiro com clareza e brevidade. Preserve datas e ressalvas dos trechos."
+      "auxiliary_prompt": "Responda em português brasileiro com clareza e brevidade. Preserve datas e ressalvas dos trechos.",
+      "live_phrases": [
+        "segue ativo",
+        "segue ativa",
+        "segue funcionando",
+        "tem em estoque",
+        "ainda vende",
+        "recebe atualizacoes",
+        "qual a versao atual",
+        "esta valendo",
+        "ainda tem suporte",
+        "foi removido",
+        "foi removida",
+        "ainda esta no ar"
+      ]
     },
     "catalog": {
       "version": 1,

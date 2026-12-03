@@ -55,13 +55,14 @@ public final class MainActivity extends Activity {
     private final Runnable idleRelease=()->{if(!inference)releaseLater();};
     private volatile boolean foreground;
     private boolean autoOtaInFlight;
+    private long otaBackoffMs=0;
     private ModuleStore modules;
     private final CognitiveTurn cognition=new CognitiveTurn();
     private ModuleConfig config(){return modules==null?ModuleConfig.defaults():modules.config();}
     private void acceptModules(String envelope){if(modules==null||envelope==null||robotOn||busy||!foreground)return;try{if(modules.activate(envelope)){cognition.clear();releaseLater();applyUi();refresh();maintenance("Conteúdo OTA atualizado sem reinstalar: "+modules.label());if(!otaMessage.startsWith("OTA: erro"))otaMessage="OTA: conteúdo aplicado — "+modules.label();}}catch(Exception e){otaMessage="OTA: erro — módulos: "+e.getMessage();maintenance(otaMessage);}}
     private void recoverModules(boolean restore){if(modules==null||busy||robotOn)return;try{boolean changed=restore?modules.restore():modules.rollback();if(changed){cognition.clear();releaseLater();}applyUi();refresh();maintenance(changed?modules.label():"Nenhuma revisão para "+(restore?"restaurar":"reverter"));}catch(Exception e){maintenance("Módulos: "+e.getMessage());}}
     private long lastOtaNotice;
-    private final Runnable autoOta=new Runnable(){public void run(){if(!foreground||destroyed)return;if(!autoOtaInFlight&&!otaDownloading)checkOtaQuietly();handler.postDelayed(this,config().integrations.otaPollMs);}};
+    private final Runnable autoOta=new Runnable(){public void run(){if(!foreground||destroyed)return;if(!autoOtaInFlight&&!otaDownloading&&!busy&&!researchActive)checkOtaQuietly();handler.postDelayed(this,Math.max(config().integrations.otaPollMs,otaBackoffMs));}};
     private void beginSampling(){
         final long generation=++sampleGeneration;
         monitor=MONITOR.scheduleAtFixedRate(()->{
@@ -319,6 +320,7 @@ public final class MainActivity extends Activity {
     private void checkOta(){requestOta(true);}
     private void requestOta(boolean manual){
         if(destroyed||otaDownloading)return;
+        if(!manual&&(busy||researchActive))return;
         if(manual){manualOta=true;lastOtaNotice=0;}
         if(autoOtaInFlight){if(manual){otaMessage="OTA: consultando (consulta já iniciada)";renderOta();}return;}
         autoOtaInFlight=true;
@@ -327,7 +329,7 @@ public final class MainActivity extends Activity {
         OTA_CHECK.execute(()->{
             OtaManifest found=null;String content=null,apkError=null,contentError=null;
             try{found=updater.check(manual);}catch(Exception e){apkError=e.toString();android.util.Log.w("EleanorOTA","APK",e);}
-            try{if(modules!=null)content=modules.fetch();}catch(Exception e){contentError=e.toString();android.util.Log.w("EleanorOTA","Módulos",e);}
+            try{if(modules!=null)content=modules.fetch(manual);}catch(Exception e){contentError=e.toString();android.util.Log.w("EleanorOTA","Módulos",e);}
             final OtaManifest release=found;final String envelope=content,ae=apkError,ce=contentError;
             runOnUiThread(()->{
                 autoOtaInFlight=false;if(destroyed)return;
@@ -336,7 +338,8 @@ public final class MainActivity extends Activity {
                 String error=ae!=null?ae:ce;
                 otaMessage=error!=null?"OTA: erro — "+error:pendingApk!=null?"OTA: APK disponível":pendingContent!=null?"OTA: conteúdo disponível":"OTA: nenhuma atualização | "+java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(new java.util.Date());
                 renderOta();drainOta();
-                if(error!=null&&foreground){handler.removeCallbacks(autoOta);handler.postDelayed(autoOta,30000);}
+                otaBackoffMs=error==null?0:Math.min(900000L,Math.max(120000L,otaBackoffMs*2));
+                if(foreground){handler.removeCallbacks(autoOta);handler.postDelayed(autoOta,Math.max(config().integrations.otaPollMs,otaBackoffMs));}
             });
         });
     }
@@ -392,13 +395,23 @@ public final class MainActivity extends Activity {
         AnswerRouter.Answer local=AnswerRouter.route(original,java.time.ZonedDateTime.now());
         if(local==null){String known=cfg.knowledge.get(AnswerRouter.normalize(msg));if(known!=null)local=new AnswerRouter.Answer(known,"Conhecimento local assinado");}
         final SharedPreferences pluginPrefs=OnlineResearch.prefs(this);
-        final boolean onlineRequest=SearchPolicy.explicit(original)||(OnlineResearch.auto(pluginPrefs)&&SearchPolicy.live(original))||(direct&&!SearchPolicy.generalRemote(original)&&SearchPolicy.live(original));
+        final boolean fresh=SearchPolicy.live(original,cfg.integrations.livePhrases);
+        final boolean trustedLocal=local!=null&&java.util.Arrays.asList("Relógio do aparelho","Calculadora local","Identidade local","Limite de visão").contains(local.source);
+        final boolean onlineRequest=SearchPolicy.explicit(original)||(OnlineResearch.auto(pluginPrefs)&&fresh)||(direct&&fresh);
+        if(fresh&&!trustedLocal&&!onlineRequest){
+            String m="Essa informação exige pesquisa atualizada. Habilite pesquisa automática em Configurações > Plugins; não vou confirmar sem fontes.";
+            result.setText(m);if(spoken&&robotOn){robotAnswer.setText(m);if(voice!=null)voice.speak(m);}return;
+        }
         if(SearchPolicy.explicit(original)&&!OnlineResearch.allowed(pluginPrefs)){
             String disabled="A pesquisa online está desativada. Ative Configurações > Plugins.";
             result.setText(disabled);if(spoken&&robotOn){robotAnswer.setText(disabled);if(voice!=null)voice.speak(disabled);}return;
         }
-        if(!remoteAlreadyTried&&OnlineResearch.allowed(pluginPrefs)&&onlineRequest&&(local==null||"Limite de informação".equals(local.source)||SearchPolicy.explicit(original))){
+        if(!remoteAlreadyTried&&OnlineResearch.allowed(pluginPrefs)&&onlineRequest&&(!trustedLocal||SearchPolicy.explicit(original))){
             researchTurn(original,spoken,turn,null);return;
+        }
+        if(fresh&&!trustedLocal){
+            String m="Não consegui verificar essa informação atual. Verifique a conexão e a autorização de pesquisa.";
+            result.setText(m);if(spoken&&robotOn){robotAnswer.setText(m);if(voice!=null)voice.speak(m);}return;
         }
         if(!remoteAlreadyTried&&local==null&&SearchPolicy.generalRemote(original)&&(direct||(OnlineResearch.auto(pluginPrefs)&&pluginPrefs.getBoolean("gemini.first",false)))&&OnlineResearch.generalAllowed(pluginPrefs,cfg.integrations,original)){
             researchTurn(original,spoken,turn,null,true,!direct);return;
@@ -476,11 +489,14 @@ public final class MainActivity extends Activity {
         busy=true;inference=true;researchActive=true;cancelRequested=false;handler.removeCallbacks(idleRelease);refresh();
         final ModuleConfig researchConfig=config();
         final Models.Quant researchModel=selected;
+        final long researchStart=android.os.SystemClock.elapsedRealtime();
         result.setText(directGeneral?"Consultando inteligência Gemini...":"Consultando plugins online...");if(spoken&&robotOn){eyes.state("thinking");robotStatus.setText(directGeneral?"Pensando com Gemini...":"Consultando...");}
         WORK.execute(()->{
             try{NativeEngine.release();}catch(LinkageError ignored){}
             OnlineResearch.Result found;
             try{found=directGeneral?OnlineResearch.general(this,question,config().integrations,()->cancelRequested||destroyed||!foreground):OnlineResearch.lookup(this,question,config().integrations,()->cancelRequested||destroyed||!foreground); }catch(Exception e){found=OnlineResearch.Result.fail("Pesquisa","Consulta não concluída.");}
+            final long networkDone=android.os.SystemClock.elapsedRealtime();
+            final String remoteTiming=found.timing;
             // A single bounded second pass, only after authenticated structured evidence.
             // No source content is executed, persisted, or submitted back to an external service.
             if(found.ok&&!directGeneral&&researchConfig.integrations.auxiliaryEnabled&&!found.evidence.isEmpty()){
@@ -514,6 +530,7 @@ public final class MainActivity extends Activity {
                 }else found=OnlineResearch.Result.fail("Pesquisa","Pesquisa cancelada ou autorização removida.");
             }
             final OnlineResearch.Result hit=found;
+            final long analysisDone=android.os.SystemClock.elapsedRealtime();
             runOnUiThread(()->{
                 if(destroyed)return;busy=false;inference=false;researchActive=false;
                 boolean valid=foreground&&!cancelRequested&&(!spoken||robotOn&&turn==robotGeneration);
@@ -521,7 +538,8 @@ public final class MainActivity extends Activity {
                 if(!hit.ok&&retryLocal&&Models.file(dir,selected).isFile()&&profile().allowed){maintenance("Gemini indisponível: "+hit.text+" — usando modelo local.");inferMessage(question,spoken,true);return;}
                 cognition.clear();
                 String answer=hit.ok?hit.display():(directGeneral?"Gemini não respondeu: ":"Não consegui consultar online: ")+hit.text+(fallback==null?"":"\n\nResposta local não verificada:\n"+CognitiveTurn.body(fallback));
-                result.setText("Fonte: "+hit.provider+"\n\n"+answer);refresh();
+                String elapsed="Consulta: "+(networkDone-researchStart)+" ms | Análise local: "+(analysisDone-networkDone)+" ms | Total: "+(android.os.SystemClock.elapsedRealtime()-researchStart)+" ms";
+                result.setText("Fonte: "+hit.provider+"\n"+elapsed+(remoteTiming.isEmpty()?"":"\n"+remoteTiming)+"\n\n"+answer);refresh();
                 if(spoken&&robotOn){robotAnswer.setText(answer);if(voice!=null)voice.speak(hit.ok?hit.text:"Não consegui consultar online. "+hit.text);}
                 if(hit.ok&&!hit.suggestions.isEmpty())showSearchSuggestions(hit.suggestions);
             });

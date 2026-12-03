@@ -22,6 +22,9 @@ public class SearchPolicyHarness {
         check(SearchPolicy.generalRemote("Explique fotossíntese"),"general");
         check(SearchPolicy.generalRemote("Crie uma história sobre um robô"),"creative");
         for(String q:new String[]{"Como está o clima hoje?","Quem é o presidente do Brasil?","Pesquise fotossíntese","Qual o preço do dólar?","Leia meu CPF","Acesse GitHub","Envie uma mensagem","Qual a notícia de ontem?"})check(!SearchPolicy.generalRemote(q),"no general: "+q);
+        for(String q:new String[]{"Eleonor, o canal do YouTube do Yoda ainda existe?","A loja continua funcionando?","O produto está disponível?","Qual o preço, quanto custa?","A lei está em vigor?"}){check(SearchPolicy.live(q),"current: "+q);check(!SearchPolicy.generalRemote(q),"no ungrounded answer: "+q);}
+        check(SearchPolicy.live("O pacote recebeu suporte?",java.util.Arrays.asList("recebeu suporte")),"modular phrase");
+        check(!SearchPolicy.live("Como funciona a fotossíntese?"),"timeless");
         System.out.println("Search policy host checks passed");
     }
 }

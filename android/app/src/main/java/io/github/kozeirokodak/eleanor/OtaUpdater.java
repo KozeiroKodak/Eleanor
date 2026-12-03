@@ -40,12 +40,12 @@ final class OtaUpdater {
         return manifest?("raw.githubusercontent.com".equals(host)||"api.github.com".equals(host)):
             "github.com".equals(host)||"release-assets.githubusercontent.com".equals(host)||"objects.githubusercontent.com".equals(host);
     }
-    private static HttpURLConnection open(String address,boolean manifest) throws Exception {
+    private static HttpURLConnection open(String address,boolean manifest,boolean manual) throws Exception {
         URL url=new URL(address);
         for(int i=0;i<5;i++){
             OtaManifest.require(allowed(url,manifest),"Redirecionamento OTA não autorizado");
             HttpURLConnection c=(HttpURLConnection)url.openConnection();
-            c.setConnectTimeout(15000); c.setReadTimeout(30000); c.setInstanceFollowRedirects(false);
+            c.setConnectTimeout(manifest&&!manual?8000:15000); c.setReadTimeout(manifest&&!manual?12000:30000); c.setInstanceFollowRedirects(false);
             c.setRequestProperty("Accept-Encoding","identity");
             if(manifest&&"api.github.com".equals(url.getHost()))c.setRequestProperty("Accept","application/vnd.github.raw+json");
             if(manifest){c.setUseCaches(false);c.setRequestProperty("Cache-Control","no-cache, no-store, max-age=0");c.setRequestProperty("Pragma","no-cache");}
@@ -59,8 +59,8 @@ final class OtaUpdater {
         }
         throw new IOException("Muitos redirecionamentos OTA");
     }
-    private static String manifest(String address) throws Exception {
-        HttpURLConnection c=open(address,true);
+    private static String manifest(String address,boolean manual) throws Exception {
+        HttpURLConnection c=open(address,true,manual);
         try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
             byte[] b=new byte[4096];int n;
             while((n=in.read(b))!=-1){if(out.size()+n>65536)throw new IOException("Manifesto excede limite");out.write(b,0,n);}
@@ -72,11 +72,11 @@ final class OtaUpdater {
         String id=activity.getPackageName(),certificate=cert(installed);long version=code(installed);
         Exception rawError=null;
         try{
-            OtaManifest r=OtaManifest.parse(manifest(OtaManifest.URL+"?check="+System.currentTimeMillis()),id,version,certificate);
+            OtaManifest r=OtaManifest.parse(manifest(OtaManifest.URL+(manual?"?check="+System.currentTimeMillis():""),manual),id,version,certificate);
             if(r!=null||!manual)return r;
         }catch(Exception e){rawError=e;}
         // Independent transport for manual stale-cache checks or raw host failures.
-        try{return OtaManifest.parse(manifest("https://api.github.com/repos/KozeiroKodak/Eleanor-ota/contents/manifest.json?ref=main"),id,version,certificate);}
+        try{return OtaManifest.parse(manifest("https://api.github.com/repos/KozeiroKodak/Eleanor-ota/contents/manifest.json?ref=main",manual),id,version,certificate);}
         catch(Exception e){
             if(rawError==null)return null; // raw already returned a valid no-update response
             throw new IOException("Manifesto raw: "+rawError.getMessage()+" | API: "+e.getMessage(),e);
@@ -107,7 +107,7 @@ final class OtaUpdater {
         File temp=File.createTempFile("update-",".apk",dir);
         try{
             MessageDigest sha=MessageDigest.getInstance("SHA-256");long total=0,last=0;
-            HttpURLConnection c=open(r.url,false);
+            HttpURLConnection c=open(r.url,false,true);
             try(InputStream in=c.getInputStream();FileOutputStream out=new FileOutputStream(temp)){
                 byte[] buf=new byte[65536];int n;
                 while((n=in.read(buf))!=-1){

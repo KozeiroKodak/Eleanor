@@ -34,7 +34,11 @@ INTEGRATION_LABELS=set(["plugins_title","plugins_back","plugins_intro","wikipedi
 def validate_integrations(i):
     fields=("version","plugin_order","research_order","connector_order","diagnostics","labels","connect_ms","read_ms","ota_poll_ms")
     if "auxiliary_policy" in i or "auxiliary_prompt" in i:
-        keys(i,*fields,"general_policy","weather_tool","auxiliary_policy","auxiliary_prompt")
+        if "live_phrases" in i:
+            keys(i,*fields,"general_policy","weather_tool","auxiliary_policy","auxiliary_prompt","live_phrases")
+            integer(i,"version",7,2100000000)
+            a=i["live_phrases"];require(type(a) is list and len(a)<=48 and all(type(s) is str and 3<=len(s)<=64 and re.fullmatch("[a-z0-9]+(?: [a-z0-9]+)*",s) for s in a) and len(set(a))==len(a),"invalid live phrases")
+        else: keys(i,*fields,"general_policy","weather_tool","auxiliary_policy","auxiliary_prompt")
         integer(i,"version",5,2100000000)
         for k in ("general_policy","weather_tool","auxiliary_policy"): require(i[k] in ("enabled","disabled"),"invalid "+k)
         string(i,"auxiliary_prompt",1,480)
@@ -83,6 +87,7 @@ def validate(d):
         if "general_policy" in m["integrations"]: require(d["min_core"]>=20,"Gemini general needs core 20")
         if "weather_tool" in m["integrations"]: require(d["min_core"]>=21,"Gemini weather tool needs core 21")
         if "auxiliary_policy" in m["integrations"]: require(d["min_core"]>=22,"auxiliary research needs core 22")
+        if "live_phrases" in m["integrations"]: require(d["min_core"]>=24,"live phrases need core 24")
     if "catalog" in m:
         require(d["min_core"]>=19,"catalog needs core 19");validate_catalog(m["catalog"])
     for k in IDS: integer(m[k],"version",1,2100000000)

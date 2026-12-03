@@ -64,8 +64,10 @@ public final class PluginsActivity extends Activity {
         }
         // The signed descriptor identifies a server-registered diagnostic; no arbitrary URL, payload or action.
         runAuth(()->{
+            long start=android.os.SystemClock.elapsedRealtime();
             org.json.JSONObject j=SupabaseSession.call(prefs,new org.json.JSONObject().put("mode","diagnostic").put("id",id),()->closed||!OnlineResearch.allowed(prefs)||!OnlineResearch.enabled(prefs,"gemini"));
-            return DiagnosticResult.format(j);
+            String timing=OnlineResearch.formatTiming(j);
+            return DiagnosticResult.format(j)+"\nTempo no aparelho: "+(android.os.SystemClock.elapsedRealtime()-start)+" ms"+(timing.isEmpty()?"":"\n"+timing);
         });
     }
     private interface AuthAction{String run()throws Exception;}

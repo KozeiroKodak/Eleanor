@@ -34,14 +34,21 @@ final class ModuleStore {
     static byte[] read(InputStream in,int max)throws IOException{
         try(InputStream source=in;ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] buf=new byte[4096];int n;while((n=source.read(buf))!=-1){if(out.size()+n>max)throw new IOException("Módulo excede limite");out.write(buf,0,n);}return out.toByteArray();}
     }
-    String fetch()throws Exception{
-        HttpURLConnection c=(HttpURLConnection)new URL(URL+"?check="+System.currentTimeMillis()).openConnection();
-        c.setInstanceFollowRedirects(false);c.setUseCaches(false);c.setConnectTimeout(5000);c.setReadTimeout(7000);c.setRequestProperty("Cache-Control","no-cache");
+    String fetch(boolean manual)throws Exception{
+        String envelope;
+        try{envelope=fetchUrl(URL+(manual?"?check="+System.currentTimeMillis():""),manual);}
+        catch(IOException e){envelope=fetchUrl("https://api.github.com/repos/KozeiroKodak/Eleanor-ota/contents/modules/signed.json?ref=main",manual);}
+        if(envelope==null)return null;
+        ModuleConfig next;try{next=ModuleEnvelope.verify(envelope,key,core);}catch(ModuleEnvelope.Incompatible e){return null;}
+        synchronized(this){if(next.revision<=latest.revision)return null;latest.validateUpgrade(next);}
+        return envelope;
+    }
+    private String fetchUrl(String address,boolean manual)throws IOException{
+        HttpURLConnection c=(HttpURLConnection)new URL(address).openConnection();
+        c.setInstanceFollowRedirects(false);c.setUseCaches(false);c.setConnectTimeout(manual?15000:8000);c.setReadTimeout(manual?30000:12000);c.setRequestProperty("Cache-Control","no-cache");
+        if("api.github.com".equals(c.getURL().getHost()))c.setRequestProperty("Accept","application/vnd.github.raw+json");
         try{int status=c.getResponseCode();if(status==404)return null;if(status!=200)throw new IOException("Módulos HTTP "+status);
-            String envelope=new String(read(c.getInputStream(),ModuleEnvelope.MAX),StandardCharsets.UTF_8);
-            ModuleConfig next;try{next=ModuleEnvelope.verify(envelope,key,core);}catch(ModuleEnvelope.Incompatible e){return null;}
-            synchronized(this){if(next.revision<=latest.revision)return null;latest.validateUpgrade(next);}
-            return envelope;
+            return new String(read(c.getInputStream(),ModuleEnvelope.MAX),StandardCharsets.UTF_8);
         }finally{c.disconnect();}
     }
     synchronized boolean activate(String envelope)throws Exception{

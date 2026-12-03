@@ -23,6 +23,11 @@ public class OnlineResearchTest{
    assertFalse(OnlineResearch.parseAuxiliary(auxiliaryFixture().put("evidence",new JSONArray())).ok);
    assertFalse(OnlineResearch.parseAuxiliary(auxiliaryFixture().put("suggestions","<script>")).ok);
  }
+ @Test public void timingIsOptionalAndBounded()throws Exception{
+   JSONObject timing=new JSONObject().put("plan_ms",0).put("search_ms",710).put("review_ms",450).put("total_ms",1160).put("auth_ms",100).put("plan_skipped",true);
+   OnlineResearch.Result r=OnlineResearch.parseAuxiliary(auxiliaryFixture().put("timing",timing));assertTrue(r.ok);assertTrue(r.timing.contains("Busca: 710 ms"));assertTrue(r.timing.contains("Plano direto"));
+   assertTrue(OnlineResearch.parseAuxiliary(auxiliaryFixture()).timing.isEmpty());
+ }
  @Test public void multiProviderContract()throws Exception{
    JSONObject j=auxiliaryFixture().put("search_provider","you").put("model","groq:openai/gpt-oss-20b").put("planner_model","local-query");
    OnlineResearch.Result r=OnlineResearch.parseAuxiliary(j);assertTrue(r.ok);assertTrue(r.provider.contains("You.com"));assertTrue(r.text.contains("groq:"));

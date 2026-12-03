@@ -133,3 +133,12 @@ class ContentTests(unittest.TestCase):
         with self.assertRaises(ValueError):m["validate"](d)
         d["min_core"]=22;d["modules"]["integrations"]["auxiliary_policy"]="force"
         with self.assertRaises(ValueError):m["validate"](d)
+
+    def test_live_phrases_modular(self):
+        d=copy.deepcopy(self.data);d["revision"]+=1;d["modules"]["integrations"]["version"]+=1
+        d["modules"]["integrations"]["live_phrases"].append("recebeu suporte")
+        m["upgrade"](self.data,d)
+        d["min_core"]=23
+        with self.assertRaises(ValueError):m["validate"](d)
+        d["min_core"]=24;d["modules"]["integrations"]["live_phrases"]=[".*"]
+        with self.assertRaises(ValueError):m["validate"](d)
