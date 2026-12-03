@@ -379,7 +379,7 @@ public final class MainActivity extends Activity {
         AlertDialog.Builder builder=new AlertDialog.Builder(this).setTitle("Atualização "+release.version+" disponível")
             .setMessage(message).setNegativeButton("Depois",null)
             .setPositiveButton(saved>0?"Retomar":"Baixar",(dialog,w)->downloadOta(updater,release));
-        if(saved>0)builder.setNeutralButton("Descartar",(dialog,w)->new AlertDialog.Builder(this).setTitle("Descartar download parcial?")
+        if(updater.hasArtifact(release))builder.setNeutralButton("Descartar",(dialog,w)->new AlertDialog.Builder(this).setTitle("Descartar download parcial?")
             .setMessage("Os dados já baixados serão perdidos. Só prossiga se quiser começar novamente.")
             .setNegativeButton("Manter",null).setPositiveButton("Descartar",(d2,w2)->{try{updater.discard(release);otaMessage="OTA: parcial descartado";lastOtaNotice=0;renderOta();}catch(Exception e){maintenance(e.getMessage());}}).show());
         AlertDialog d=builder.create();

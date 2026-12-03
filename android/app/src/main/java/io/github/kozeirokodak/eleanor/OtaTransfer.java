@@ -62,8 +62,9 @@ final class OtaTransfer {
             catch(IOException e){
                 if(stop.getAsBoolean())throw new Paused("Download pausado");
                 if(partial.length()==size)break; // Full length still requires whole-file SHA-256 and APK signature.
-                if(attempt+1>=attempts)throw new Paused("Conexão interrompida. Progresso salvo; retome quando a rede voltar.");
+                if(attempt+1>=attempts){Paused pause=new Paused("Conexão interrompida. Progresso salvo; retome quando a rede voltar.");pause.initCause(e);throw pause;}
                 progress.update(partial.length(),size);
+                if(c!=null){c.disconnect();c=null;}
                 // Bound retry time and observe cancellation between waits.
                 long wait=Math.min(8000,delayMs*(1L<<Math.min(3,attempt)));
                 for(long elapsed=0;elapsed<wait;elapsed+=100){if(stop.getAsBoolean())throw new Paused("Download pausado");try{Thread.sleep(Math.min(100,wait-elapsed));}catch(InterruptedException ex){Thread.currentThread().interrupt();throw new Paused("Download pausado");}}

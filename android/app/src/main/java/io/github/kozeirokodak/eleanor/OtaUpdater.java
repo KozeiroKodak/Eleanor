@@ -103,6 +103,7 @@ final class OtaUpdater {
     private String artifact(OtaManifest r){return r.code+"-"+r.sha+"-"+r.size;}
     private File partial(OtaManifest r){return new File(new File(root(),"partial"),artifact(r)+".part.apk");}
     private File ready(OtaManifest r){return new File(new File(root(),"ready"),artifact(r)+".apk");}
+    boolean hasArtifact(OtaManifest r){return partial(r).exists()||ready(r).exists();}
     long savedBytes(OtaManifest r){
         File complete=ready(r);if(complete.isFile()&&complete.length()==r.size)return r.size;
         File p=partial(r);
@@ -132,6 +133,7 @@ final class OtaUpdater {
             OtaTransfer.transfer(part,r.size,offset->open(r.url,false,true,offset),progress::update,stop,3,2000);
             if(stop.getAsBoolean())throw new OtaTransfer.Paused("Download pausado");
             // Verify all bytes, including the old prefix, never only the resumed tail.
+            try(RandomAccessFile sync=new RandomAccessFile(part,"rw")){sync.getFD().sync();}
             if(!OtaTransfer.shaMatches(part,r.size,r.sha))throw new OtaTransfer.Rejected("SHA-256 inválido. APK não instalado; descarte o parcial explicitamente.");
             verifyIdentity(part,r);
             Files.move(part.toPath(),dest.toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
