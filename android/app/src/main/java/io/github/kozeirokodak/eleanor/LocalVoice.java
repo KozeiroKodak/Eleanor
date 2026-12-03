@@ -26,7 +26,7 @@ final class LocalVoice {
     private void releaseVosk(){if(cachedVosk!=null){cachedVosk.close();cachedVosk=null;voskPath="";}}
     private void releaseWhisper(){try{WhisperEngine.release();}catch(LinkageError ignored){}}
     void releaseIdle(){worker.execute(()->{releaseVosk();releaseWhisper();});}
-    private Model voskModel(String path){if(cachedVosk!=null&&!voskPath.equals(path))releaseVosk();if(cachedVosk==null){cachedVosk=new Model(path);voskPath=path;}return cachedVosk;}
+    private Model voskModel(String path) throws java.io.IOException {if(cachedVosk!=null&&!voskPath.equals(path))releaseVosk();if(cachedVosk==null){cachedVosk=new Model(path);voskPath=path;}return cachedVosk;}
     private boolean retainSpeech(){return !closed&&DeviceStats.retain(context,cfg.runtime,sessionMode,cfg.runtime.reserveMiB);}
     private final File files;private final Listener listener;private final ModuleConfig cfg;
     private volatile int epoch;
