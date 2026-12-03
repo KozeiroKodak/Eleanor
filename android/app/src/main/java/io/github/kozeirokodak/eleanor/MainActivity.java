@@ -27,7 +27,7 @@ public final class MainActivity extends Activity {
     private final ResearchTrace researchTrace=new ResearchTrace();
     private String otaMessage="OTA: verificando ao abrir";
     private Button speechSelect,cameraSelect,faceSelect;
-    private CheckBox audioFiltersSetting,bargeSetting,faceDiagnosticSetting;
+    private CheckBox audioFiltersSetting,bargeSetting,faceDiagnosticSetting,reviewSpeechSetting;
     private Spinner cameraMode,faceMode,speechMode;
     private android.widget.FrameLayout container;
     private LinearLayout robot;
@@ -163,7 +163,7 @@ public final class MainActivity extends Activity {
         voiceImport=button(options,"Importar voz offline (Vosk PT ZIP)",v->pick(PICK_VOICE));
         whisperImport=button(options,"Importar Whisper",v->pickCatalogSpeech());
         TextView voiceHelp=new TextView(this);voiceHelp.setText("Audição: Vosk, Whisper ou serviço Google/Android. Offline estrito quando disponível; modo com rede exige autorização por sessão. Filtros do serviço são próprios. Síntese: voz pt-BR do Android.");options.addView(voiceHelp);
-        preference(options,"Conferir toda transcrição antes de enviar","reviewSpeech",true);
+        reviewSpeechSetting=preference(options,"Conferir toda transcrição antes de enviar","reviewSpeech",true);
         audioFiltersSetting=preference(options,"Filtros de áudio (AEC/NS + DSP)","audioFilters",true);
         bargeSetting=preference(options,"Interrupção por voz (experimental)","bargeIn",false);
         TextView bargeHelp=new TextView(this);bargeHelp.setText("A interrupção por voz exige cancelamento de eco ativo. Desative se a Eleonor interromper a própria fala.");options.addView(bargeHelp);
@@ -305,6 +305,7 @@ public final class MainActivity extends Activity {
         ota.setEnabled(!busy);power.setEnabled(!busy);voiceImport.setEnabled(!busy);whisperImport.setEnabled(!busy);
         revertModules.setEnabled(!busy);restoreModules.setEnabled(!busy);
         speechSelect.setEnabled(!busy);cameraSelect.setEnabled(!busy);faceSelect.setEnabled(!busy);
+        reviewSpeechSetting.setChecked(getPreferences(0).getBoolean("reviewSpeech",true));
         audioFiltersSetting.setChecked(getPreferences(0).getBoolean("audioFilters",true));
         bargeSetting.setChecked(getPreferences(0).getBoolean("bargeIn",false));
         faceDiagnosticSetting.setChecked(getPreferences(0).getBoolean("faceDiagnostic",false));
@@ -693,6 +694,11 @@ public final class MainActivity extends Activity {
         robotOta=otaLabel(controls);
         button(controls,"Desligar Eleonor",v->disableRobot());
         new UiRenderer(controls,"robot").apply(config().ui);renderOta();
+        // Session control, not part of the legacy signed UI order. Both screens use the same preference.
+        CheckBox reviewNow=new CheckBox(this);reviewNow.setText("Conferir transcrição antes de enviar");
+        reviewNow.setChecked(getPreferences(0).getBoolean("reviewSpeech",true));
+        reviewNow.setOnCheckedChangeListener((v,on)->{getPreferences(0).edit().putBoolean("reviewSpeech",on).apply();reviewSpeechSetting.setChecked(on);});
+        controls.addView(reviewNow,controls.indexOfChild(automatic));
         ScrollView testControls=new ScrollView(this){
             @Override protected void onMeasure(int widthSpec,int heightSpec){
                 int max=Math.round(getResources().getDisplayMetrics().heightPixels*(config().ui.robotPct/100f));
@@ -760,7 +766,7 @@ public final class MainActivity extends Activity {
         boolean changed=!suggested.equals(t.text);
         if(changed)voiceTranscript.append("\nSugestão: "+suggested);
         boolean uncertain=t.uncertain(config().confidenceMin)||changed;
-        if(!uncertain&&!getPreferences(0).getBoolean("reviewSpeech",true)){sendTranscript(t.text);return;}
+        if(!t.requiresReview(getPreferences(0).getBoolean("reviewSpeech",true))){sendTranscript(t.text);return;}
         confirmingSpeech=true;refreshRobotSpeech();robotStatus.setText(uncertain?"Transcrição incerta — confirme":"Conferir transcrição");
         EditText input=new EditText(this);input.setText(suggested);input.setSelectAllOnFocus(false);
         final int g=robotGeneration;
@@ -783,7 +789,7 @@ public final class MainActivity extends Activity {
     private void requestListen(){
         if(!robotOn||busy||voice==null||listenPending||confirmingSpeech||voice.isActive())return;
         final SpeechModels.Choice choice=speechChoice;
-        if(choice.system()&&!SystemSpeech.available(this,!choice.network())){robotStatus.setText("Serviço de reconhecimento indisponível. Selecione outro motor.");return;}
+        if(choice.system()&&!SystemSpeech.available(this,!choice.network())){robotStatus.setText(SystemSpeech.unavailableReason(!choice.network()));return;}
         if(choice.network()&&!networkSpeechApproved){
             if(networkSpeechDialog)return;
             networkSpeechDialog=true;final int g=robotGeneration;

@@ -32,6 +32,8 @@ final class VoiceTranscript {
         }
         return new VoiceTranscript(text,count==0?Double.NaN:total/count,count==0?Double.NaN:min,count);
     }
+    // Review is a global explicit opt-in. Confidence is diagnostic, not permission to override it.
+    boolean requiresReview(boolean enabled){return enabled;}
     boolean uncertain(float threshold){return systemScore?(!Double.isFinite(confidence)||confidence<threshold||text.contains("[unk]")):words==0||confidence<threshold||minimum<.45||text.contains("[unk]");}
     String label(){
         if(systemScore)return Double.isFinite(confidence)?String.format(Locale.US,"Confiança da frase (serviço, não calibrada) %.0f%%",confidence*100):"Confiança indisponível";

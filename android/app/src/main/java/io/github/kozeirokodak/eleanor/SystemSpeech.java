@@ -7,6 +7,9 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.speech.RecognitionListener;
+import android.speech.RecognitionSupport;
+import android.speech.RecognitionSupportCallback;
+import java.util.List;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
 import java.util.ArrayList;
@@ -24,15 +27,24 @@ final class SystemSpeech {
     private final Handler main=new Handler(Looper.getMainLooper());
     private SpeechRecognizer recognizer;
     private int generation;
-    private boolean ending;
+    private boolean ending,startedListening;
     private Runnable deadline;
     SystemSpeech(Context context){this.context=context;}
     static boolean available(Context c,boolean offline){
         try{return offline?Build.VERSION.SDK_INT>=31&&SpeechRecognizer.isOnDeviceRecognitionAvailable(c):SpeechRecognizer.isRecognitionAvailable(c);}
         catch(RuntimeException|LinkageError e){return false;}
     }
+    static String unavailableReason(boolean offline){
+        if(!offline)return "Serviço de reconhecimento Android indisponível.";
+        if(Build.VERSION.SDK_INT<31)return "Reconhecimento offline do Android exige Android 12 ou superior.";
+        return "Serviço de reconhecimento local não disponível neste aparelho. Use Vosk/Whisper sem internet.";
+    }
+    static boolean hasPortugueseBrazil(List<String> languages){
+        for(String language:languages)if("pt-br".equalsIgnoreCase(language.replace('_','-')))return true;
+        return false;
+    }
     void cancel(){
-        ++generation;ending=false;clearDeadline();
+        ++generation;ending=false;startedListening=false;clearDeadline();
         SpeechRecognizer s=recognizer;recognizer=null;
         if(s!=null){try{s.cancel();}catch(RuntimeException ignored){}try{s.destroy();}catch(RuntimeException ignored){}}
     }
@@ -51,7 +63,7 @@ final class SystemSpeech {
     }
     void start(boolean offline,int maxMs,Callback cb){
         cancel();callback=cb;
-        if(!available(context,offline)){cb.error(offline?"Serviço offline indisponível neste Android; instale o idioma pt-BR ou selecione Vosk/Whisper.":"Serviço de reconhecimento Android indisponível.");return;}
+        if(!available(context,offline)){cb.error(unavailableReason(offline));return;}
         final int g=generation;final long start=SystemClock.elapsedRealtime();
         try{
             if(offline){
@@ -81,8 +93,32 @@ final class SystemSpeech {
             i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS,true);
             i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS,3);
             if(offline)i.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE,true);
-            recognizer.startListening(i);if(current(g)&&!ending)arm(g,cb,maxMs,true);
+            if(offline&&Build.VERSION.SDK_INT>=33){
+                // Service availability is not proof that a language model is installed.
+                clearDeadline();
+                deadline=()->begin(g,cb,i,maxMs);
+                main.postDelayed(deadline,2500);
+                try{
+                    recognizer.checkRecognitionSupport(i,context.getMainExecutor(),new RecognitionSupportCallback(){
+                        public void onSupportResult(RecognitionSupport support){
+                            if(!current(g)||deadline==null||startedListening)return;
+                            if(hasPortugueseBrazil(support.getInstalledOnDeviceLanguages()))begin(g,cb,i,maxMs);
+                            else if(hasPortugueseBrazil(support.getPendingOnDeviceLanguages()))fail(g,cb,"Português brasileiro offline: download pendente no Android. Aguarde pelo Wi-Fi ou use Vosk/Whisper.");
+                            else if(hasPortugueseBrazil(support.getSupportedOnDeviceLanguages()))fail(g,cb,"Português brasileiro offline não instalado. Baixe o idioma pelo serviço de voz Android no Wi-Fi ou use Vosk/Whisper.");
+                            else if(support.getInstalledOnDeviceLanguages().isEmpty()&&support.getSupportedOnDeviceLanguages().isEmpty())begin(g,cb,i,maxMs);
+                            else fail(g,cb,"O serviço local não informou suporte a pt-BR. Use Vosk/Whisper ou instale o idioma compatível.");
+                        }
+                        public void onError(int error){if(current(g)&&!startedListening)begin(g,cb,i,maxMs);}
+                    });
+                }catch(RuntimeException ex){begin(g,cb,i,maxMs);}
+            }else begin(g,cb,i,maxMs);
         }catch(RuntimeException|LinkageError e){cancel();cb.error("Serviço de voz: "+e.getClass().getSimpleName());}
+    }
+    private void begin(int g,Callback cb,Intent i,int maxMs){
+        if(!current(g)||startedListening)return;
+        clearDeadline();startedListening=true;
+        try{recognizer.startListening(i);if(current(g)&&!ending)arm(g,cb,maxMs,true);}
+        catch(RuntimeException e){fail(g,cb,"Não foi possível iniciar reconhecimento: "+e.getClass().getSimpleName());}
     }
     private static String first(Bundle b){
         ArrayList<String> a=b==null?null:b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);

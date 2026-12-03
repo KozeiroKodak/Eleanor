@@ -51,3 +51,8 @@ class SettingsLayoutTests(unittest.TestCase):
         self.assertIn("if(!manual&&(busy||researchActive))return;",SOURCE)
         self.assertIn("handler.postDelayed(autoOta,Math.max(config().integrations.otaPollMs,otaBackoffMs))",SOURCE)
         self.assertIn("PERM_OTA",SOURCE)
+
+    def test_global_review_preference_is_explicit(self):
+        self.assertIn('if(!t.requiresReview(getPreferences(0).getBoolean("reviewSpeech",true)))',SOURCE)
+        self.assertIn('reviewSpeechSetting.setChecked(getPreferences(0).getBoolean("reviewSpeech",true))',SOURCE)
+        self.assertIn('reviewNow.setOnCheckedChangeListener',SOURCE)

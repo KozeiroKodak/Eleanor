@@ -17,6 +17,16 @@ public class VoiceTranscriptTest{
         assertEquals("bom dia",a.text);assertEquals(0,a.words);assertFalse(a.uncertain(.75f));assertTrue(a.label().contains("frase"));
         for(float c:new float[]{-1,Float.NaN,Float.POSITIVE_INFINITY,2,.4f})assertTrue(VoiceTranscript.system("oi",c).uncertain(.75f));
     }
+    @Test public void explicitReviewPreferenceAppliesToAllEngines()throws Exception{
+        for(VoiceTranscript t:new VoiceTranscript[]{
+            VoiceTranscript.parse("{\"text\":\"oi\"}"),
+            VoiceTranscript.whisper("oi"),
+            VoiceTranscript.system("oi",.77f),
+            VoiceTranscript.system("oi",Float.NaN)
+        }){
+            assertFalse(t.requiresReview(false));assertTrue(t.requiresReview(true));
+        }
+    }
     @Test public void audioStats(){VoiceTranscript.AudioStats s=new VoiceTranscript.AudioStats();s.add(new short[]{0,32767,-32768,100},4);assertEquals(4,s.samples);assertEquals(2,s.clipped);assertTrue(s.label().contains("50.00%"));}
     @Test public void oldSchemaAndNew()throws Exception{
         ModuleConfig old=ModuleConfig.defaults();assertEquals(1600,old.endSilenceMs);
