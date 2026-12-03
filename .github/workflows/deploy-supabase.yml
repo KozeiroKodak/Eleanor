@@ -1,0 +1,52 @@
+name: Deploy Supabase gateway
+on:
+  workflow_run:
+    workflows: [Update]
+    types: [completed]
+permissions:
+  contents: read
+concurrency:
+  group: eleanor-supabase-production
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    environment: eleanor-supabase
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_YES: 'true'
+      PROJECT_REF: ilbhnyrcgjcljxzaxuvd
+      DEPLOY_SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
+        with:
+          deno-version: v2.x
+      - name: Verify exact gateway source
+        run: |
+          set -euo pipefail
+          test -n "$SUPABASE_ACCESS_TOKEN"
+          test "$(git rev-parse HEAD)" = "$DEPLOY_SHA"
+          deno check supabase/functions/gemini-chat/index.ts
+          deno test supabase/functions/gemini-chat/*_test.ts
+      - name: Deploy and attest source commit
+        run: |
+          set -euo pipefail
+          npx --yes supabase@3.5.0 secrets set "ELEANOR_DEPLOY_SHA=$DEPLOY_SHA" --remote="$PROJECT_REF" --yes
+          npx --yes supabase@3.5.0 functions deploy gemini-chat --remote="$PROJECT_REF" --use-api --yes
+          python3 - <<'PY'
+          import json,os,datetime
+          json.dump({"project_ref":os.environ["PROJECT_REF"],"function":"gemini-chat","source_sha":os.environ["DEPLOY_SHA"],"deployed_at":datetime.datetime.now(datetime.timezone.utc).isoformat()},open("deployment-summary.json","w"),indent=2)
+          PY
+      - name: Preserve deployment attestation
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: supabase-gateway-${{ github.event.workflow_run.head_sha }}
+          path: deployment-summary.json
+          if-no-files-found: error
+          retention-days: 90

@@ -135,6 +135,7 @@ public final class MainActivity extends Activity {
         stop=button(main,"Cancelar inferência",v->{if(otaDownloading){otaPause=true;stop.setEnabled(false);otaMessage="OTA: pausando e salvando progresso...";renderOta();return;}cancelRequested=true;try{NativeEngine.cancel();}catch(LinkageError ignored){}});
         heading(main,"Resposta",18);
         result=new TextView(this);result.setTextIsSelectable(true);main.addView(result);
+        if(state!=null){prompt.setText(state.getString("promptText",""));result.setText(state.getString("resultText",""));}
         homeUi=new UiRenderer(main,"home");home=scroll(main);
 
         settings=new LinearLayout(this);settings.setOrientation(LinearLayout.VERTICAL);
@@ -180,7 +181,7 @@ public final class MainActivity extends Activity {
                 startActivity(intent);
             }
         });
-        TextView voiceHelp=new TextView(this);voiceHelp.setText("Audição: Vosk, Whisper ou serviço Google/Android. Offline estrito quando disponível; modo com rede exige autorização por sessão. Filtros do serviço são próprios. Síntese: voz offline no idioma de resposta, quando instalada.");options.addView(voiceHelp);
+        TextView voiceHelp=new TextView(this);voiceHelp.setText("Audição: Vosk, Whisper ou serviço Google/Android. Offline estrito quando disponível; modo com rede exige autorização por sessão. Síntese: toque aqui para escolher e ouvir a voz offline da Eleonor.");voiceHelp.setOnClickListener(v->{if(!busy&&!robotOn)startActivity(new Intent(this,VoiceSettingsActivity.class));});options.addView(voiceHelp);
         reviewSpeechSetting=preference(options,"Conferir toda transcrição antes de enviar","reviewSpeech",true);
         audioFiltersSetting=preference(options,"Filtros de áudio (AEC/NS + DSP)","audioFilters",true);
         bargeSetting=preference(options,"Interrupção por voz (experimental)","bargeIn",false);
@@ -251,7 +252,9 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onSaveInstanceState(Bundle state){
         super.onSaveInstanceState(state);state.putBoolean("settingsOpen",settingsOpen&&!robotOn);state.putString("pendingModelId",pendingModelId);state.putString("pendingModelSha",pendingModelSha);state.putString("pendingSpeechId",pendingSpeechId);state.putString("pendingSpeechSha",pendingSpeechSha);
+        state.putString("promptText",boundedState(prompt==null?null:prompt.getText(),4096));state.putString("resultText",boundedState(result==null?null:result.getText(),8192));
     }
+    private static String boundedState(CharSequence value,int max){String s=value==null?"":value.toString();return s.length()<=max?s:s.substring(0,max);}
     private void maintenance(String message){
         settingsFeedback.setText(message);settingsFeedback.setVisibility(View.VISIBLE);
     }
@@ -498,7 +501,7 @@ public final class MainActivity extends Activity {
         final boolean remember=cfg.memoryTurns>0;
         final String contextual=cognition.contextualize(original,routedStart,modelKey,cfg.revision,remember,spoken);
         AnswerRouter.Answer local=LanguagePolicy.portuguese(responseLanguage)?AnswerRouter.route(original,java.time.ZonedDateTime.now()):null;
-        if(local==null&&LanguagePolicy.portuguese(responseLanguage)){String known=cfg.knowledge.get(AnswerRouter.normalize(msg));if(known!=null)local=new AnswerRouter.Answer(known,"Conhecimento local assinado");}
+        if(local==null&&LanguagePolicy.portuguese(responseLanguage)){String known=cfg.knowledge.get(AnswerRouter.knowledgeKey(msg));if(known!=null)local=new AnswerRouter.Answer(known,"Conhecimento local assinado");}
         final SharedPreferences pluginPrefs=OnlineResearch.prefs(this);
         final boolean fresh=SearchPolicy.live(original,cfg.integrations.livePhrases);
         final boolean trustedLocal=local!=null&&java.util.Arrays.asList("Relógio do aparelho","Calculadora local","Identidade local","Limite de visão").contains(local.source);

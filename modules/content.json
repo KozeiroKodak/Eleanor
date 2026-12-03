@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "revision": 20,
+  "revision": 21,
   "min_core": 31,
   "modules": {
     "brain": {
@@ -50,8 +50,20 @@
       "audio_filters": 1
     },
     "knowledge": {
-      "version": 1,
-      "entries": []
+      "version": 2,
+      "entries": [
+        {"question": "Qual é a capital do Brasil", "answer": "A capital do Brasil é Brasília."},
+        {"question": "Me diz aí, qual cidade é a capital do nosso país, o Brasil", "answer": "A capital do Brasil é Brasília."},
+        {"question": "Como se chama a capital brasileira", "answer": "A capital brasileira é Brasília."},
+        {"question": "Para que serve uma chave de fenda", "answer": "Uma chave de fenda serve para apertar e soltar parafusos com fenda."},
+        {"question": "Como a chuva se forma", "answer": "A água evapora, o vapor esfria e se condensa em gotas nas nuvens; quando ficam pesadas, elas caem como chuva."},
+        {"question": "O que é fotossíntese", "answer": "Fotossíntese é o processo em que plantas usam luz para transformar água e dióxido de carbono em açúcares, liberando oxigênio."},
+        {"question": "Para que serve um termômetro", "answer": "Um termômetro serve para medir temperatura."},
+        {"question": "O que mede um termômetro", "answer": "Um termômetro mede temperatura."},
+        {"question": "Como funciona a evaporação", "answer": "Na evaporação, moléculas de um líquido ganham energia e passam para o estado gasoso na superfície."},
+        {"question": "Quantos lados tem um hexágono", "answer": "Um hexágono tem seis lados."},
+        {"question": "Como funciona um motor elétrico", "answer": "Um motor elétrico converte energia elétrica em rotação por meio da interação entre campos magnéticos."}
+      ]
     },
     "ui": {
       "version": 5,

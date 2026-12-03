@@ -1,4 +1,4 @@
-# Core 31 — Laboratório de fala local
+# Core 31/32 — Laboratório de fala local
 
 Defeito SL-01: não existia uma coleta reproduzível de referência humana para comparar Vosk, Whisper e Android Speech. Sem referência, confiança do motor e impressões isoladas não medem precisão e não permitem calibrar com segurança.
 
@@ -6,4 +6,4 @@ O Laboratório de fala executa um motor por vez com frases PT/EN/ES editáveis, 
 
 Os resultados agregados são separados por motor e idioma. Eles não alteram pesos, não promovem automaticamente um motor e não provam qualidade geral; ruído, distância, aparelho, modelo e frase precisam permanecer controlados. A próxima calibração adaptativa só pode usar parâmetros declarativos depois de amostra suficiente e revisão humana. Critério inicial: mesma frase e ambiente, pelo menos 10 repetições por motor; promoção requer a matriz física do quality gate (30 turnos por cenário e redução relativa de WER >=10% sem regressão de latência/confiabilidade).
 
-A nova entrada em Configurações é parte do core, portanto exige um único APK 0.1.30-alpha. O controle `speech_lab` entra no esquema UI v5 e poderá ser ordenado/ocultado por OTA assinada; módulos anteriores recebem o controle por migração compatível. Revisão r20 exige core 31. Rollback é uma nova versão superior; métricas locais permanecem até exclusão explícita pelo usuário.
+A entrada em Configurações nasceu no core 31. O core 32 restaura os controles quando a tela é interrompida e informa falha real de persistência em vez de declarar que o histórico foi salvo. O controle `speech_lab` permanece ordenável/ocultável por OTA assinada. Revisão r20 exige core 31. Métricas locais permanecem até exclusão explícita pelo usuário.

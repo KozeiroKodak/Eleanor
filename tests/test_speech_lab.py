@@ -19,6 +19,11 @@ class SpeechLabTests(unittest.TestCase):
         self.assertIn('wordErrors',METRICS)
         self.assertIn('characterErrors',METRICS)
         self.assertIn('MAX_TRIALS=100',STORE)
+        self.assertIn('return p.edit().putString(KEY,next.toString()).commit()',STORE)
+
+    def test_interrupted_activity_unlocks_controls(self):
+        self.assertIn('busy=false;networkApproved=false;if(start!=null)unlock()',ACTIVITY)
+        self.assertIn('histórico local não pôde ser salvo',ACTIVITY)
 
     def test_no_audio_is_persisted_or_uploaded(self):
         for forbidden in ('FileOutputStream','AudioRecord','HttpURLConnection','SupabaseSession'):

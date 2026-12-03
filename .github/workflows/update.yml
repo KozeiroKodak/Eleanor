@@ -11,9 +11,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - run: python3 -m unittest discover -s tests -v
       - run: python3 scripts/validate-modules.py modules/content.json
+      - name: Generate dependency and model SBOM
+        run: python3 scripts/generate-sbom.py build/reports/eleanor-sbom.cdx.json
       - name: Validate online search routing on host
         run: |
           p=android/app/src/main/java/io/github/kozeirokodak/eleanor
@@ -34,16 +36,27 @@ jobs:
           java --add-modules jdk.httpserver -cp /tmp/eleanor-ota-test io.github.kozeirokodak.eleanor.OtaResumeHarness
       - name: Probe real release CDN range (one byte, no full APK)
         if: github.event_name == 'push' && contains(github.event.head_commit.message, 'probe:ota-range')
-        continue-on-error: true
         run: |
-          curl --silent --show-error --fail --location --max-time 20 --max-filesize 1 --range 80000000-80000000 -H 'Accept-Encoding: identity' -D /tmp/ota-range.headers -o /tmp/ota-range.byte https://github.com/KozeiroKodak/Eleanor-ota/releases/download/v0.1.24-alpha/eleanor.apk
+          set -euo pipefail
+          curl --silent --show-error --fail --location --max-time 20 -o /tmp/ota-manifest.json https://raw.githubusercontent.com/KozeiroKodak/Eleanor-ota/main/manifest.json
+          mapfile -t release < <(python3 - <<'PY'
+          import json
+          m=json.load(open('/tmp/ota-manifest.json'))['latest']
+          url=m['url'];size=int(m['size_bytes'])
+          assert url.startswith('https://github.com/KozeiroKodak/Eleanor-ota/releases/download/')
+          assert size>1
+          print(url);print(size)
+          PY
+          )
+          url="${release[0]}"; size="${release[1]}"; offset=$((size/2))
+          curl --silent --show-error --fail --location --max-time 20 --max-filesize 1 --range "$offset-$offset" -H 'Accept-Encoding: identity' -D /tmp/ota-range.headers -o /tmp/ota-range.byte "$url"
           test "$(wc -c < /tmp/ota-range.byte)" -eq 1
-          grep -i '^content-range: bytes 80000000-80000000/136693551' /tmp/ota-range.headers
+          tr -d '\r' < /tmp/ota-range.headers | grep -i "^content-range: bytes $offset-$offset/$size$"
       - name: Match GGUF public file metadata (no weights downloaded)
         if: github.event_name == 'push' && contains(github.event.head_commit.message, 'probe:gguf')
         timeout-minutes: 3
         run: python3 scripts/probe-gguf-metadata.py
-      - uses: denoland/setup-deno@v2
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
         with:
           deno-version: v2.x
       - name: Check Gemini gateway and grounding parser
@@ -61,5 +74,64 @@ jobs:
       - name: Probe public research APIs (availability report)
         if: github.event_name == 'pull_request'
         run: python3 tests/public_research_probe.py
+      - name: Preserve source SBOM
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: eleanor-source-sbom
+          path: build/reports/eleanor-sbom.cdx.json
+          if-no-files-found: error
+          retention-days: 30
   # Core Android tests/lint/release build and native smoke run in Eleanor-ota.
   # Data-only changes do not invoke Gradle.
+  android-pr:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - name: Classify Android core changes
+        id: changes
+        shell: bash
+        run: |
+          set -euo pipefail
+          if git diff --quiet "${{ github.event.pull_request.base.sha }}"...HEAD -- android brain/native brain/whisper scripts/build-whisper-android.sh scripts/fetch-face-model.sh scripts/fetch-llama.sh scripts/fetch-vad-model.sh; then
+            echo 'core=false' >> "$GITHUB_OUTPUT"
+          else
+            echo 'core=true' >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        if: steps.changes.outputs.core == 'true'
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@0b6dd653ba04f4f93bf581ec31e66cbd7dcb644d # v4
+        if: steps.changes.outputs.core == 'true'
+        with:
+          gradle-version: '8.7'
+      - name: Provision Android compiler
+        if: steps.changes.outputs.core == 'true'
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$sdk"
+          "$sdk" 'platforms;android-34' 'build-tools;35.0.0' 'ndk;28.2.13676358' 'cmake;3.22.1'
+      - name: Compile and test changed Android core
+        if: steps.changes.outputs.core == 'true'
+        run: |
+          set -euo pipefail
+          bash scripts/fetch-llama.sh
+          cd android
+          gradle --no-daemon --build-cache :app:compileReleaseJavaWithJavac :app:testReleaseUnitTest :app:lintRelease
+      - name: Preserve Android reports
+        if: always() && steps.changes.outputs.core == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: android-pr-reports
+          path: |
+            android/app/build/reports/
+            android/app/build/test-results/
+          if-no-files-found: warn
+          retention-days: 14

@@ -14,7 +14,7 @@ final class SpeechLabStore {
     private static final int MAX_TRIALS=100;
     private SpeechLabStore(){}
 
-    static void add(Context context,SpeechModels.Choice engine,String language,String reference,String hypothesis,SpeechMetrics.Result metric,long elapsedMs,String diagnostics){
+    static boolean add(Context context,SpeechModels.Choice engine,String language,String reference,String hypothesis,SpeechMetrics.Result metric,long elapsedMs,String diagnostics){
         SharedPreferences p=context.getSharedPreferences(PREFS,Context.MODE_PRIVATE);
         JSONArray old=read(p),next=new JSONArray();
         int start=Math.max(0,old.length()-(MAX_TRIALS-1));
@@ -26,8 +26,8 @@ final class SpeechLabStore {
                 .put("word_errors",metric.wordErrors).put("reference_words",metric.referenceWords)
                 .put("character_errors",metric.characterErrors).put("reference_characters",metric.referenceCharacters)
                 .put("elapsed_ms",Math.max(0,elapsedMs)).put("diagnostics",clip(diagnostics,1200));
-            next.put(item);p.edit().putString(KEY,next.toString()).apply();
-        }catch(Exception ignored){}
+            next.put(item);return p.edit().putString(KEY,next.toString()).commit();
+        }catch(Exception ignored){return false;}
     }
 
     static String report(Context context){

@@ -19,6 +19,7 @@ final class AnswerRouter {
         return Normalizer.normalize(s,Normalizer.Form.NFD).replaceAll("\\p{M}+","")
                 .toLowerCase(Locale.ROOT).trim().replaceAll("\\s+"," ");
     }
+    static String knowledgeKey(String s){return normalize(s).replaceFirst("^(?:eleanor|eleonor|e leon[oa]r)[,!: ]+","").replaceFirst("^(?:me diz ai|me fale|me explique)[,!: ]+","").replaceFirst("[?!.]+$","").trim();}
     private static boolean has(String s,String pattern){return Pattern.compile(pattern).matcher(s).find();}
     static Answer route(String question,ZonedDateTime now){
         String s=normalize(question).replaceFirst("^(?:eleanor|eleonor|e leon[oa]r)[,!: ]+", "").trim();
@@ -42,6 +43,8 @@ final class AnswerRouter {
             return new Answer("Hoje é "+now.format(DateTimeFormatter.ofPattern("EEEE, d 'de' MMMM 'de' uuuu",PT))+".","Relógio do aparelho");
         if(s.matches("(?:quem (?:e|eh) voce|qual (?:e )?(?:o )?seu nome|como voce se chama|qual (?:e )?o nome (?:da ia|dessa ia))\\s*[?!.]*"))
             return new Answer("Eu sou Eleanor, sua assistente local.","Identidade local");
+        if(s.matches("(?:qual (?:e )?)?o nome d[oa]s? (?:meu|minha|meus|minhas) .+?[?!.]*"))
+            return new Answer("Ainda não tenho essa informação na minha memória local. Não vou inventar um nome.","Memória local");
         String expression=s.replaceFirst("^(?:(?:quanto (?:e|da|vale|resulta)|qual (?:e )?o resultado de|calcule|calcular|resolva|faca a conta(?: de)?)\\s*[: ]*)","");
         expression=expression.replaceFirst("\\s*[?!=]+$","").trim();
         expression=expression.replace("−","-").replace("×","*").replace("÷","/")

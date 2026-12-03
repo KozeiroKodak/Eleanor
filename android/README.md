@@ -1,2 +1,2 @@
 # Android
-Laboratório inicial Gemma 3 270M IT. Java nativo + JNI/C++ llama.cpp. Consulte [docs/gemma.md](../docs/gemma.md). APK arm64 para testes iniciais no Edge 20. Cliente OTA manual integrado, com verificação de integridade e assinatura. Validação física pendente.
+Aplicativo Java + JNI/C++ com llama.cpp, voz, visão e OTA. O APK universal contém `arm64-v8a`, `armeabi-v7a`, `x86_64` e `x86`; o Moto E20 permanece alvo obrigatório. A OTA verifica pacote, versão, tamanho, SHA-256 e certificado, retoma downloads válidos e mantém módulos assinados separados do núcleo. Compilação, lint e testes automatizados são gates; validação física continua explicitamente pendente.

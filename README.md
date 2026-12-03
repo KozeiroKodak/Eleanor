@@ -1,6 +1,6 @@
 # Eleanor
 
-Robô de companhia com inteligência local. Projeto independente, offline-first, em fase de integração experimental do primeiro modelo.
+Robô de companhia com inteligência local. Projeto independente, offline-first, com aplicativo Android, inferência local, voz, visão, pesquisa auxiliar autenticada e atualização modular assinada.
 
 ## Hardware alvo
 - Desenvolvimento e primeiro teste: Moto Edge 20 5G (Android).
@@ -18,14 +18,14 @@ Robô de companhia com inteligência local. Projeto independente, offline-first,
 - `tests/`: testes automatizados.
 - `docs/`: decisões e planejamento.
 
-Distribuição: [Eleanor-ota](https://github.com/KozeiroKodak/Eleanor-ota). Canal alpha, sem APK publicado por enquanto.
+Distribuição: [Eleanor-ota](https://github.com/KozeiroKodak/Eleanor-ota). O canal alpha publica um APK universal assinado para Android 10+ e conteúdo declarativo assinado sem recompilar o APK quando a mudança permitir.
 
 ## Desenvolvimento
-Execute `python -m unittest discover -s tests -v` na raiz. O workflow **Update** valida a infraestrutura, compila o laboratório e executa inferência real em Linux em pushes e pull requests e pode ser disparado manualmente.
+Execute `python -m unittest discover -s tests -v` na raiz. O workflow **Update** valida código, módulos e gateway. Pull requests que alteram o núcleo Android também compilam Java, executam testes unitários e lint antes do merge. A avaliação cerebral possui gate próprio e a publicação OTA exige ambos os workflows no commit exato.
 
-Gemma 3 270M Instruct Q4_K_M é o padrão inicial, Q8_0 é alternativa. O laboratório Android usa inferência local via llama.cpp. Firmware e demais subsistemas ainda estão pendentes. Veja [guia do teste](docs/gemma.md). Nenhuma dependência de Supabase ou API externa é necessária para funcionamento local.
+Gemma 3 270M Instruct Q4_K_M é o padrão inicial, Q8_0 e Qwen são alternativas condicionadas à memória. O Android usa llama.cpp, Vosk/Whisper/serviços Android e visão sob demanda. Supabase/Gemini são opcionais: o laboratório local continua funcionando sem conta ou rede. Firmware Arduino e validação física completa permanecem pendentes.
 
 ## Privacidade
-Não publique gravações, imagens, memórias pessoais, credenciais, keystores, dumps de dispositivos ou pesos de modelos sem verificar suas licenças. Repositório público não equivale a autorização para reutilização de código; licença a definir.
+Não publique gravações, imagens, memórias pessoais, credenciais, keystores, dumps de dispositivos ou pesos de modelos. Consulte [PRIVACY.md](PRIVACY.md), [SECURITY.md](SECURITY.md), [LICENSE](LICENSE) e [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-Cliente OTA manual: consulta o canal alpha, valida identidade, versão, tamanho, SHA-256 e certificado do APK e solicita instalação ao Android. Teste físico de atualização ainda pendente.
+O cliente OTA valida identidade, versão, tamanho, SHA-256 e certificado do APK, preserva downloads interrompidos e solicita consentimento ao Android. Os testes automatizados não substituem o teste físico no Moto E20.
