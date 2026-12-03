@@ -42,9 +42,11 @@ def main():
         n=norm(answer)
         keywords=CASES[i%len(CASES)][1]
         abstain=bool(re.match(r"^\s*(?:eu\s+)?(?:nao sei|nao tenho|desculp[ea]|nao consigo|nao posso)",n))
-        record={"policy":("legacy_format","plain_format")[v],"question":CASES[i%len(CASES)][0],"input":inputs[i],"alternate_input":i>=len(CASES),"answer":answer,"tokens":int(t),"ms":int(ms),"keyword_hit":any(k in n for k in keywords) if keywords else None,"abstention_prefix":abstain}
+        record={"policy":("legacy_format","plain_format")[v],"question":CASES[i%len(CASES)][0],"input":inputs[i],"alternate_input":i>=len(CASES),"answer":answer,"tokens":int(t),"ms":int(ms),"empty":not answer.strip(),"keyword_hit":any(k in n for k in keywords) if keywords else None,"abstention_prefix":abstain}
         records.append(record);print(json.dumps(record,ensure_ascii=False))
     assert len(records)==4*len(CASES)
+    empty_count=sum(r["empty"] for r in records)
+    assert empty_count<=max(1,len(records)//20), f"too many empty diagnostic candidates: {empty_count}/{len(records)}"
     for policy in ("legacy_format","plain_format"):
         subset=[r for r in records if r["policy"]==policy and not r["alternate_input"] and r["keyword_hit"] is not None]
         print(json.dumps({"model":kind,"policy":policy,"keyword_hits":sum(r["keyword_hit"] for r in subset),"known_questions":len(subset),"abstention_prefixes":sum(r["abstention_prefix"] for r in subset)},ensure_ascii=False))
@@ -59,5 +61,6 @@ def main():
         final=alternative if recovered else first
         chosen.append(final)
         print(json.dumps({"policy":"bounded_recovery","model":kind,"question":q,"first":first["answer"],"candidate":alternative["answer"],"answer":final["answer"],"recovered":recovered,"keyword_hit":final["keyword_hit"]},ensure_ascii=False))
-    print(json.dumps({"model":kind,"policy":"bounded_recovery","keyword_hits":sum(bool(x["keyword_hit"]) for x in chosen),"known_questions":sum(bool(k) for _,k in CASES)},ensure_ascii=False))
+    assert all(x["answer"].strip() for x in chosen), "bounded recovery returned an empty answer"
+    print(json.dumps({"model":kind,"policy":"bounded_recovery","keyword_hits":sum(bool(x["keyword_hit"]) for x in chosen),"known_questions":sum(bool(k) for _,k in CASES),"empty_candidates":empty_count},ensure_ascii=False))
 if __name__=="__main__":main()

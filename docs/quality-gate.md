@@ -6,6 +6,7 @@ Freeze the exact main SHA before asking for an OTA. Never mutate main during a p
 ## Mandatory release gates
 - 100% Python, host harness, Deno, Java unit tests, Android lint (0 errors), native smoke and signed APK identity checks; no skipped mandatory checks.
 - All gateway regression tests before publication; all test files discovered automatically.
+- Brain format diagnostics record empty raw candidates instead of aborting the run; at most 5% raw candidates may be empty and bounded recovery must return a nonempty answer for every scripted case.
 - Signed content monotonic revision, compatibility and rollback; only rebuild APK for core changes. No changes to signature/hash checks.
 - Interrupted downloads preserve valid prefix; test resumed bytes, wrong range/length, wrong SHA, cancellation, and artifact identity. Zero silent restart on ordinary interruption.
 - Exact source SHA, successful CI, artifact SHA/certificate, manifest consistency. Stale publication is blocked and reported, not overridden.
