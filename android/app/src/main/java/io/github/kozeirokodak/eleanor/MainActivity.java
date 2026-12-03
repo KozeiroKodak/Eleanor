@@ -35,6 +35,25 @@ public final class MainActivity extends Activity {
     private Button power,hear,voiceImport,whisperImport;
     private SpeechModels.Choice speechChoice;
     private TextView faceStatus,faceMetrics;private boolean cameraPermissionPending;
+    private String eyePerformance="",visionPerformance="",voiceState="idle";
+    private boolean visionLimited,visionCritical;
+    private void performance(boolean sample){
+        if(!robotOn||eyes==null)return;
+        if(sample){
+            PowerManager pm=(PowerManager)getSystemService(POWER_SERVICE);
+            int thermal=pm.getCurrentThermalStatus();
+            visionLimited=thermal>=3||pm.isPowerSaveMode();visionCritical=thermal>=4;
+        }
+        boolean thinking=inference&&!researchActive;
+        boolean speaking="speaking".equals(voiceState)||"listening".equals(voiceState)||listenPending||"recognizing".equals(voiceState);
+        eyes.performance(config().performance.fps(thinking,visionLimited));
+        if(vision!=null)vision.load(speaking,thinking,visionLimited,visionCritical);
+    }
+    private void renderPerformance(){
+        if(!robotOn||faceMetrics==null)return;
+        String text=eyePerformance+(visionPerformance.isEmpty()?"":"\n"+visionPerformance);
+        if(!text.contentEquals(faceMetrics.getText()))faceMetrics.setText(text);
+    }
     private VisionController vision;
     private LocalVoice voice;
     private boolean robotOn,autoListen,listenPending;
@@ -248,7 +267,7 @@ public final class MainActivity extends Activity {
         bargeSetting.setChecked(getPreferences(0).getBoolean("bargeIn",false));
         faceDiagnosticSetting.setChecked(getPreferences(0).getBoolean("faceDiagnostic",false));
         audioFiltersSetting.setEnabled(!busy&&config().audioFilters);bargeSetting.setEnabled(!busy&&config().audioFilters);
-        refreshRobotSpeech();
+        refreshRobotSpeech();performance(false);
         homeSummary.setText("Versão "+installedVersion()+" | "+selected.label+(ready?"":" — não importado"));
         choose.setText("Modelo de inteligência\n"+selected.label);
         speechSelect.setText("Motor de audição\n"+speechChoice.label+(SpeechModels.ready(getFilesDir(),speechChoice)?"":" — não importado"));
@@ -512,6 +531,7 @@ public final class MainActivity extends Activity {
                         try{
                             ActivityManager.MemoryInfo initial=new ActivityManager.MemoryInfo();((ActivityManager)getSystemService(ACTIVITY_SERVICE)).getMemoryInfo(initial);
                             peakPss=Debug.getPss()/1024;lowestRam=initial.availMem/1048576;
+                            runOnUiThread(()->{if(robotOn&&vision!=null){vision.load(false,true,visionLimited,visionCritical);eyes.performance(config().performance.reducedFps);}});
                             beginSampling();
                             NativeEngine.reset();
                             if(stopped.getAsBoolean())throw new IllegalStateException("Cancelado");
@@ -569,7 +589,9 @@ public final class MainActivity extends Activity {
         if(robotOn||busy)return;
         cognition.clear();robotOn=true;robotGeneration++;autoListen=false;settingsOpen=false;home.setVisibility(View.GONE);settings.setVisibility(View.GONE);
         robot=new LinearLayout(this);robot.setOrientation(LinearLayout.VERTICAL);robot.setBackgroundColor(android.graphics.Color.BLACK);
-        eyes=new EyesView(this,config());robot.addView(eyes,new LinearLayout.LayoutParams(-1,0,1f));
+        eyes=new EyesView(this,config());eyePerformance="Olhos: amostrando FPS";visionPerformance="";voiceState="idle";visionLimited=false;visionCritical=false;
+        eyes.metrics(text->{if(robotOn){eyePerformance=text;performance(true);renderPerformance();}});
+        robot.addView(eyes,new LinearLayout.LayoutParams(-1,0,1f));
         // Keep the original live test controls in the robot; scroll only if the screen is too short.
         LinearLayout controls=new LinearLayout(this);controls.setOrientation(LinearLayout.VERTICAL);
         robotStatus=new TextView(this);robotStatus.setGravity(17);robotStatus.setText("Eleonor ligada");controls.addView(robotStatus);
@@ -588,7 +610,7 @@ public final class MainActivity extends Activity {
         CheckBox diagnostic=new CheckBox(this);diagnostic.setText("Mostrar pontos faciais");
         diagnostic.setChecked(getPreferences(0).getBoolean("faceDiagnostic",false));controls.addView(diagnostic);
         eyes.diagnostic(diagnostic.isChecked());
-        diagnostic.setOnCheckedChangeListener((v,on)->{getPreferences(0).edit().putBoolean("faceDiagnostic",on).apply();if(robotOn)eyes.diagnostic(on);});
+        diagnostic.setOnCheckedChangeListener((v,on)->{getPreferences(0).edit().putBoolean("faceDiagnostic",on).apply();if(robotOn){eyes.diagnostic(on);if(vision!=null)vision.diagnostic(on);}});
         speechMode=new Spinner(this);speechMode.setContentDescription("Selecionar motor de audição");
         SpeechModels.Choice[] choices=config().modelCatalog.speech();String[] labels=new String[choices.length];
         for(int i=0;i<choices.length;i++)labels[i]=choices[i].label+(SpeechModels.ready(getFilesDir(),choices[i])?"":" — não importado");
@@ -618,17 +640,18 @@ public final class MainActivity extends Activity {
         vision=new VisionController(this,config(),new VisionController.Listener(){
             public void status(String text){if(robotOn)cameraStatus.setText(text);}
             public void attention(float x,float y){if(robotOn)eyes.look(x,y);}
-            public void face(float x,float y,float[] pts,String text){if(robotOn){eyes.face(x,y,pts);faceStatus.setText(text);}}
-            public void lost(){if(robotOn){eyes.lost();faceStatus.setText("Procurando rosto...");}}
-            public void metrics(String text){if(robotOn)faceMetrics.setText(text);}
+            public void face(float x,float y,float[] pts,String text){if(robotOn){eyes.face(x,y,pts);if(!text.contentEquals(faceStatus.getText()))faceStatus.setText(text);}}
+            public void lost(){if(robotOn){eyes.lost();if(!"Procurando rosto...".contentEquals(faceStatus.getText()))faceStatus.setText("Procurando rosto...");}}
+            public void metrics(String text){if(robotOn){visionPerformance=text;renderPerformance();}}
         });
+        vision.diagnostic(diagnostic.isChecked());performance(true);renderPerformance();
         voice=new LocalVoice(this,config(),new LocalVoice.Listener(){
-            public void state(String state,String detail){if(robotOn){eyes.state(state);robotStatus.setText(detail);boolean finish=voice!=null&&voice.canFinish();hear.setText(voice!=null&&voice.isSpeaking()?"Interromper fala":finish?"Concluir fala":"Ouvir minha voz");hear.setEnabled(!busy&&!confirmingSpeech&&(finish||(voice!=null&&(!voice.isActive()||voice.isSpeaking()))));refreshRobotSpeech();if(autoListen&&"idle".equals(state)&&detail.startsWith("Não ouvi uma frase"))scheduleListen(1000);}}
+            public void state(String state,String detail){if(robotOn){voiceState=state;performance(false);eyes.state(state);robotStatus.setText(detail);boolean finish=voice!=null&&voice.canFinish();hear.setText(voice!=null&&voice.isSpeaking()?"Interromper fala":finish?"Concluir fala":"Ouvir minha voz");hear.setEnabled(!busy&&!confirmingSpeech&&(finish||(voice!=null&&(!voice.isActive()||voice.isSpeaking()))));refreshRobotSpeech();if(autoListen&&"idle".equals(state)&&detail.startsWith("Não ouvi uma frase"))scheduleListen(1000);}}
             public void partial(String text){if(robotOn)voiceTranscript.setText("Ouvindo: "+text);}
             public void heard(VoiceTranscript t,String diagnostics){if(robotOn)reviewTranscript(t,diagnostics);}
             public void audioNotice(String detail){if(robotOn)voiceTranscript.setText(detail);}
             public void interrupted(){if(robotOn){robotStatus.setText("Fala interrompida — pode falar após o aviso");hear.setText("Ouvir minha voz");hear.setEnabled(true);refreshRobotSpeech();scheduleListen(450);}}
-            public void spoken(){if(robotOn){refreshRobotSpeech();eyes.state("idle");hear.setText("Ouvir minha voz");hear.setEnabled(true);robotStatus.setText("Eleonor ligada");if(autoListen){final int g=robotGeneration;handler.postDelayed(()->{if(robotOn&&autoListen&&g==robotGeneration)requestListen();},350);}}}
+            public void spoken(){if(robotOn){voiceState="idle";performance(false);refreshRobotSpeech();eyes.state("idle");hear.setText("Ouvir minha voz");hear.setEnabled(true);robotStatus.setText("Eleonor ligada");if(autoListen){final int g=robotGeneration;handler.postDelayed(()->{if(robotOn&&autoListen&&g==robotGeneration)requestListen();},350);}}}
         });
         voice.setFilters(getPreferences(0).getBoolean("audioFilters",true));
         voice.setBargeIn(getPreferences(0).getBoolean("bargeIn",false));
@@ -655,9 +678,9 @@ public final class MainActivity extends Activity {
     private void startVision(){
         if(!robotOn||vision==null)return;
         int mode=cameraChoice();
-        if(mode==3){vision.stop();eyes.lost();cameraStatus.setText("Câmeras desligadas");faceStatus.setText("");faceMetrics.setText("");return;}
+        if(mode==3){vision.stop();eyes.lost();cameraStatus.setText("Câmeras desligadas");faceStatus.setText("");visionPerformance="Câmera desativada";renderPerformance();return;}
         if(!granted(android.Manifest.permission.CAMERA)){if(!cameraPermissionPending){cameraPermissionPending=true;requestPermissions(new String[]{android.Manifest.permission.CAMERA},PERM_CAMERA);}return;}
-        vision.start(mode,faceChoice(),displayDegrees());
+        vision.start(mode,faceChoice(),displayDegrees());performance(true);
     }
     private int displayDegrees(){switch(getWindowManager().getDefaultDisplay().getRotation()){case android.view.Surface.ROTATION_90:return 90;case android.view.Surface.ROTATION_180:return 180;case android.view.Surface.ROTATION_270:return 270;default:return 0;}}
     @Override public void onConfigurationChanged(android.content.res.Configuration c){super.onConfigurationChanged(c);if(vision!=null)vision.orientation(displayDegrees());}
