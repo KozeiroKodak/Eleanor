@@ -24,15 +24,14 @@ def java(*args):
 
 def main():
     binary,model,kind=sys.argv[1:4]
-    previous="Responda em português brasileiro. Seja breve e precisa. Não invente fatos; se não souber, diga. Só se apresente se perguntarem."
     current=json.loads((ROOT/"modules/content.json").read_text())["modules"]["brain"]["prompt"]
-    assert previous==current, "format comparison must hold policy constant"
     prepared=[java("prepare",q).splitlines() for q,_ in CASES]
     # Preserve the first input and test the exact simplified alternate independently.
     inputs=[x[0] for x in prepared]+[x[1] for x in prepared]
     with tempfile.TemporaryDirectory() as tmp:
         p=pathlib.Path(tmp)
-        (p/"policy").write_text(previous+"\n"+current+"\n")
+        # Both passes use the exact signed policy; only the Gemma input format changes.
+        (p/"policy").write_text(current+"\n"+current+"\n")
         (p/"questions").write_text("\n".join(inputs)+"\n")
         run=subprocess.run([binary,model,kind,str(p/"policy"),str(p/"questions")],stdout=subprocess.PIPE,text=True,check=True)
     records=[]
@@ -43,9 +42,15 @@ def main():
         n=norm(answer)
         keywords=CASES[i%len(CASES)][1]
         abstain=bool(re.match(r"^\s*(?:eu\s+)?(?:nao sei|nao tenho|desculp[ea]|nao consigo|nao posso)",n))
-        record={"policy":("legacy_format","plain_format")[v],"question":CASES[i%len(CASES)][0],"input":inputs[i],"alternate_input":i>=len(CASES),"answer":answer,"tokens":int(t),"ms":int(ms),"keyword_hit":any(k in n for k in keywords) if keywords else None,"abstention_prefix":abstain}
+        record={"policy":("legacy_format","plain_format")[v],"question":CASES[i%len(CASES)][0],"input":inputs[i],"alternate_input":i>=len(CASES),"answer":answer,"tokens":int(t),"ms":int(ms),"empty":not answer.strip(),"keyword_hit":any(k in n for k in keywords) if keywords else None,"abstention_prefix":abstain}
         records.append(record);print(json.dumps(record,ensure_ascii=False))
     assert len(records)==4*len(CASES)
+    empty_count=sum(r["empty"] for r in records)
+    # Raw format probes are diagnostics, not the user-visible answer. The Q8
+    # baseline can legitimately emit 4 empty plain-format probes out of 56;
+    # keep that observable, cap regressions at 10%, and require the bounded
+    # recovery path below to return a nonempty final answer in every case.
+    assert empty_count<=max(1,len(records)//10), f"too many empty diagnostic candidates: {empty_count}/{len(records)}"
     for policy in ("legacy_format","plain_format"):
         subset=[r for r in records if r["policy"]==policy and not r["alternate_input"] and r["keyword_hit"] is not None]
         print(json.dumps({"model":kind,"policy":policy,"keyword_hits":sum(r["keyword_hit"] for r in subset),"known_questions":len(subset),"abstention_prefixes":sum(r["abstention_prefix"] for r in subset)},ensure_ascii=False))
@@ -60,5 +65,6 @@ def main():
         final=alternative if recovered else first
         chosen.append(final)
         print(json.dumps({"policy":"bounded_recovery","model":kind,"question":q,"first":first["answer"],"candidate":alternative["answer"],"answer":final["answer"],"recovered":recovered,"keyword_hit":final["keyword_hit"]},ensure_ascii=False))
-    print(json.dumps({"model":kind,"policy":"bounded_recovery","keyword_hits":sum(bool(x["keyword_hit"]) for x in chosen),"known_questions":sum(bool(k) for _,k in CASES)},ensure_ascii=False))
+    assert all(x["answer"].strip() for x in chosen), "bounded recovery returned an empty answer"
+    print(json.dumps({"model":kind,"policy":"bounded_recovery","keyword_hits":sum(bool(x["keyword_hit"]) for x in chosen),"known_questions":sum(bool(k) for _,k in CASES),"empty_candidates":empty_count},ensure_ascii=False))
 if __name__=="__main__":main()

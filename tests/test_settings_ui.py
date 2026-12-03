@@ -8,7 +8,7 @@ class SettingsLayoutTests(unittest.TestCase):
         home=home.split("LinearLayout main=page();",1)[1]
         for label in ("Ligar Eleonor","Configurações","Executar inferência offline","Cancelar inferência"):
             self.assertIn('button(main,"'+label+'"',home)
-        for label in ("Importar Gemma Q4_K_M","Importar Gemma Q8_0","Importar Qwen2.5-Coder 1.5B Q4_K_M","Selecionar motor de audição","Verificar atualização OTA","Reverter conteúdo OTA","Restaurar conteúdo OTA"):
+        for label in ("Importar Gemma Q4_K_M","Importar Gemma Q8_0","Importar Qwen2.5-Coder 1.5B Q4_K_M","Selecionar motor de audição","Laboratório de fala","Verificar atualização OTA","Reverter conteúdo OTA","Restaurar conteúdo OTA"):
             self.assertIn('button(options,"'+label+'"',options)
             self.assertNotIn(label,home)
     def test_separate_feedback(self):

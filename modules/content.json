@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "revision": 19,
-  "min_core": 27,
+  "revision": 20,
+  "min_core": 31,
   "modules": {
     "brain": {
       "version": 6,
@@ -54,7 +54,7 @@
       "entries": []
     },
     "ui": {
-      "version": 4,
+      "version": 5,
       "order": {
         "home": [
           "title",
@@ -79,6 +79,7 @@
           "speech_select",
           "vosk",
           "whisper",
+          "speech_lab",
           "voice_help",
           "review",
           "filters",
