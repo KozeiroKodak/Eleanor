@@ -171,6 +171,10 @@ public final class MainActivity extends Activity {
         speechSelect=button(options,"Selecionar motor de audição",v->selectSpeech());
         voiceImport=button(options,"Importar voz offline (Vosk PT ZIP)",v->pick(PICK_VOICE));
         whisperImport=button(options,"Importar Whisper",v->pickCatalogSpeech());
+        button(options,"Laboratório de fala",v->{if(!busy&&!robotOn)startActivity(new Intent(this,SpeechLabActivity.class)
+            .putExtra("speechChoice",speechChoice.name())
+            .putExtra("audioFilters",getPreferences(0).getBoolean("audioFilters",true))
+            .putExtra("recordingCompatibility",getPreferences(0).getBoolean("recordingCompatibility",false))));});
         TextView voiceHelp=new TextView(this);voiceHelp.setText("Audição: Vosk, Whisper ou serviço Google/Android. Offline estrito quando disponível; modo com rede exige autorização por sessão. Filtros do serviço são próprios. Síntese: voz offline no idioma de resposta, quando instalada.");options.addView(voiceHelp);
         reviewSpeechSetting=preference(options,"Conferir toda transcrição antes de enviar","reviewSpeech",true);
         audioFiltersSetting=preference(options,"Filtros de áudio (AEC/NS + DSP)","audioFilters",true);
