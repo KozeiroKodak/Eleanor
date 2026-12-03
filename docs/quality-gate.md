@@ -7,7 +7,7 @@ The last audited publication is 0.1.30-alpha / core 31 from source `fd2abf995827
 - 100% Python, host harness, Deno, Java unit tests, Android lint (0 errors), native smoke and signed APK identity checks; no skipped mandatory checks.
 - All gateway regression tests before publication; all test files discovered automatically.
 - Brain format diagnostics record empty raw candidates instead of aborting the run; at most 10% raw candidates may be empty (the measured Q8 baseline is 4/56, or 7.1%) and bounded recovery must return a nonempty answer for every scripted case.
-- The final bounded answer must satisfy at least 70% of the labeled factual keywords. This is a regression floor, not a claim that the small local model is universally correct; device acceptance still reviews every answer and its abstention behavior.
+- The actual runtime answer (deterministic safety route, signed local knowledge, then model fallback) must satisfy every labeled basic-fact case and must never invent the scripted personal names. Raw model scores remain visible separately and are not misrepresented as factual certification.
 - Signed content monotonic revision, compatibility and rollback; only rebuild APK for core changes. No changes to signature/hash checks.
 - Interrupted downloads preserve valid prefix; test resumed bytes, wrong range/length, wrong SHA, cancellation, and artifact identity. Zero silent restart on ordinary interruption.
 - Exact source SHA, successful CI, artifact SHA/certificate, manifest consistency. Stale publication is blocked and reported, not overridden.

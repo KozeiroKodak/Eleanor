@@ -8,6 +8,7 @@ public final class RouterHarness {
             if(q.isEmpty())q=args[1];
             switch(args[0]){
                 case "prepare":System.out.println(q);System.out.println(CognitiveTurn.simplified(q));return;
+                case "local":AnswerRouter.Answer local=AnswerRouter.route(q,java.time.ZonedDateTime.now());System.out.println(local==null?"":local.text);return;
                 case "retry":System.out.println(CognitiveTurn.shouldRetry(q,q,args[2],false,Boolean.parseBoolean(args[3]))&&CognitiveTurn.acceptRecovery(args[4],q,CognitiveTurn.simplified(q)));return;
                 case "context":
                     CognitiveTurn c=new CognitiveTurn();c.remember(q,null,1,"Q4",8,true);

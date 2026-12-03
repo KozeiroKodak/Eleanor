@@ -22,5 +22,7 @@ public class AnswerRouterTest {
     @Test public void clock(){assertEquals("Agora são 21:39.",a("que horas são?").text);assertTrue(a("que dia é hoje?").text.contains("1 de dezembro de 2026"));}
     @Test public void vision(){assertEquals("Limite de visão",a("o que você vê?").source);}
     @Test public void generic(){assertNull(a("Qual a capital do Brasil?"));}
+    @Test public void personalMemoryNeverInventsNames(){assertEquals("Memória local",a("Qual é o nome do meu vizinho?").source);assertTrue(a("O nome da minha cachorra?").text.contains("Não vou inventar"));}
+    @Test public void stableKnowledgeKeys(){assertEquals("qual e a capital do brasil",AnswerRouter.knowledgeKey("Eleonor, Qual é a capital do Brasil?!"));}
     @Test public void vocativeRouting(){assertEquals("O resultado é -783.",a("Eleonor, quanto é 200-983").text);assertEquals("Calculadora local",a("E Leonor, quanto é 2+3").source);assertNull(a("Quem é Eleanor?"));}
 }

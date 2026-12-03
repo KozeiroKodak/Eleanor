@@ -63,7 +63,7 @@ final class ModuleConfig {
         rate=number(s,"rate",.7,1.3);pitch=number(s,"pitch",.7,1.3);
         JSONObject k=m.getJSONObject("knowledge");keys(k,"version","entries");JSONArray list=k.getJSONArray("entries");if(list.length()>100)throw new JSONException("Conhecimento excede limite");
         Map<String,String> found=new HashMap<>();
-        for(int i=0;i<list.length();i++){JSONObject a=list.getJSONObject(i);keys(a,"question","answer");String q=AnswerRouter.normalize(string(a,"question",1,200));String answer=string(a,"answer",1,500);if(q.isEmpty()||found.put(q,answer)!=null)throw new JSONException("Pergunta duplicada");}
+        for(int i=0;i<list.length();i++){JSONObject a=list.getJSONObject(i);keys(a,"question","answer");String q=AnswerRouter.knowledgeKey(string(a,"question",1,200));String answer=string(a,"answer",1,500);if(q.isEmpty()||found.put(q,answer)!=null)throw new JSONException("Pergunta duplicada");}
         knowledge=Collections.unmodifiableMap(found);
     }
     static ModuleConfig parse(String json)throws JSONException{return new ModuleConfig(new JSONObject(json));}

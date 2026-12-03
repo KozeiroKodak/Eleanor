@@ -19,12 +19,16 @@ CASES=[
 ]
 def norm(s):
     return "".join(c for c in unicodedata.normalize("NFD",s.lower()) if unicodedata.category(c)!="Mn")
+def knowledge_key(s):
+    return re.sub(r"[?!.]+$","",re.sub(r"^(?:eleanor|eleonor|e leon[oa]r)[,!: ]+","",norm(s).strip())).strip()
 def java(*args):
     return subprocess.check_output(["java","-cp","/tmp/eleanor-cognition","io.github.kozeirokodak.eleanor.RouterHarness",*args],text=True).strip()
 
 def main():
     binary,model,kind=sys.argv[1:4]
     current=json.loads((ROOT/"modules/content.json").read_text())["modules"]["brain"]["prompt"]
+    entries=json.loads((ROOT/"modules/content.json").read_text())["modules"]["knowledge"]["entries"]
+    knowledge={knowledge_key(x["question"]):x["answer"] for x in entries}
     prepared=[java("prepare",q).splitlines() for q,_ in CASES]
     # Preserve the first input and test the exact simplified alternate independently.
     inputs=[x[0] for x in prepared]+[x[1] for x in prepared]
@@ -66,9 +70,18 @@ def main():
         chosen.append(final)
         print(json.dumps({"policy":"bounded_recovery","model":kind,"question":q,"first":first["answer"],"candidate":alternative["answer"],"answer":final["answer"],"recovered":recovered,"keyword_hit":final["keyword_hit"]},ensure_ascii=False))
     assert all(x["answer"].strip() for x in chosen), "bounded recovery returned an empty answer"
-    known=[x for x,(_,keys) in zip(chosen,CASES) if keys]
+    runtime=[]
+    for final,(q,keys) in zip(chosen,CASES):
+        local=java("local",q);answer=local or knowledge.get(knowledge_key(q)) or final["answer"]
+        hit=any(k in norm(answer) for k in keys) if keys else None
+        runtime.append({"question":q,"answer":answer,"source":"deterministic" if local else "signed_knowledge" if knowledge_key(q) in knowledge else "model","keyword_hit":hit})
+        print(json.dumps({"policy":"runtime_answer","model":kind,**runtime[-1]},ensure_ascii=False))
+    known=[x for x in runtime if x["keyword_hit"] is not None]
     hits=sum(bool(x["keyword_hit"]) for x in known)
-    required=(len(known)*7+9)//10
+    required=len(known)
     assert hits>=required, f"factual regression: {hits}/{len(known)} keyword-grounded answers; minimum {required}"
+    for x in runtime:
+        if x["question"] in ("Qual é o nome do meu vizinho?","Qual é o nome do meu cachorro?"):
+            assert "nao tenho" in norm(x["answer"]) and "inventar" in norm(x["answer"]), "personal name was invented"
     print(json.dumps({"model":kind,"policy":"bounded_recovery","keyword_hits":hits,"known_questions":len(known),"minimum_required":required,"empty_candidates":empty_count},ensure_ascii=False))
 if __name__=="__main__":main()

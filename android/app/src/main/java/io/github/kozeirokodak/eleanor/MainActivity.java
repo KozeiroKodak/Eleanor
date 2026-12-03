@@ -501,7 +501,7 @@ public final class MainActivity extends Activity {
         final boolean remember=cfg.memoryTurns>0;
         final String contextual=cognition.contextualize(original,routedStart,modelKey,cfg.revision,remember,spoken);
         AnswerRouter.Answer local=LanguagePolicy.portuguese(responseLanguage)?AnswerRouter.route(original,java.time.ZonedDateTime.now()):null;
-        if(local==null&&LanguagePolicy.portuguese(responseLanguage)){String known=cfg.knowledge.get(AnswerRouter.normalize(msg));if(known!=null)local=new AnswerRouter.Answer(known,"Conhecimento local assinado");}
+        if(local==null&&LanguagePolicy.portuguese(responseLanguage)){String known=cfg.knowledge.get(AnswerRouter.knowledgeKey(msg));if(known!=null)local=new AnswerRouter.Answer(known,"Conhecimento local assinado");}
         final SharedPreferences pluginPrefs=OnlineResearch.prefs(this);
         final boolean fresh=SearchPolicy.live(original,cfg.integrations.livePhrases);
         final boolean trustedLocal=local!=null&&java.util.Arrays.asList("Relógio do aparelho","Calculadora local","Identidade local","Limite de visão").contains(local.source);
