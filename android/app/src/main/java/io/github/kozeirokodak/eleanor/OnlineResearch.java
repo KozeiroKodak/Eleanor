@@ -23,6 +23,9 @@ final class OnlineResearch {
         return spec.generalEnabled&&allowed(p)&&enabled(p,"gemini")&&SupabaseSession.present(p)&&SearchPolicy.generalRemote(q)&&!SearchPolicy.live(q,spec.livePhrases);
     }
     static Result general(Context c,String q,IntegrationSpec spec,BooleanSupplier cancel){
+        return general(c,q,spec,cancel,LanguagePolicy.DEFAULT);
+    }
+    static Result general(Context c,String q,IntegrationSpec spec,BooleanSupplier cancel,String language){
         SharedPreferences p=prefs(c);
         if(!generalAllowed(p,spec,q))return Result.fail("Gemini","Geração direta indisponível: verifique o plugin, sessão e se a pergunta é pública e não exige pesquisa.");
         if(!network(c,p))return Result.fail("Gemini","Sem internet validada ou fora do Wi-Fi autorizado.");
@@ -30,7 +33,7 @@ final class OnlineResearch {
         try{
             if(stopped.getAsBoolean())return Result.fail("Gemini","Geração cancelada.");
             boolean automatic=auto(p)&&spec.auxiliaryEnabled;
-            JSONObject reply=SupabaseSession.call(p,new JSONObject().put("mode",automatic?"general_auto":"general").put("query",q),stopped);
+            JSONObject reply=SupabaseSession.call(p,new JSONObject().put("mode",automatic?"general_auto":"general").put("query",q).put("language",LanguagePolicy.orDefault(language)),stopped);
             if(automatic&&!auto(p))return Result.fail("Pesquisa","Autorização automática removida.");
             Result result=automatic&&"external_web".equals(reply.optString("research_kind"))?parseAuxiliary(reply):
                 automatic&&"search_failed".equals(reply.optString("answer_kind"))?Result.fail("Pesquisa","A consulta externa não retornou evidências verificáveis ("+limit(reply.optString("error"),100)+")."):parseGeneral(reply);
@@ -114,6 +117,9 @@ final class OnlineResearch {
         }finally{c.disconnect();}
     }
     static Result lookup(Context c,String question,IntegrationSpec spec,BooleanSupplier cancel){
+        return lookup(c,question,spec,cancel,LanguagePolicy.DEFAULT);
+    }
+    static Result lookup(Context c,String question,IntegrationSpec spec,BooleanSupplier cancel,String language){
         SharedPreferences p=prefs(c);
         if(!allowed(p)||SearchPolicy.sensitive(question)||SearchPolicy.query(question).trim().length()<3)return Result.fail("Pesquisa","Pesquisa não autorizada ou consulta possivelmente privada. Reformule apenas com o assunto público.");
         if(!network(c,p))return Result.fail("Pesquisa","Sem internet validada ou fora do Wi-Fi autorizado.");
@@ -131,7 +137,7 @@ final class OnlineResearch {
                         // No Google Search or extra plug-in toggle: send only public weather evidence
                         // to the already authorized Gemini synthesis route. Retain the raw forecast.
                         BooleanSupplier geminiStopped=()->weatherStopped.getAsBoolean()||!weatherToolAllowed(p,spec);
-                        Result summary=synthesize(q,hit,p,geminiStopped);
+                        Result summary=synthesize(q,hit,p,geminiStopped,language);
                         if(weatherStopped.getAsBoolean())return Result.fail("Open-Meteo","Pesquisa cancelada.");
                         if(summary!=hit&&summary.ok&&weatherToolAllowed(p,spec))return weatherWithSummary(hit,summary);
                         return new Result("Open-Meteo — ferramenta meteorológica","Gemini não concluiu a interpretação; seguem os dados da fonte:\n"+hit.text,hit.sources,"",true);
@@ -153,12 +159,12 @@ final class OnlineResearch {
                 else{
                     if(!SupabaseSession.present(p)){failures.append("Gemini: entre no Supabase. ");continue;}
                     BooleanSupplier geminiStopped=()->stopped.getAsBoolean()||!enabled(p,"gemini")||!SupabaseSession.present(p);
-                    hit=spec.auxiliaryEnabled?parseAuxiliary(SupabaseSession.call(p,new JSONObject().put("mode","research_multi").put("query",q),geminiStopped)):
-                        generalAllowed(p,spec,q)&&!SearchPolicy.explicit(question)?general(c,q,spec,geminiStopped):gemini(q,p,geminiStopped);
+                    hit=spec.auxiliaryEnabled?parseAuxiliary(SupabaseSession.call(p,new JSONObject().put("mode","research_multi").put("query",q).put("language",LanguagePolicy.orDefault(language)),geminiStopped)):
+                        generalAllowed(p,spec,q)&&!SearchPolicy.explicit(question)?general(c,q,spec,geminiStopped,language):gemini(q,p,geminiStopped,language);
                 }
                 if(stopped.getAsBoolean()||!enabled(p,id))break;
                 if(hit.ok){
-                    if(!"gemini".equals(id)&&p.getBoolean("prefer.gemini",false)&&enabled(p,"gemini")&&SupabaseSession.present(p)&&!stopped.getAsBoolean())return synthesize(q,hit,p,stopped);
+                    if(!"gemini".equals(id)&&p.getBoolean("prefer.gemini",false)&&enabled(p,"gemini")&&SupabaseSession.present(p)&&!stopped.getAsBoolean())return synthesize(q,hit,p,stopped,language);
                     return hit;
                 }failures.append(hit.provider).append(": ").append(hit.text).append(" ");
             }catch(Exception e){failures.append(id).append(": ").append("gemini".equals(id)?SupabaseSession.describe(e):error(e)).append(" ");}
@@ -249,12 +255,12 @@ final class OnlineResearch {
         }else{JSONObject d=data.getJSONObject("current");text=place+" — estimativa meteorológica às "+d.getString("time")+" (hora local): "+d.getDouble("temperature_2m")+" °C; umidade "+d.getDouble("relative_humidity_2m")+"%; precipitação "+d.getDouble("precipitation")+" mm; vento "+d.getDouble("wind_speed_10m")+" km/h.";}
         return new Result("Open-Meteo",text,url+"\nhttps://open-meteo.com/","",true);
     }
-    private static Result gemini(String q,SharedPreferences prefs,BooleanSupplier stop)throws Exception{
-        return parseGateway(SupabaseSession.call(prefs,new JSONObject().put("mode","research").put("query",q),stop));
+    private static Result gemini(String q,SharedPreferences prefs,BooleanSupplier stop,String language)throws Exception{
+        return parseGateway(SupabaseSession.call(prefs,new JSONObject().put("mode","research").put("query",q).put("language",LanguagePolicy.orDefault(language)),stop));
     }
-    private static Result synthesize(String q,Result source,SharedPreferences prefs,BooleanSupplier stop){
+    private static Result synthesize(String q,Result source,SharedPreferences prefs,BooleanSupplier stop,String language){
         try{
-            JSONObject j=SupabaseSession.call(prefs,new JSONObject().put("mode","synthesize").put("query",q).put("source",source.provider).put("evidence",limit(source.text,1400)),stop);
+            JSONObject j=SupabaseSession.call(prefs,new JSONObject().put("mode","synthesize").put("query",q).put("language",LanguagePolicy.orDefault(language)).put("source",source.provider).put("evidence",limit(source.text,1400)),stop);
             String answer=j.optString("answer").trim(),model=j.optString("model");
             if(stop.getAsBoolean()||!enabled(prefs,"gemini"))return source;
             if(answer.isEmpty()||answer.length()>4000||!model.matches("gemini-[A-Za-z0-9.-]{1,60}"))return source;

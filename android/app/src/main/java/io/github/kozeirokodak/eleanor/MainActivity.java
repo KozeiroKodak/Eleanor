@@ -593,7 +593,7 @@ public final class MainActivity extends Activity {
         WORK.execute(()->{
             if(!keepFor(0))try{NativeEngine.release();}catch(LinkageError ignored){}
             OnlineResearch.Result found;
-            try{found=directGeneral?OnlineResearch.general(this,question,config().integrations,()->cancelRequested||destroyed||!foreground):OnlineResearch.lookup(this,question,config().integrations,()->cancelRequested||destroyed||!foreground); }catch(Exception e){found=OnlineResearch.Result.fail("Pesquisa","Consulta não concluída.");}
+            try{found=directGeneral?OnlineResearch.general(this,question,config().integrations,()->cancelRequested||destroyed||!foreground,researchLanguage):OnlineResearch.lookup(this,question,config().integrations,()->cancelRequested||destroyed||!foreground,researchLanguage); }catch(Exception e){found=OnlineResearch.Result.fail("Pesquisa","Consulta não concluída.");}
             final long networkDone=android.os.SystemClock.elapsedRealtime();
             final String remoteTiming=found.timing;
             // A single bounded second pass, only after authenticated structured evidence.
