@@ -6,7 +6,7 @@ import java.nio.charset.StandardCharsets;
 // Session-local context. No disk, no weights, no learned facts, no hidden history.
 final class CognitiveTurn {
     private static final long TTL_MS=300000;
-    private static final Pattern VOCATIVE=Pattern.compile("(?iu)^(?:eleanor|eleonor|e leon[oa]r)(?:[,!:]+\\s*|\\s+(?=(?:o que|qual|quais|como|por que|quanto|quando|onde|quem|me diz|me diga|me fala|me fale|calcule|explique|vai|esta|está|você|voce)\\b))");
+    private static final Pattern VOCATIVE=Pattern.compile("(?iu)^(?:eleanor|eleonor|e leon[oa]r)(?:[,!:]+\\s*|\\s+(?=(?:o que|qual|quais|como|por que|quanto|quando|onde|quem|me diz|me diga|me fala|me fale|calcule|explique|vai|esta|está|você|voce|can|could|would|are|do|did|what|who|where|when|why|how|search|look up|research|investigate|hello|hi|puedes|como|cómo|que|qué|quien|quién|donde|dónde|busca|investiga|hola)\\b))");
     private static final Pattern FILLER=Pattern.compile("(?iu)^(?:me (?:diz|diga|fala|fale)(?: a[ií])?|por favor)[, :]+");
     private String previous="",verified="";
     private final java.util.ArrayDeque<String> dialogue=new java.util.ArrayDeque<>();

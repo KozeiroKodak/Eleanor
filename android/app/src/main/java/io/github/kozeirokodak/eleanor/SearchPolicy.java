@@ -3,10 +3,10 @@ import java.util.regex.*;
 final class SearchPolicy {
     private static String clean(String q){return CognitiveTurn.clean(q).replaceFirst("(?iu)^(?:eleanor|eleonor|e leon[oa]r)[,!: ]+(?=(?:pesquise|pesquisa|procure|busque|consulte|pesquisar|buscar)\\b)","").trim();}
     private static String norm(String q){return AnswerRouter.normalize(clean(q));}
-    static boolean explicit(String q){return norm(q).matches("^(?:por favor[, ]+)?(?:pesquise|pesquisa|procure|busque|consulte na internet|pesquisar|buscar|search|look up|research|investigate|busca|investiga)\\b.*");}
+    static boolean explicit(String q){return norm(q).matches("^(?:(?:por favor|please)[, ]+)?(?:pesquise|pesquisa|procure|busque|consulte na internet|pesquisar|buscar|search|look up|research|investigate|busca|investiga)\\b.*");}
     static boolean sensitive(String q){
         String s=norm(q);
-        return s.length()>320||s.matches("(?s).*\\b(?:my|our|password|passcode|secret|credential|credentials|private key|phone number|home address|reminder|schedule|send|install|publish|mi|mis|nuestro|nuestra|contrasena|secreto|credenciales|clave privada|direccion personal|recordatorio|agenda|enviar|instalar|ejecutar|borrar|meu|minha|meus|minhas|nosso|nossa|nossos|nossas|senha|segredo|token|credencial|cpf|cnpj|rg|pix|cartao|chave privada|api key|apikey|access key|endereco residencial|email|e-mail|telefone|supabase|github|eleonor|eleanor|me lembrar|lembrete|agende|execute|apague|instale)\\b.*")
+        return s.length()>320||s.matches("(?s).*\\b(?:my|our|password|passcode|secret|credential|credentials|private key|phone number|home address|reminder|schedule|send|install|execute|delete|publish|mi|mis|nuestro|nuestra|contrasena|secreto|credenciales|clave privada|direccion personal|recordatorio|agenda|enviar|instalar|ejecutar|borrar|meu|minha|meus|minhas|nosso|nossa|nossos|nossas|senha|segredo|token|credencial|cpf|cnpj|rg|pix|cartao|chave privada|api key|apikey|access key|endereco residencial|email|e-mail|telefone|supabase|github|eleonor|eleanor|me lembrar|lembrete|agende|execute|apague|instale)\\b.*")
             ||s.contains("@")||s.contains("://")||s.matches("(?s).*\\d{6,}.*")||s.matches("(?s).*(?:sk-|sb_secret_|ghp_|aiza|eyj)[A-Za-z0-9_-]{8,}.*");
     }
     static boolean weather(String q){
@@ -31,7 +31,7 @@ final class SearchPolicy {
         return weather(q)||s.matches("(?s).*\\b(?:today|yesterday|tomorrow|now|current|currently|latest|recent|news|live score|score|weather|forecast|price|still exists|still available|still open|still working|who is the president|who won|who is winning|how is the (?:game|match|traffic)|hoy|ayer|manana|ahora|actual|actualmente|noticias|ultimo|ultima|marcador|pronostico|clima|precio|sigue existiendo|sigue disponible|quien gano|como va el partido|hoje|ontem|agora|amanha|atual(?:mente)?|ultim[oa]s?|recentes?|cotacao|placar|previsao|neste momento)\\b.*");
     }
     static String query(String q){
-        String x=clean(q).replaceFirst("(?iu)^(?:por favor[, ]+)?(?:pesquise|pesquisa|procure|busque|consulte na internet|pesquisar|buscar|search|look up|research|investigate|busca|investiga)(?:\\s+(?:na internet|online|sobre|por|for|about))?\\s*[: ,]*","");
+        String x=clean(q).replaceFirst("(?iu)^(?:(?:por favor|please)[, ]+)?(?:pesquise|pesquisa|procure|busque|consulte na internet|pesquisar|buscar|search|look up|research|investigate|busca|investiga)(?:\\s+(?:na internet|online|sobre|por|for|about))?\\s*[: ,]*","");
         return x;
     }
     static boolean directGemini(String q){return CognitiveTurn.clean(q).matches("(?isu)^gemini\\s*[:,!]\\s*.+");}

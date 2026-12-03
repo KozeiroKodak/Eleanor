@@ -14,6 +14,12 @@ public class SearchPolicyHarness {
         check(SearchPolicy.city("Vai chover amanhã?","Curitiba, PR").equals("Curitiba, PR"),"default");
         check(SearchPolicy.city("Qual a previsão em Paris às 17:00?","Curitiba, PR").isEmpty(),"do not substitute default");
         check(SearchPolicy.live("notícias de hoje"),"live");
+        check(SearchPolicy.explicit("Eleonor please search for FastAPI") || SearchPolicy.explicit("Eleonor search for FastAPI"),"English public search");
+        check(SearchPolicy.explicit("Please search for FastAPI"),"English politeness");
+        check(SearchPolicy.query("Please search for FastAPI").equals("FastAPI"),"query without command");
+        check(!SearchPolicy.sensitive("Eleonor search for FastAPI"),"English vocative");
+        for(String q:new String[]{"Search my password","Search for delete credentials","Busca mi contraseña"})check(SearchPolicy.sensitive(q),"multilingual privacy: "+q);
+        for(String q:new String[]{"How is the game?","Latest weather forecast","Como va el partido?"})check(SearchPolicy.live(q)&&!SearchPolicy.generalRemote(q),"multilingual current: "+q);
         check(!SearchPolicy.weather("Qual o tempo de existência do universo?"),"duration not weather");
         check(!SearchPolicy.weather("Qual a previsão financeira?"),"financial prediction not weather");
         check(SearchPolicy.query("Pesquise").isEmpty(),"empty explicit query");

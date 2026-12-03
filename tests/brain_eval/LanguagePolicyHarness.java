@@ -9,6 +9,11 @@ public final class LanguagePolicyHarness {
         eq("es-ES",LanguagePolicy.output("¿Puedes responder en español?","es-ES"));
         eq("en-US",LanguagePolicy.output("What is Portuguese?","en-US"));
         eq("pt-BR",LanguagePolicy.input("Oi","","auto","pt-BR"));
+        eq("en-US",LanguagePolicy.input("Hello","","auto","pt-BR"));
+        eq("es-ES",LanguagePolicy.input("Hola","","auto","en-US"));
+        eq("fr-FR",LanguagePolicy.input("Bonjour","","auto","pt-BR"));
+        eq("pt-BR",LanguagePolicy.input("Obrigado","","auto","en-US"));
+        eq("can you hear me?",CognitiveTurn.clean("Eleonor can you hear me?"));
         eq("fr-FR",LanguagePolicy.output("Bonjour","fr-FR"));
         eq("en-US",LanguagePolicy.input("Hello","","en-US","pt-BR"));
         if(!TranscriptContext.hearingCheck("Eleonor, can you hear me?"))throw new AssertionError("English hearing check");

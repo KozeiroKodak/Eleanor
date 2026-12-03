@@ -48,6 +48,14 @@ final class LanguagePolicy {
         String[][] lex={{"pt-BR","voce","estou","esta","ouvindo","obrigado","bom","boa","tudo","quero","responda","como","qual","meu","minha","hoje","nao","sim"},
                         {"en-US","you","your","are","how","what","where","when","why","please","answer","respond","can","could","would","thanks","hello","good","morning","listening","hear","today","english","the"},
                         {"es-ES","hola","puedes","quieres","estoy","estas","gracias","buenos","dias","usted","quiero","escuchando","donde","espanol","respuesta","hablar","hoy"}};
+        // Exact common greetings carry enough evidence on their own; don't let a prior
+        // Portuguese turn force English "hello" or Spanish "hola" back to Portuguese.
+        String single=s.trim();
+        if(single.matches("hello|hi|hey|thanks|thank you|goodbye"))return "en-US";
+        if(single.matches("hola|gracias|adios"))return "es-ES";
+        if(single.matches("oi|ola|obrigado|obrigada|tchau"))return DEFAULT;
+        if(single.matches("bonjour|merci|bonsoir"))return "fr-FR";
+        if(single.matches("hallo|danke|guten tag"))return "de-DE";
         int best=0,second=0;String lang="";
         for(String[] a:lex){int n=0;for(int i=1;i<a.length;i++)if(s.contains(" "+a[i]+" "))n++;
             if(n>best){second=best;best=n;lang=a[0];}else second=Math.max(second,n);}

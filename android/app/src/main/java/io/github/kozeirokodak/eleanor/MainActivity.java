@@ -818,6 +818,8 @@ public final class MainActivity extends Activity {
     private void sendTranscript(String text){
         if(!robotOn)return;
         if(text.isEmpty()){robotStatus.setText("Transcrição vazia");hear.setEnabled(true);return;}
+        // A manually edited transcript can correct the language as well as the words.
+        if(LanguagePolicy.AUTO.equals(inputLanguage())){String corrected=LanguagePolicy.textHint(text);if(!corrected.isEmpty()&&!lastVoiceTrace.contains("Reconhecido: "+text+"\n"))lastSpokenLanguage=corrected;}
         turnLanguage=LanguagePolicy.output(text,lastSpokenLanguage);setVoiceLanguage();
         lastVoiceTrace="Enviado: "+text+"\nIdioma de resposta: "+turnLanguage+"\n"+lastVoiceTrace;renderVoiceTrace("");
         robotStatus.setText("Você: "+text);prompt.setText(text);inferMessage(text,true);
