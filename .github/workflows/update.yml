@@ -20,6 +20,12 @@ jobs:
           mkdir -p /tmp/eleanor-search
           javac -encoding UTF-8 -d /tmp/eleanor-search "$p/AnswerRouter.java" "$p/CognitiveTurn.java" "$p/SearchPolicy.java" tests/brain_eval/SearchPolicyHarness.java
           java -cp /tmp/eleanor-search io.github.kozeirokodak.eleanor.SearchPolicyHarness
+      - name: Simulate interrupted and resumed APK transfer
+        run: |
+          p=android/app/src/main/java/io/github/kozeirokodak/eleanor
+          mkdir -p /tmp/eleanor-ota-test
+          javac --add-modules jdk.httpserver -encoding UTF-8 -d /tmp/eleanor-ota-test "$p/OtaTransfer.java" tests/brain_eval/OtaResumeHarness.java
+          java --add-modules jdk.httpserver -cp /tmp/eleanor-ota-test io.github.kozeirokodak.eleanor.OtaResumeHarness
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x

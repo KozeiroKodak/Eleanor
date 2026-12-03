@@ -23,6 +23,7 @@ public final class MainActivity extends Activity {
     private OtaManifest pendingApk,permissionApk;
     private String pendingContent;
     private boolean manualOta,otaDialog,otaDownloading;
+    private volatile boolean otaPause;
     private String otaMessage="OTA: verificando ao abrir";
     private Button speechSelect,cameraSelect,faceSelect;
     private CheckBox audioFiltersSetting,bargeSetting,faceDiagnosticSetting;
@@ -118,7 +119,7 @@ public final class MainActivity extends Activity {
         homeOta=otaLabel(main);
         prompt=new EditText(this);prompt.setHint("Mensagem em português");prompt.setMinLines(2);main.addView(prompt);
         run=button(main,"Executar inferência offline",v->infer());
-        stop=button(main,"Cancelar inferência",v->{cancelRequested=true;try{NativeEngine.cancel();}catch(LinkageError ignored){}});
+        stop=button(main,"Cancelar inferência",v->{if(otaDownloading){otaPause=true;stop.setEnabled(false);otaMessage="OTA: pausando e salvando progresso...";renderOta();return;}cancelRequested=true;try{NativeEngine.cancel();}catch(LinkageError ignored){}});
         heading(main,"Resposta",18);
         result=new TextView(this);result.setTextIsSelectable(true);main.addView(result);
         homeUi=new UiRenderer(main,"home");home=scroll(main);
@@ -193,7 +194,7 @@ public final class MainActivity extends Activity {
     }
     private void renderOta(){
         String msg=otaMessage;
-        if(pendingApk!=null&&!otaDownloading)msg="OTA disponível: "+pendingApk.version+(robotOn?" — desligue Eleonor para instalar":" — toque para verificar/instalar")+(otaMessage.startsWith("OTA: erro")||otaMessage.startsWith("OTA: APK verificado")||permissionApk!=null?" | "+otaMessage:"");
+        if(pendingApk!=null&&!otaDownloading)msg="OTA disponível: "+pendingApk.version+(robotOn?" — desligue Eleonor para instalar":" — toque para verificar/instalar")+(otaMessage.startsWith("OTA: erro")||otaMessage.startsWith("OTA: pausado")||otaMessage.startsWith("OTA: APK verificado")||permissionApk!=null?" | "+otaMessage:"");
         if(pendingContent!=null&&robotOn)msg+=" | Conteúdo aguardando fim da sessão";
         if(homeOta!=null)homeOta.setText(msg);
         if(settingsOta!=null)settingsOta.setText(msg);
@@ -260,7 +261,7 @@ public final class MainActivity extends Activity {
         boolean ready=Models.file(dir,selected).isFile();
         status.setText("Versão "+installedVersion()+"\n"+(modules==null?"Conteúdo padrão":modules.label())+"\n"+selected.label+" | "+(ready?"Importado":"Importe o GGUF correspondente")+"\n"+ram()+"\nABI: "+String.join(", ",Build.SUPPORTED_ABIS)+"\n"+profile().label());
         import4.setEnabled(!busy); import8.setEnabled(!busy); importQwen.setEnabled(!busy); importCatalog.setEnabled(!busy); choose.setEnabled(!busy); run.setEnabled(!busy);
-        stop.setEnabled(inference);stop.setVisibility(inference?View.VISIBLE:View.GONE);
+        stop.setText(otaDownloading?"Pausar download OTA":"Cancelar inferência");stop.setEnabled(inference||(otaDownloading&&!otaPause));stop.setVisibility(inference||otaDownloading?View.VISIBLE:View.GONE);
         ota.setEnabled(!busy);power.setEnabled(!busy);voiceImport.setEnabled(!busy);whisperImport.setEnabled(!busy);
         revertModules.setEnabled(!busy);restoreModules.setEnabled(!busy);
         speechSelect.setEnabled(!busy);cameraSelect.setEnabled(!busy);faceSelect.setEnabled(!busy);
@@ -372,10 +373,15 @@ public final class MainActivity extends Activity {
         if(release==null){if(manual)maintenance(otaMessage);return;}
         if(!manual&&lastOtaNotice==release.code)return;
         lastOtaNotice=release.code;otaDialog=true;
-        AlertDialog d=new AlertDialog.Builder(this).setTitle("Atualização "+release.version+" disponível")
-            .setMessage("Baixar "+(release.size/1048576)+" MiB pelo aplicativo? Modelos e preferências serão preservados.")
-            .setNegativeButton("Depois",null)
-            .setPositiveButton("Baixar",(dialog,w)->downloadOta(new OtaUpdater(this),release)).create();
+        OtaUpdater updater=new OtaUpdater(this);long saved=updater.savedBytes(release);
+        String message=String.format(java.util.Locale.getDefault(),"APK: %.1f MiB\nSalvo: %.1f MiB (%d%%)\nRestante: %.1f MiB\nModelos e preferências serão preservados.",release.size/1048576d,saved/1048576d,100*saved/release.size,(release.size-saved)/1048576d);
+        AlertDialog.Builder builder=new AlertDialog.Builder(this).setTitle("Atualização "+release.version+" disponível")
+            .setMessage(message).setNegativeButton("Depois",null)
+            .setPositiveButton(saved>0?"Retomar":"Baixar",(dialog,w)->downloadOta(updater,release));
+        if(saved>0)builder.setNeutralButton("Descartar",(dialog,w)->new AlertDialog.Builder(this).setTitle("Descartar download parcial?")
+            .setMessage("Os dados já baixados serão perdidos. Só prossiga se quiser começar novamente.")
+            .setNegativeButton("Manter",null).setPositiveButton("Descartar",(d2,w2)->{try{updater.discard(release);otaMessage="OTA: parcial descartado";lastOtaNotice=0;renderOta();}catch(Exception e){maintenance(e.getMessage());}}).show());
+        AlertDialog d=builder.create();
         d.setOnDismissListener(dialog->otaDialog=false);d.show();
     }
     private void downloadOta(OtaUpdater updater,OtaManifest release){
@@ -386,17 +392,19 @@ public final class MainActivity extends Activity {
             catch(Exception e){permissionApk=null;otaMessage="OTA: erro — "+e.getMessage();renderOta();}
             return;
         }
-        busy=true;otaDownloading=true;refresh();stop.setEnabled(false);otaMessage="OTA: baixando e verificando APK...";renderOta();
+        busy=true;otaDownloading=true;otaPause=false;refresh();otaMessage="OTA: baixando e verificando APK...";renderOta();
         WORK.execute(()->{
             try{
-                File apk=updater.download(release,(done,total)->runOnUiThread(()->{if(!destroyed&&otaDownloading){otaMessage="OTA: download "+(100*done/total)+"%";renderOta();}}));
+                File apk=updater.download(release,(done,total)->runOnUiThread(()->{if(!destroyed&&otaDownloading&&!otaPause){otaMessage=String.format(java.util.Locale.getDefault(),"OTA: %d%% · %.1f/%.1f MiB",100*done/total,done/1048576d,total/1048576d);renderOta();}}),()->otaPause||destroyed);
                 runOnUiThread(()->{
                     if(destroyed)return;
                     busy=false;otaDownloading=false;otaMessage="OTA: APK verificado. Confirme a instalação.";renderOta();refresh();
                     if(!foreground){maintenance("APK pronto. Abra a OTA para instalar.");return;}
                     try{updater.install(apk);}catch(Exception e){otaMessage="OTA: erro — instalação: "+e.getMessage();renderOta();}
                 });
-            }catch(Exception e){runOnUiThread(()->{if(destroyed)return;busy=false;otaDownloading=false;lastOtaNotice=0;otaMessage="OTA: erro — "+e.getMessage();renderOta();refresh();});}
+            }catch(Exception e){long saved=updater.savedBytes(release);runOnUiThread(()->{if(destroyed)return;busy=false;otaDownloading=false;otaPause=false;
+                // Do not reopen a dialog/restart automatically after a failed or paused transfer.
+                lastOtaNotice=release.code;otaMessage=String.format(java.util.Locale.getDefault(),"OTA: %s — %s | %.1f MiB salvos (%d%%). Toque para retomar.",e instanceof OtaTransfer.Paused?"pausado":"erro",e.getMessage(),saved/1048576d,100*saved/release.size);renderOta();refresh();});}
         });
     }
     private void infer(){inferMessage(prompt.getText().toString().trim(),false);}
@@ -757,6 +765,7 @@ public final class MainActivity extends Activity {
         }
     }
     @Override protected void onDestroy(){
+        otaPause=true;
         if(searchSuggestionsDialog!=null)searchSuggestionsDialog.dismiss();
         if(robotOn)disableRobot();destroyed=true; cancelRequested=true; endSampling(); handler.removeCallbacks(idleRelease); releaseLater();
         if(busy){try{NativeEngine.cancel();}catch(LinkageError ignored){}}

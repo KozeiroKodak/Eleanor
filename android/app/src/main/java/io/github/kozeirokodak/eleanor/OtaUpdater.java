@@ -13,9 +13,11 @@ import java.security.MessageDigest;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.util.Locale;
+import java.util.function.BooleanSupplier;
 
 final class OtaUpdater {
     private final Activity activity;
+    private static final Object DOWNLOAD_LOCK=new Object();
     OtaUpdater(Activity activity){this.activity=activity;}
     private static String hex(byte[] data){
         StringBuilder b=new StringBuilder();
@@ -40,21 +42,24 @@ final class OtaUpdater {
         return manifest?("raw.githubusercontent.com".equals(host)||"api.github.com".equals(host)):
             "github.com".equals(host)||"release-assets.githubusercontent.com".equals(host)||"objects.githubusercontent.com".equals(host);
     }
-    private static HttpURLConnection open(String address,boolean manifest,boolean manual) throws Exception {
+    private static HttpURLConnection open(String address,boolean manifest,boolean manual) throws Exception {return open(address,manifest,manual,0);}
+    private static HttpURLConnection open(String address,boolean manifest,boolean manual,long offset) throws Exception {
         URL url=new URL(address);
         for(int i=0;i<5;i++){
             OtaManifest.require(allowed(url,manifest),"Redirecionamento OTA não autorizado");
             HttpURLConnection c=(HttpURLConnection)url.openConnection();
             c.setConnectTimeout(manifest&&!manual?8000:15000); c.setReadTimeout(manifest&&!manual?12000:30000); c.setInstanceFollowRedirects(false);
             c.setRequestProperty("Accept-Encoding","identity");
+            if(!manifest&&offset>0)c.setRequestProperty("Range","bytes="+offset+"-");
             if(manifest&&"api.github.com".equals(url.getHost()))c.setRequestProperty("Accept","application/vnd.github.raw+json");
             if(manifest){c.setUseCaches(false);c.setRequestProperty("Cache-Control","no-cache, no-store, max-age=0");c.setRequestProperty("Pragma","no-cache");}
-            int status=c.getResponseCode();
+            int status;try{status=c.getResponseCode();}catch(Exception ex){c.disconnect();throw ex;}
             if(status>=300&&status<400){
                 String loc=c.getHeaderField("Location"); c.disconnect();
                 OtaManifest.require(loc!=null,"Redirecionamento incompleto"); url=new URL(url,loc); continue;
             }
-            if(status!=200){c.disconnect();throw new IOException("Servidor OTA: HTTP "+status);}
+            if(manifest&&status!=200){c.disconnect();throw new IOException("Servidor OTA: HTTP "+status);}
+            // APK status and headers are validated before the body is opened by OtaTransfer.
             return c;
         }
         throw new IOException("Muitos redirecionamentos OTA");
@@ -91,38 +96,43 @@ final class OtaUpdater {
         OtaManifest.require(r.cert.equals(cert(apk))&&cert(installed).equals(cert(apk)),"Assinatura incompatível");
     }
     private boolean cached(File file,OtaManifest r)throws Exception{
-        if(!file.isFile()||file.length()!=r.size)return false;
-        MessageDigest d=MessageDigest.getInstance("SHA-256");
-        try(InputStream in=new FileInputStream(file)){byte[] b=new byte[65536];int n;while((n=in.read(b))!=-1)d.update(b,0,n);}
-        if(!hex(d.digest()).equals(r.sha))return false;
+        if(!OtaTransfer.shaMatches(file,r.size,r.sha))return false;
         verifyIdentity(file,r);return true;
     }
-    File download(OtaManifest r,Progress progress) throws Exception {
-        File dir=new File(activity.getCacheDir(),"ota");
-        if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException("Pasta OTA indisponível");
-        File dest=new File(dir,"eleanor.apk");
-        if(cached(dest,r)){progress.update(r.size,r.size);return dest;}
-        if(dest.exists()&&!dest.delete())throw new IOException("Não foi possível limpar APK anterior");
-        OtaManifest.require(dir.getUsableSpace()>r.size+16L*1024*1024,"Armazenamento insuficiente para OTA");
-        File temp=File.createTempFile("update-",".apk",dir);
-        try{
-            MessageDigest sha=MessageDigest.getInstance("SHA-256");long total=0,last=0;
-            HttpURLConnection c=open(r.url,false,true);
-            try(InputStream in=c.getInputStream();FileOutputStream out=new FileOutputStream(temp)){
-                byte[] buf=new byte[65536];int n;
-                while((n=in.read(buf))!=-1){
-                    total+=n;
-                    OtaManifest.require(total<=r.size,"APK maior que o manifesto");
-                    sha.update(buf,0,n);out.write(buf,0,n);
-                    long now=android.os.SystemClock.elapsedRealtime();if(now-last>=500||total==r.size){last=now;progress.update(total,r.size);}
+    private File root(){return new File(activity.getFilesDir(),"ota");}
+    private File partial(OtaManifest r){return new File(new File(root(),"partial"),r.code+"-"+r.sha+"-"+r.size+".part");}
+    long savedBytes(OtaManifest r){
+        File p=partial(r);
+        if(p.isFile()&&p.length()<=r.size)return p.length();
+        return 0;
+    }
+    // Discard is an explicit action for this exact artifact only.
+    void discard(OtaManifest r)throws IOException{
+        synchronized(DOWNLOAD_LOCK){File p=partial(r);if(p.exists()&&!p.delete())throw new IOException("Não foi possível descartar o parcial");}
+    }
+    File download(OtaManifest r,Progress progress,BooleanSupplier stop) throws Exception {
+        synchronized(DOWNLOAD_LOCK){
+            File part=partial(r),dir=part.getParentFile(),ready=new File(root(),"ready");
+            if((!dir.isDirectory()&&!dir.mkdirs())||(!ready.isDirectory()&&!ready.mkdirs()))throw new IOException("Pasta OTA indisponível");
+            File dest=new File(ready,"eleanor.apk");
+            if(cached(dest,r)){progress.update(r.size,r.size);return dest;}
+            if(part.length()>r.size)throw new OtaTransfer.Rejected("Parcial inválido. Descarte explicitamente para iniciar de novo.");
+            // The user selected this newer release. Keep its exact partial; reclaim superseded partials.
+            File[] old=dir.listFiles();if(old!=null)for(File x:old){
+                if(!x.equals(part)&&x.isFile()&&x.getName().matches("[0-9]+-[a-f0-9]{64}-[0-9]+\\.part")){
+                    try{long previous=Long.parseLong(x.getName().substring(0,x.getName().indexOf('-')));if(previous<r.code)x.delete();}catch(NumberFormatException ignored){}
                 }
-                out.getFD().sync();
-            }finally{c.disconnect();}
-            OtaManifest.require(total==r.size&&hex(sha.digest()).equals(r.sha),"Integridade do APK inválida");
-            verifyIdentity(temp,r);
-            Files.move(temp.toPath(),dest.toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
+            }
+            if(dest.exists()&&!dest.delete())throw new IOException("Não foi possível limpar APK anterior");
+            OtaManifest.require(dir.getUsableSpace()>r.size-part.length()+16L*1024*1024,"Armazenamento insuficiente para o restante da OTA");
+            OtaTransfer.transfer(part,r.size,offset->open(r.url,false,true,offset),progress::update,stop,3,2000);
+            if(stop.getAsBoolean())throw new OtaTransfer.Paused("Download pausado");
+            // Verify all bytes, including the old prefix, never only the resumed tail.
+            if(!OtaTransfer.shaMatches(part,r.size,r.sha))throw new OtaTransfer.Rejected("SHA-256 inválido. APK não instalado; descarte o parcial explicitamente.");
+            verifyIdentity(part,r);
+            Files.move(part.toPath(),dest.toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
             return dest;
-        }finally{if(temp.exists())temp.delete();}
+        }
     }
     void install(File apk){
         if(!activity.getPackageManager().canRequestPackageInstalls()){

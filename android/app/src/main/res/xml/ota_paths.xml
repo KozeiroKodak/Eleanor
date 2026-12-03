@@ -1,1 +1,1 @@
-<paths xmlns:android="http://schemas.android.com/apk/res/android"><cache-path name="ota" path="ota/"/></paths>
+<paths xmlns:android="http://schemas.android.com/apk/res/android"><files-path name="ota_ready" path="ota/ready/"/></paths>
