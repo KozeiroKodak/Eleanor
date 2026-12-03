@@ -24,15 +24,14 @@ def java(*args):
 
 def main():
     binary,model,kind=sys.argv[1:4]
-    previous="Responda em português brasileiro. Seja breve e precisa. Não invente fatos; se não souber, diga. Só se apresente se perguntarem."
     current=json.loads((ROOT/"modules/content.json").read_text())["modules"]["brain"]["prompt"]
-    assert previous==current, "format comparison must hold policy constant"
     prepared=[java("prepare",q).splitlines() for q,_ in CASES]
     # Preserve the first input and test the exact simplified alternate independently.
     inputs=[x[0] for x in prepared]+[x[1] for x in prepared]
     with tempfile.TemporaryDirectory() as tmp:
         p=pathlib.Path(tmp)
-        (p/"policy").write_text(previous+"\n"+current+"\n")
+        # Both passes use the exact signed policy; only the Gemma input format changes.
+        (p/"policy").write_text(current+"\n"+current+"\n")
         (p/"questions").write_text("\n".join(inputs)+"\n")
         run=subprocess.run([binary,model,kind,str(p/"policy"),str(p/"questions")],stdout=subprocess.PIPE,text=True,check=True)
     records=[]

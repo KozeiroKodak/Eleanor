@@ -31,3 +31,5 @@ class FoundationTests(unittest.TestCase):
         workflow = (ROOT / ".github/workflows/brain-eval.yml").read_text()
         for source in ('"$p/AnswerRouter.java"', '"$p/CognitiveTurn.java"', '"$p/SearchPolicy.java"'):
             self.assertIn(source, workflow)
+        evaluation = (ROOT / "tests/brain_eval/evaluate.py").read_text()
+        self.assertIn('(p/"policy").write_text(current+"\\n"+current+"\\n")', evaluation)
