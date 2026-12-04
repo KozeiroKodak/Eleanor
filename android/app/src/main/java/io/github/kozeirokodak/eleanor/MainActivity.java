@@ -89,6 +89,7 @@ public final class MainActivity extends Activity {
     private boolean autoOtaInFlight;
     private long otaBackoffMs=0;
     private ModuleStore modules;
+    private OtaExpressStateStore express;
     private String persistenceNotice="";
     private final CognitiveTurn cognition=new CognitiveTurn();
     private final SessionContext sessionContext=new SessionContext();
@@ -127,7 +128,7 @@ public final class MainActivity extends Activity {
         try{PersistenceGuard.Report protectedData=PersistenceGuard.prepare(this);knowledgeStore=new KnowledgeStore(this);if(protectedData.created)persistenceNotice="Dados persistentes protegidos antes da migração OTA Express.";}
         catch(Exception e){persistenceNotice="Proteção de dados bloqueou a migração local; nenhum aprendizado foi alterado.";android.util.Log.e("EleanorData","Migração bloqueada",e);}
         try{modules=new ModuleStore(this);}catch(Exception e){android.util.Log.w("EleanorOTA","Módulos indisponíveis",e);}
-        try{new OtaExpressStateStore(this).bootstrapLegacy(this,modules==null?0:modules.config().revision);}
+        try{express=new OtaExpressStateStore(this);express.bootstrapLegacy(this,modules==null?0:modules.config().revision);}
         catch(Exception e){persistenceNotice=(persistenceNotice.isEmpty()?"":persistenceNotice+" ")+"Canais Express permanecem desativados por segurança.";android.util.Log.w("EleanorOTA","Ledger Express indisponível",e);}
         bindModelCatalog();autoBrain=getPreferences(0).getBoolean("autoBrain",true);
         if(state!=null){pendingModelId=state.getString("pendingModelId","");pendingModelSha=state.getString("pendingModelSha","");pendingSpeechId=state.getString("pendingSpeechId","");pendingSpeechSha=state.getString("pendingSpeechSha","");}
@@ -149,6 +150,7 @@ public final class MainActivity extends Activity {
         LinearLayout settingsHeader=page();settingsHeader.setPadding(dp(16),dp(16),dp(16),0);
         heading(settingsHeader,"Configurações",23);
         button(settingsHeader,"Voltar ao laboratório",v->showHome());
+        button(settingsHeader,"Canal de atualização",v->selectOtaChannel());
         settingsOta=otaLabel(settingsHeader);
         settingsFeedback=new TextView(this);settingsFeedback.setTextIsSelectable(true);settingsFeedback.setVisibility(View.GONE);
         settingsFeedback.setMaxLines(4);settingsFeedback.setEllipsize(android.text.TextUtils.TruncateAt.END);settingsHeader.addView(settingsFeedback);
@@ -259,6 +261,11 @@ public final class MainActivity extends Activity {
     private void showHome(){
         settingsOpen=false;settings.setVisibility(View.GONE);home.setVisibility(View.VISIBLE);refresh();
     }
+    private String otaChannelLabel(){if(express==null)return "indisponível";String selected=express.selected(),label=OtaExpressLedger.PREVIEW.equals(selected)?"Preview":OtaExpressLedger.OFFICIAL.equals(selected)?"Oficial":"Legacy alpha";return label+(selected.equals(express.effectiveChannel())?"":" (preparado; ponte inativa)");}
+    private void selectOtaChannel(){
+        if(express==null||busy||robotOn){maintenance("Seleção de canal indisponível.");return;}String[] ids={OtaExpressLedger.LEGACY,OtaExpressLedger.PREVIEW,OtaExpressLedger.OFFICIAL},labels={"Legacy alpha — ativo","Preview — preparado, ponte inativa","Oficial — preparado, ponte inativa"};int selected=java.util.Arrays.asList(ids).indexOf(express.selected());
+        new AlertDialog.Builder(this).setTitle("Canal de atualização").setSingleChoiceItems(labels,Math.max(0,selected),(d,w)->{try{express.select(this,ids[w]);lastOtaNotice=0;pendingApk=null;maintenance("Canal selecionado: "+otaChannelLabel()+". Dados e credenciais preservados.");refresh();}catch(Exception e){maintenance("Canal não alterado: "+e.getMessage());}d.dismiss();}).setNegativeButton("Cancelar",null).show();
+    }
     @Override protected void onSaveInstanceState(Bundle state){
         super.onSaveInstanceState(state);state.putBoolean("settingsOpen",settingsOpen&&!robotOn);state.putString("pendingModelId",pendingModelId);state.putString("pendingModelSha",pendingModelSha);state.putString("pendingSpeechId",pendingSpeechId);state.putString("pendingSpeechSha",pendingSpeechSha);
         state.putString("promptText",boundedState(prompt==null?null:prompt.getText(),4096));state.putString("resultText",boundedState(result==null?null:result.getText(),8192));
@@ -329,7 +336,7 @@ public final class MainActivity extends Activity {
         StringBuilder engines=new StringBuilder();for(Models.Quant q:config().modelCatalog.models()){
             File file=Models.file(dir,q);engines.append("\n").append(q.label).append(": ").append(!file.isFile()?"não importado":NativeEngine.isResident(file.getAbsolutePath())?"residente":"standby (arquivo)");
         }
-        status.setText("Versão "+installedVersion()+"\n"+(modules==null?"Conteúdo padrão":modules.label())+"\n"+selected.label+" | "+(ready?"Importado":"Importe o GGUF correspondente")+"\n"+ram()+"\nABI: "+String.join(", ",Build.SUPPORTED_ABIS)+"\n"+profile().label()+"\n"+lastBrainReason+" | Perfil "+sessionMode()+" | "+(NativeEngine.resident().isEmpty()?"Standby":"Residentes: "+NativeEngine.residentCount()+" · "+new File(NativeEngine.resident()).getName())+engines);
+        status.setText("Versão "+installedVersion()+"\n"+(modules==null?"Conteúdo padrão":modules.label())+"\nCanal OTA: "+otaChannelLabel()+"\n"+selected.label+" | "+(ready?"Importado":"Importe o GGUF correspondente")+"\n"+ram()+"\nABI: "+String.join(", ",Build.SUPPORTED_ABIS)+"\n"+profile().label()+"\n"+lastBrainReason+" | Perfil "+sessionMode()+" | "+(NativeEngine.resident().isEmpty()?"Standby":"Residentes: "+NativeEngine.residentCount()+" · "+new File(NativeEngine.resident()).getName())+engines);
         import4.setEnabled(!busy); import8.setEnabled(!busy); importQwen.setEnabled(!busy); importCatalog.setEnabled(!busy); choose.setEnabled(!busy); run.setEnabled(!busy);
         stop.setText(otaDownloading?"Pausar download OTA":"Cancelar inferência");stop.setEnabled(inference||(otaDownloading&&!otaPause));stop.setVisibility(inference||otaDownloading?View.VISIBLE:View.GONE);
         ota.setEnabled(!busy);power.setEnabled(!busy);voiceImport.setEnabled(!busy);whisperImport.setEnabled(!busy);
@@ -421,7 +428,7 @@ public final class MainActivity extends Activity {
         OtaUpdater updater=new OtaUpdater(this);
         OTA_CHECK.execute(()->{
             OtaManifest found=null;String content=null,apkError=null,contentError=null;
-            try{found=updater.check(manual);}catch(Exception e){apkError=e.toString();android.util.Log.w("EleanorOTA","APK",e);}
+            try{found=updater.check(manual,express,config().revision);}catch(Exception e){apkError=e.toString();android.util.Log.w("EleanorOTA","APK",e);}
             try{if(modules!=null)content=modules.fetch(manual);}catch(Exception e){contentError=e.toString();android.util.Log.w("EleanorOTA","Módulos",e);}
             final OtaManifest release=found;final String envelope=content,ae=apkError,ce=contentError;
             runOnUiThread(()->{

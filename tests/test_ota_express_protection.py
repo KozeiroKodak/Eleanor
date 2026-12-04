@@ -27,15 +27,30 @@ class OtaExpressProtectionTests(unittest.TestCase):
         self.assertIn("claimTombstone",knowledge)
         self.assertIn("if(blocked(db,id,a.claim))return false",knowledge)
 
-    def test_channels_are_inactive_and_monotonic(self):
+    def test_channels_are_separate_and_public_bridge_is_inactive(self):
         ledger=(JAVA/"OtaExpressLedger.java").read_text()
         store=(JAVA/"OtaExpressStateStore.java").read_text()
         self.assertIn('PREVIEW="preview",OFFICIAL="official"',ledger)
-        self.assertIn("candidate.sequence<=globalSequence",ledger)
-        self.assertIn("preview.apkSha",ledger)
+        self.assertIn("candidate.sequence<existing.sequence",ledger)
+        self.assertIn("stageOfficial",ledger)
+        self.assertIn("high_water",ledger)
+        self.assertIn("TRANSITION_BRIDGE=false",store)
+        self.assertIn("selected_channel",store)
+        self.assertIn("MAX_HISTORY",store)
         self.assertIn("AtomicFile",store)
         for forbidden in ["HttpURLConnection", "DownloadManager", "startActivity", "PackageInstaller"]:
             self.assertNotIn(forbidden,ledger+store)
+
+    def test_express_identity_is_signed_and_legacy_remains_active(self):
+        express=(JAVA/"OtaExpressManifest.java").read_text();updater=(JAVA/"OtaUpdater.java").read_text()
+        for required in ["SHA256withRSA","dependencies_sha256","core_schema","runtime_schema","modules_revision","expires_at_epoch"]:self.assertIn(required,express)
+        self.assertIn("effectiveChannel",updater)
+
+    def test_modular_contract_is_declarative_and_does_not_bump_apk(self):
+        contract=(JAVA/"ModuleContract.java").read_text();envelope=(JAVA/"ModuleEnvelope.java").read_text();gradle=(ROOT/"android/app/build.gradle").read_text()
+        for required in ["sha256","depends","requireFresh","rejectCycles"]:self.assertIn(required,contract)
+        self.assertIn("verifyStored",envelope)
+        self.assertIn("versionCode 36",gradle)
 
     def test_legacy_ota_contract_remains_unchanged(self):
         manifest=(JAVA/"OtaManifest.java").read_text()

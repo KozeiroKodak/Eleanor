@@ -19,6 +19,18 @@ class ContentTests(unittest.TestCase):
         d=copy.deepcopy(self.data);d["revision"]+=1;d["modules"]["eyes"]["color"]="#ffffff"
         with self.assertRaises(ValueError):m["upgrade"](self.data,d)
         d["modules"]["eyes"]["version"]+=1;m["upgrade"](self.data,d)
+    def contracted(self):
+        d=copy.deepcopy(self.data);d["schema"]=2;d["revision"]+=1;d["min_core"]=36;d["modules"]["brain"]["version"]+=1;d["modules"]["brain"]["prompt"]+=" Seja segura."
+        entries={name:{"sha256":m["module_hash"](value),"depends":{}} for name,value in d["modules"].items()}
+        d["contract"]={"issued_at_epoch":1700000000000,"expires_at_epoch":1700000060000,"base_revision":self.data["revision"],"modules":entries};return d
+    def test_declarative_contract_hash_dependency_and_base(self):
+        d=self.contracted();m["upgrade"](self.data,d)
+        bad=copy.deepcopy(d);bad["contract"]["modules"]["brain"]["sha256"]="a"*64
+        with self.assertRaises(ValueError):m["validate"](bad)
+        bad=copy.deepcopy(d);bad["contract"]["modules"]["brain"]["depends"]={"runtime":bad["modules"]["runtime"]["version"]};bad["contract"]["modules"]["runtime"]["depends"]={"brain":bad["modules"]["brain"]["version"]}
+        with self.assertRaises(ValueError):m["validate"](bad)
+        bad=copy.deepcopy(d);bad["contract"]["base_revision"]-=1
+        with self.assertRaises(ValueError):m["upgrade"](self.data,bad)
     def test_duplicate(self):
         d=copy.deepcopy(self.data);d["modules"]["knowledge"]["entries"]=[{"question":"Olá","answer":"Oi"},{"question":"ola","answer":"Oi"}]
         with self.assertRaises(ValueError):m["validate"](d)

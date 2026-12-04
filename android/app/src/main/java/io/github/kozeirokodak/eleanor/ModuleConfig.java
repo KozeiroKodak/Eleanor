@@ -10,10 +10,11 @@ final class ModuleConfig {
     final boolean audioFilters;
     final VisionPerformance performance;
     final int blinkMs,holdMs,color,intervalMs,faceHoldMs,alternateMs,listenMs,startSilenceMs,endSilenceMs,whisperThreadsMax;
-    final Map<String,String> knowledge;final JSONObject data;final UiSpec ui;final RuntimeSpec runtime;final IntegrationSpec integrations;final ModelCatalog modelCatalog;
+    final Map<String,String> knowledge;final JSONObject data;final UiSpec ui;final RuntimeSpec runtime;final IntegrationSpec integrations;final ModelCatalog modelCatalog;final ModuleContract contract;
     private ModuleConfig(JSONObject d)throws JSONException{
-        data=d;keys(d,"schema","revision","min_core","modules");integer(d,"schema",1,1);
+        data=d;int schema=integer(d,"schema",1,2);if(schema==1)keys(d,"schema","revision","min_core","modules");else keys(d,"schema","revision","min_core","modules","contract");
         revision=integer(d,"revision",0,2100000000);minCore=integer(d,"min_core",6,2100000000);
+        if(schema==2&&minCore<36)throw new JSONException("Contrato modular requer core 36");
         JSONObject m=d.getJSONObject("modules");
         List<String> names=new ArrayList<>(Arrays.asList(IDS));
         if(m.has("ui")){if(minCore<13)throw new JSONException("UI requer core 13");names.add("ui");int uv=integer(m.getJSONObject("ui"),"version",1,2100000000);if(uv>=2&&minCore<15)throw new JSONException("UI v2 requer core 15");if(uv>=3&&minCore<19)throw new JSONException("UI v3 requer core 19");ui=new UiSpec(m.getJSONObject("ui"));}
@@ -65,6 +66,7 @@ final class ModuleConfig {
         Map<String,String> found=new HashMap<>();
         for(int i=0;i<list.length();i++){JSONObject a=list.getJSONObject(i);keys(a,"question","answer");String q=AnswerRouter.knowledgeKey(string(a,"question",1,200));String answer=string(a,"answer",1,500);if(q.isEmpty()||found.put(q,answer)!=null)throw new JSONException("Pergunta duplicada");}
         knowledge=Collections.unmodifiableMap(found);
+        try{contract=schema==2?new ModuleContract(d.getJSONObject("contract"),this):null;}catch(JSONException e){throw e;}catch(Exception e){throw new JSONException("Contrato modular inválido: "+e.getMessage());}
     }
     static ModuleConfig parse(String json)throws JSONException{return new ModuleConfig(new JSONObject(json));}
     static ModuleConfig defaults(){try{return parse(DEFAULT_JSON);}catch(JSONException ex){throw new IllegalStateException(ex);}}
@@ -76,9 +78,11 @@ final class ModuleConfig {
     long version(String id)throws JSONException{JSONObject m=data.getJSONObject("modules");return ("ui".equals(id)||"runtime".equals(id)||"integrations".equals(id)||"catalog".equals(id))&&!m.has(id)?0:m.getJSONObject(id).getLong("version");}
     void validateUpgrade(ModuleConfig next)throws JSONException{
         if(next.revision<=revision||next.minCore<minCore)throw new JSONException("Revisão incompatível");
+        if(next.contract!=null&&next.contract.baseRevision!=revision)throw new JSONException("Base modular incompatível");
         for(String id:new String[]{"ui","runtime","integrations","catalog"})if(version(id)>next.version(id)||(version(id)>0&&version(id)==next.version(id)&&!same(data.getJSONObject("modules").getJSONObject(id),next.data.getJSONObject("modules").getJSONObject(id))))throw new JSONException("Revisão inválida "+id);
         for(String id:IDS){long a=version(id),b=next.version(id);if(b<a)throw new JSONException("Downgrade "+id);if(b==a&&!same(data.getJSONObject("modules").getJSONObject(id),next.data.getJSONObject("modules").getJSONObject(id)))throw new JSONException("Versão não incrementada: "+id);}
     }
+    Set<String> changedModules(ModuleConfig next)throws JSONException{LinkedHashSet<String> changed=new LinkedHashSet<>();JSONObject a=data.getJSONObject("modules"),b=next.data.getJSONObject("modules");Iterator<String> it=b.keys();while(it.hasNext()){String id=it.next();if(!a.has(id)||!same(a.get(id),b.get(id)))changed.add(id);}return Collections.unmodifiableSet(changed);}
     private static boolean same(Object a,Object b)throws JSONException{
         if(a instanceof JSONObject&&b instanceof JSONObject){JSONObject x=(JSONObject)a,y=(JSONObject)b;if(x.length()!=y.length())return false;Iterator<String> it=x.keys();while(it.hasNext()){String k=it.next();if(!y.has(k)||!same(x.get(k),y.get(k)))return false;}return true;}
         if(a instanceof JSONArray&&b instanceof JSONArray){JSONArray x=(JSONArray)a,y=(JSONArray)b;if(x.length()!=y.length())return false;for(int i=0;i<x.length();i++)if(!same(x.get(i),y.get(i)))return false;return true;}

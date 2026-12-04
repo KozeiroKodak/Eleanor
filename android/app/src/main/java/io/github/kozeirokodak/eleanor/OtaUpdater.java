@@ -10,6 +10,8 @@ import java.io.*;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.security.PublicKey;
+import java.security.cert.CertificateFactory;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.util.Locale;
@@ -35,6 +37,10 @@ final class OtaUpdater {
             (p.signingInfo==null?null:p.signingInfo.getApkContentsSigners()):p.signatures;
         OtaManifest.require(s!=null&&s.length==1,"Assinatura do APK indisponível");
         return hex(MessageDigest.getInstance("SHA-256").digest(s[0].toByteArray()));
+    }
+    private static PublicKey publicKey(PackageInfo p)throws Exception{
+        Signature[] s=Build.VERSION.SDK_INT>=28?(p.signingInfo==null?null:p.signingInfo.getApkContentsSigners()):p.signatures;
+        OtaManifest.require(s!=null&&s.length==1,"Assinatura do APK indisponível");return CertificateFactory.getInstance("X.509").generateCertificate(new ByteArrayInputStream(s[0].toByteArray())).getPublicKey();
     }
     private static boolean allowed(URL u,boolean manifest) {
         if(!"https".equals(u.getProtocol())||u.getUserInfo()!=null||(u.getPort()!=-1&&u.getPort()!=443))return false;
@@ -72,9 +78,14 @@ final class OtaUpdater {
             return new String(out.toByteArray(),StandardCharsets.UTF_8);
         }finally{c.disconnect();}
     }
-    OtaManifest check(boolean manual) throws Exception {
+    OtaManifest check(boolean manual,OtaExpressStateStore express,long modulesRevision) throws Exception {
         PackageInfo installed=activity.getPackageManager().getPackageInfo(activity.getPackageName(),signatureFlags());
         String id=activity.getPackageName(),certificate=cert(installed);long version=code(installed);
+        String channel=express==null?OtaExpressLedger.LEGACY:express.effectiveChannel();
+        if(!OtaExpressLedger.LEGACY.equals(channel))return checkExpress(manual,express,modulesRevision,installed,id,certificate,version,channel);
+        return checkLegacy(manual,id,certificate,version);
+    }
+    private OtaManifest checkLegacy(boolean manual,String id,String certificate,long version)throws Exception{
         Exception rawError=null;
         try{
             OtaManifest r=OtaManifest.parse(manifest(OtaManifest.URL+(manual?"?check="+System.currentTimeMillis():""),manual),id,version,certificate);
@@ -86,6 +97,14 @@ final class OtaUpdater {
             if(rawError==null)return null; // raw already returned a valid no-update response
             throw new IOException("Manifesto raw: "+rawError.getMessage()+" | API: "+e.getMessage(),e);
         }
+    }
+    private OtaManifest checkExpress(boolean manual,OtaExpressStateStore state,long modulesRevision,PackageInfo installed,String id,String certificate,long version,String channel)throws Exception{
+        Exception rawError=null;try{
+            OtaExpressManifest parsed=OtaExpressManifest.parse(manifest(OtaExpressManifest.rawUrl(channel)+(manual?"?check="+System.currentTimeMillis():""),manual),publicKey(installed),id,version,certificate,modulesRevision,System.currentTimeMillis());
+            if(parsed.artifact!=null)state.stage(parsed.artifact);if(parsed.release!=null||!manual)return parsed.release;
+        }catch(Exception e){rawError=e;}
+        try{OtaExpressManifest parsed=OtaExpressManifest.parse(manifest(OtaExpressManifest.apiUrl(channel),manual),publicKey(installed),id,version,certificate,modulesRevision,System.currentTimeMillis());if(parsed.artifact!=null)state.stage(parsed.artifact);return parsed.release;}
+        catch(Exception e){if(rawError==null)return null;throw new IOException("Express raw: "+rawError.getMessage()+" | API: "+e.getMessage(),e);}
     }
     interface Progress{void update(long done,long total);}
     private void verifyIdentity(File file,OtaManifest r)throws Exception{
