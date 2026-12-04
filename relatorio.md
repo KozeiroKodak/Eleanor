@@ -12,9 +12,9 @@ Iniciado em 04/12/2026. Registro de testes físicos conduzidos pelo proprietári
 
 | Casos registrados | Aguardando reteste | Resolvidos | Persistentes | Regressões novas |
 | ---: | ---: | ---: | ---: | ---: |
-| 12 | 12 | 0 | 0 | 0 |
+| 13 | 13 | 0 | 0 | 0 |
 
-Doze casos de teste físico registrados; BH-003, BH-005 e BH-007 incluem testes complementares. CI aprovado não equivale a teste físico.
+Treze casos de teste físico registrados; BH-003, BH-005 e BH-007 incluem testes complementares. CI aprovado não equivale a teste físico.
 
 ## Registro comparativo
 
@@ -32,6 +32,7 @@ Doze casos de teste físico registrados; BH-003, BH-005 e BH-007 incluem testes 
 | BH-010 | Memória / coleta incremental | Registrar primeiro de três números e solicitar restantes | Falhou: não formulou resposta após 24 | Pendente | Média (preliminar) | Aguardando reteste |
 | BH-011 | Intenção / pertinência | Orientação simples para sono | Falhou: solicitou a pergunta já fornecida | Pendente | Média (preliminar) | Aguardando reteste |
 | BH-012 | Comandos locais / contagem | Contar de 0 a 10 | Falhou: não formulou resposta | Pendente | Média (preliminar) | Aguardando reteste |
+| BH-013 | Completude / continuidade | Explicar requisitos de um site e próximos passos | Parcial no primeiro turno; exigiu pesquisa atualizada no segundo | Pendente | Média (preliminar) | Aguardando reteste |
 
 ## Casos detalhados
 
@@ -199,6 +200,17 @@ Para cada relato, acrescentar uma seção BH-001, BH-002 etc., preservando o his
 - Investigação: no SHA 68f6a7ee, AnswerRouter possui calculadora, mas não rota explícita para contagem; CognitiveTurn.general não contempla início imperativo “conte”. Possível fallback de inferência, sem origem exata ou modelo ativo comprovado. Relacionar BH-004, BH-008 e BH-010 sem presumir causa comum.
 - Reteste core 36: repetir por texto e voz, sessão nova e continuidade, identificando o modelo ativo. Se persistir, avaliar execução determinística local de sequências numéricas, inclusive decrescentes, com limites razoáveis, cancelamento e síntese; sem exigir LLM ou rede e sem prejudicar comandos ambíguos.
 - Frequência: uma ocorrência observada. Gravidade preliminar: média. Estado: aguardando reteste. Espelho: eleonor_memory.relatorio BH-012.
+
+### BH-013 — Orientação incompleta sobre criação de site e falso positivo no seguimento
+
+- Data: 04/12/2026, 14:30; preview core 35 conforme contexto. Google/Android com rede permitida, entrada/saída pt-BR, conversa automática ligada. Pesquisa automática desativada conforme contexto anterior e aviso exibido. Modelo ativo não identificado.
+- Reprodução: perguntar o que é necessário para montar um site. Após a resposta, perguntar “já tenho tudo isso que você falou, o que mais eu preciso agora?”.
+- Esperado: contemplar dispositivo de desenvolvimento (computador ou alternativa móvel), ferramentas/editor ou plataforma, conteúdo, conhecimentos conforme abordagem, hospedagem e domínio quando aplicáveis; no segundo turno, recuperar requisitos já mencionados e orientar próximos passos, sem exigir internet para informação geral.
+- Observado: primeira resposta parcialmente útil, limitada a aspectos de internet segundo proprietário; não mencionou computador, programas e outros requisitos. Texto integral não fornecido. Segundo turno: transcrição correta “já tenho tudo isso que você falou o que mais eu preciso agora”; resposta “Essa informação exige pesquisa atualizada. Habilite pesquisa automática em Configurações > Plugins; não vou confirmar sem fontes.” ASR 7252 ms, confiança não calibrada 82%, PSS base/pico 162/508 MiB. A captura também mostra “Serviço não reconheceu uma frase; toque para tentar novamente” com conversa automática ligada (evidência relacionada a BH-009, causa comum não comprovada).
+- Evidência: captura 1000033410.png e relato nesta conversa (referência textual; imagem não publicada).
+- Investigação: SearchPolicy.live no SHA 68f6a7ee inclui “agora” como gatilho isolado de atualidade, compatível com falso positivo BH-006; neste contexto “agora” indica próximo passo. Continuidade relacionada a BH-008 e BH-010. Não foi possível avaliar integralmente a primeira resposta, nem identificar o modelo ativo.
+- Reteste core 36: repetir sequência completa e pergunta isolada por texto/voz, pesquisa automática ligada/desligada, modelo identificado e resposta integral. Avaliar planejamento por categorias, cobertura, pertinência, recuperação do contexto e distinção entre próximo passo e atualidade externa. Preservar verificação para preços, versões e outros fatos realmente atuais; não criar respostas fixas para cada pergunta.
+- Frequência: uma sequência relatada. Gravidade preliminar: média. Estado: aguardando reteste. Espelho: eleonor_memory.relatorio BH-013.
 
 ## Áreas a verificar
 
