@@ -55,17 +55,45 @@ final class EvidenceSupervisor {
     }
     static boolean containsParagraph(String document,String candidate){
         if(document==null||document.isEmpty()||document.length()>262144)return false;
-        boolean fenced=false;StringBuilder paragraph=new StringBuilder();
+        // Conservative Markdown subset: never treat examples, comments or
+        // nested blocks as standalone factual prose. Ambiguous blocks abstain.
+        char fence=0; int fenceLength=0; boolean comment=false, excluded=false;
+        StringBuilder paragraph=new StringBuilder();
         for(String line:document.split("\\r?\\n",-1)){
             String trimmed=line.trim();
-            if(trimmed.startsWith("\u0060\u0060\u0060")||trimmed.startsWith("~~~")){if(!fenced&&matches(paragraph,candidate))return true;paragraph.setLength(0);fenced=!fenced;continue;}
-            if(fenced)continue;
-            if(trimmed.isEmpty()||trimmed.startsWith("#")||trimmed.startsWith(">")||trimmed.startsWith("<")||trimmed.startsWith("|")||trimmed.startsWith("- ")||trimmed.startsWith("* ")||trimmed.matches("\\d+\\. .*")){
-                if(matches(paragraph,candidate))return true;paragraph.setLength(0);continue;
+            if(comment||line.contains("<!--")){
+                paragraph.setLength(0); excluded=true;
+                int open=line.lastIndexOf("<!--"), close=line.lastIndexOf("-->");
+                comment=close<0||(open>=0&&open>close);
+                continue;
             }
+            char first=trimmed.isEmpty()?0:trimmed.charAt(0);
+            int run=0;
+            if(first=='~'||first==96)while(run<trimmed.length()&&trimmed.charAt(run)==first)run++;
+            if(fence!=0){
+                if(first==fence&&run>=fenceLength&&trimmed.substring(run).trim().isEmpty()){fence=0;excluded=true;}
+                continue;
+            }
+            if(run>=3){
+                paragraph.setLength(0);fence=first;fenceLength=run;excluded=true;continue;
+            }
+            if(trimmed.isEmpty()){
+                if(!excluded&&matches(paragraph,candidate))return true;
+                paragraph.setLength(0);excluded=false;continue;
+            }
+            if(line.startsWith("    ")||line.startsWith("\t")||trimmed.startsWith(">")||
+                trimmed.startsWith("<")||trimmed.startsWith("|")||
+                trimmed.matches("(?:[-+*]|\\d+[.)])\\s+.*")||
+                trimmed.matches("(?:=+|-+|\\*{3,}|_{3,})")){
+                paragraph.setLength(0);excluded=true;continue;
+            }
+            if(trimmed.startsWith("#")){
+                paragraph.setLength(0);excluded=false;continue;
+            }
+            if(excluded)continue;
             if(paragraph.length()>0)paragraph.append(' ');paragraph.append(trimmed);
         }
-        return !fenced&&matches(paragraph,candidate);
+        return fence==0&&!comment&&!excluded&&matches(paragraph,candidate);
     }
     private static boolean matches(StringBuilder p,String c){return p.length()>0&&key(p.toString()).equals(c);}
     private static Assessment reject(String q,String why){return new Assessment(Status.REJECTED,key(q),"",why,Collections.emptyList());}

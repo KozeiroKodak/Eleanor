@@ -17,4 +17,12 @@ public class EvidenceSupervisorTest {
  @Test public void noModelAgreementWithoutEvidence(){assertFalse(EvidenceSupervisor.assess(Q,new OnlineResearch.Result("Gemini","Dois modelos concordaram.","","",true)).promotable());}
  @Test public void neverReuseFreshOrPrivateOrExplicit(){assertFalse(EvidenceSupervisor.reusableQuestion("Qual a versão mais nova?"));assertFalse(EvidenceSupervisor.reusableQuestion("Meu projeto privado"));assertFalse(EvidenceSupervisor.reusableQuestion("Pesquise Kotlin"));assertTrue(EvidenceSupervisor.reusableQuestion(Q));}
  @Test public void referenceNoteNeverCopiesFabricatedSynthesis(){EvidenceSupervisor.Assessment a=EvidenceSupervisor.referenceNote(Q,result("No SDK Kotlin, supabase.deposit chama uma Edge Function.",GOOD,URL),url->GOOD);assertTrue(a.promotable());assertEquals(GOOD,a.claim);assertFalse(a.claim.contains("deposit"));}
+ @Test public void rejectsHiddenAndNestedMarkdownExamples(){
+  for(String doc:Arrays.asList("    "+GOOD,"\t"+GOOD,"<!--\n"+GOOD+"\n-->","- example\n  "+GOOD,"+ example\n"+GOOD,"1) example\n"+GOOD,"<div>\n"+GOOD+"\n</div>","~~~\n```\n"+GOOD+"\n~~~","~~~~\n~~~\n"+GOOD+"\n~~~~",GOOD+"\n---"))
+   assertFalse(doc,check(GOOD,GOOD,doc).promotable());
+ }
+ @Test public void proseAfterClosedExampleStillEligible(){
+  assertTrue(check(GOOD,GOOD,"~~~\nexample\n~~~\n\n"+GOOD).promotable());
+  assertTrue(check(GOOD,GOOD,"<!-- hidden -->\n\n"+GOOD).promotable());
+ }
 }
