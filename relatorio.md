@@ -12,9 +12,9 @@ Iniciado em 04/12/2026. Registro de testes físicos conduzidos pelo proprietári
 
 | Casos registrados | Aguardando reteste | Resolvidos | Persistentes | Regressões novas |
 | ---: | ---: | ---: | ---: | ---: |
-| 10 | 10 | 0 | 0 | 0 |
+| 11 | 11 | 0 | 0 | 0 |
 
-Dez casos de teste físico registrados; BH-003, BH-005 e BH-007 incluem testes complementares. CI aprovado não equivale a teste físico.
+Onze casos de teste físico registrados; BH-003, BH-005 e BH-007 incluem testes complementares. CI aprovado não equivale a teste físico.
 
 ## Registro comparativo
 
@@ -30,6 +30,7 @@ Dez casos de teste físico registrados; BH-003, BH-005 e BH-007 incluem testes c
 | BH-008 | Conhecimento geral | Explicar alimentação das formigas | Falhou: não formulou resposta | Pendente | Média (preliminar) | Aguardando reteste |
 | BH-009 | Conversação automática | Retomar escuta após resposta de falha | Falhou segundo relato: escuta interrompida | Pendente | Média (preliminar) | Aguardando reteste |
 | BH-010 | Memória / coleta incremental | Registrar primeiro de três números e solicitar restantes | Falhou: não formulou resposta após 24 | Pendente | Média (preliminar) | Aguardando reteste |
+| BH-011 | Intenção / pertinência | Orientação simples para sono | Falhou: solicitou a pergunta já fornecida | Pendente | Média (preliminar) | Aguardando reteste |
 
 ## Casos detalhados
 
@@ -175,6 +176,17 @@ Para cada relato, acrescentar uma seção BH-001, BH-002 etc., preservando o his
 - Investigação: falha de continuidade funcional, não prova perda física de memória. No SHA 68f6a7ee, SessionContext.related depende de marcadores de seguimento ou termos comuns com pelo menos quatro caracteres; “número 24” pode não ser ligado lexicalmente ao pedido “3 números”. Respostas não verificadas não são preservadas como respostas suportadas. Hipótese de perda de vínculo com tarefa pendente, não confirmada por rastreio.
 - Reteste core 36: fornecer os números separadamente e juntos; testar texto/voz, troca de cérebro, correção de valor e cancelamento. Se persistir, propor estado local de tarefa pendente, independente do modelo, com quantidade esperada, valores recebidos, confirmação, expiração e cancelamento explícito; preservar histórico e privacidade. Não interpretar números isolados como nova pergunta durante coleta ativa.
 - Frequência: uma ocorrência relatada. Gravidade preliminar: média. Estado: aguardando reteste. Espelho: eleonor_memory.relatorio BH-010.
+
+### BH-011 — Solicita novamente a pergunta apesar de transcrição completa
+
+- Data: 04/12/2026, 14:27; preview core 35 conforme contexto. Google/Android com rede permitida, pt-BR, conversa automática ativa; pesquisa automática desativada conforme contexto anterior, não visível na captura. Modelo ativo não identificado.
+- Reprodução: perguntar “Eleonor, estou com sono, o que eu devo fazer?”.
+- Esperado: compreender a solicitação e orientar descanso ou sono em local seguro; se dirigindo, parar com segurança. Esclarecer apenas se necessário, sem diagnóstico médico.
+- Observado: transcrição “Eleonora estou com sono o que eu devo fazer”. Resposta “Por favor, forneça a pergunta que você está tentando responder.” ASR 5646 ms, confiança não calibrada 81%, PSS base/pico 137/456 MiB; olhos 59,4 FPS, visão 2,6 FPS.
+- Evidência: captura 1000033406.png nesta conversa (referência textual; imagem não publicada).
+- Investigação: transcrição contém a pergunta completa; resposta não atende à intenção e parece inverter os papéis da conversa. CognitiveTurn.weak no SHA 68f6a7ee não contempla explicitamente essa resposta genérica. Causa não confirmada: verificar prompt efetivo, template de chat, contexto e saída bruta; relação com BH-007, BH-008 e BH-010. Não atribuir falha ao ASR ou modelo específico sem evidência.
+- Reteste core 36: repetir por texto/voz, em sessão nova e após conversa, identificando modelo ativo. Se persistir, validar pertinência semântica, papéis do template e preservação de contexto, recuperar resposta inadequada sem loop ou pesquisa desnecessária; manter proteções médicas e de segurança.
+- Frequência: uma ocorrência observada. Gravidade preliminar: média. Estado: aguardando reteste. Espelho: eleonor_memory.relatorio BH-011.
 
 ## Áreas a verificar
 
