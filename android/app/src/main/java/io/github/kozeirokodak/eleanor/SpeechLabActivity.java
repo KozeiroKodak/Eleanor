@@ -66,7 +66,7 @@ public final class SpeechLabActivity extends Activity {
         if(selected.network()&&!networkApproved){new AlertDialog.Builder(this).setTitle("Permitir reconhecimento com internet?").setMessage("O serviço Android pode enviar o áudio deste teste para processamento externo e consumir dados móveis. A autorização vale somente nesta tela.").setPositiveButton("Permitir",(d,w)->{networkApproved=true;begin();}).setNegativeButton("Cancelar",null).show();return;}
         if(checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO},PERM_MIC);return;}
         String tag=LANGUAGES[language.getSelectedItemPosition()];
-        String profile=android.os.Build.MODEL+" / core 33 r"+config.revision+" / economy / filtros "+getIntent().getBooleanExtra("audioFilters",true)+" / gravação "+getIntent().getBooleanExtra("recordingCompatibility",false);
+        String profile=android.os.Build.MODEL+" / core "+installedCore()+" r"+config.revision+" / economy / filtros "+getIntent().getBooleanExtra("audioFilters",true)+" / gravação "+getIntent().getBooleanExtra("recordingCompatibility",false);
         trial=new SpeechLabTrial(expected,selected.id,selected.label,selected.sha.isEmpty()?"serviço/modelo instalado":selected.sha,tag,String.valueOf(environment.getSelectedItem()),profile,SystemClock.elapsedRealtime(),System.currentTimeMillis());
         busy=true;lock();status.setText("Preparando "+selected.label+"...");result.setText("");
         if(!SpeechModels.ready(getFilesDir(),selected)){terminal(SpeechLabTrial.Outcome.UNAVAILABLE,null,"Importe "+selected.label+" nas Configurações.");return;}
@@ -89,6 +89,7 @@ public final class SpeechLabActivity extends Activity {
         voice.setFilters(getIntent().getBooleanExtra("audioFilters",true));voice.setBargeIn(false);voice.setRecordingCompatibility(getIntent().getBooleanExtra("recordingCompatibility",false));
     }
 
+    private String installedCore(){try{return Long.toString(getPackageManager().getPackageInfo(getPackageName(),0).getLongVersionCode());}catch(PackageManager.NameNotFoundException ex){return "não informado";}}
     private void terminal(SpeechLabTrial.Outcome outcome,VoiceTranscript transcript,String diagnostics){
         SpeechLabTrial current=trial;if(current==null||!current.finish(outcome))return;
         trial=null;busy=false;if(deadline!=null){handler.removeCallbacks(deadline);deadline=null;}
