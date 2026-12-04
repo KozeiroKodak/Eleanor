@@ -9,3 +9,5 @@ ACBE stores only evidence-backed reusable claims, minimal source excerpts, prove
 Online features are optional and require a configured owner session. Public research sends the bounded public query to the selected provider through the owner-only Supabase gateway. Android network speech may send audio to the device's recognition provider only after session consent. Provider privacy terms still apply. Do not submit passwords, tokens, personal identifiers, private URLs or personal memory to public research.
 
 The application does not intentionally provide analytics or advertising telemetry. Operational Supabase and GitHub logs may retain request metadata according to those services' policies. Credentials and signing material must never be committed to either repository.
+
+ACBE stores only bounded, directly checked documentation quotations and their source/validity metadata, not generated answers. Independent public documentation requests are subject to the existing research consent and network policy. No automatic cloud sync.

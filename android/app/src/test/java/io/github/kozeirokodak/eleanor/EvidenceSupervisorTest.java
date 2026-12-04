@@ -1,8 +1,20 @@
 package io.github.kozeirokodak.eleanor;
 import org.junit.Test;import static org.junit.Assert.*;import java.util.*;
 public class EvidenceSupervisorTest {
- private OnlineResearch.Result result(String claim,String excerpt){OnlineResearch.Evidence e=new OnlineResearch.Evidence(1,"Documentação oficial Supabase","https://supabase.com/docs/reference/kotlin/functions-invoke",excerpt);return new OnlineResearch.Result("Pesquisa externa — teste",claim,e.url,"",true,Collections.singletonList(e));}
- @Test public void promotesOnlyClaimSupportedByStructuredEvidence(){EvidenceSupervisor.Assessment a=EvidenceSupervisor.assess("Como invocar Edge Function no SDK Kotlin?",result("No SDK Kotlin, functions.invoke chama uma Edge Function.","A referência do SDK Kotlin documenta functions.invoke para invocar uma Edge Function com corpo serializável."));assertEquals(EvidenceSupervisor.Status.SUPPORTED,a.status);}
- @Test public void refusesInventedApiAndUnsupportedNumbers(){EvidenceSupervisor.Assessment a=EvidenceSupervisor.assess("Existe supabase.create deposit?",result("Use supabase.create e deposit versão 99.","A documentação descreve functions.invoke para chamar funções remotas."));assertFalse(a.promotable());}
- @Test public void modelAgreementWithoutEvidenceNeverPromotes(){OnlineResearch.Result r=new OnlineResearch.Result("Gemini","Dois modelos concordaram.","","",true);assertFalse(EvidenceSupervisor.assess("Isso é verdade?",r).promotable());}
+ private static final String Q="Como invocar Edge Function no SDK Kotlin?";
+ private static final String URL="https://supabase.com/docs/reference/kotlin/functions-invoke";
+ private static final String GOOD="No SDK Kotlin, functions.invoke chama uma Edge Function.";
+ private OnlineResearch.Result result(String claim,String excerpt,String url){OnlineResearch.Evidence e=new OnlineResearch.Evidence(1,"Documentação Supabase",url,excerpt);return new OnlineResearch.Result("Pesquisa externa",claim,url,"",true,Collections.singletonList(e));}
+ private EvidenceSupervisor.Assessment check(String candidate,String snippet,String doc){return EvidenceSupervisor.assess(Q,result(candidate,snippet,URL),url->doc);}
+ @Test public void independentlyConfirmsLiteralParagraph(){assertTrue(check(GOOD,GOOD,"# Kotlin\n\n"+GOOD+"\n\nOutro texto.").promotable());}
+ @Test public void snippetAloneIsNotProof(){assertFalse(EvidenceSupervisor.assess(Q,result(GOOD,GOOD,URL)).promotable());}
+ @Test public void inventedMethodWithoutBogusNumber(){assertFalse(check("No SDK Kotlin, supabase.deposit chama uma Edge Function.",GOOD,GOOD).promotable());}
+ @Test public void contradictedClaim(){assertFalse(check("No SDK Kotlin, functions.invoke não chama uma Edge Function.",GOOD,GOOD).promotable());}
+ @Test public void numberSubstringIsNotProof(){String good="O SDK Kotlin aceita um limite de 100 itens nesta operação.";String bad="O SDK Kotlin aceita um limite de 10 itens nesta operação.";assertFalse(check(bad,bad,good).promotable());}
+ @Test public void fabricatedSnippetRejectedByOriginal(){assertFalse(check(GOOD,GOOD,"O documento não contém a afirmação.").promotable());}
+ @Test public void noPartialParagraphOrCodeBlock(){assertFalse(check(GOOD,GOOD,GOOD+" Esta frase tem uma exceção.").promotable());assertFalse(check(GOOD,GOOD,"~~~\n"+GOOD+"\n~~~").promotable());}
+ @Test public void arbitraryHostsAndRedirectLikeUrlsRejected(){for(String url:Arrays.asList("https://supabase.com.evil.test/docs/reference/kotlin/x","https://supabase.com@evil.test/docs/reference/kotlin/x","https://supabase.com/docs/reference/kotlin/x?redirect=evil","https://supabase.com/docs/reference/kotlin/%2e%2e/x"))assertEquals("",EvidenceSupervisor.officialMarkdown(url));}
+ @Test public void noModelAgreementWithoutEvidence(){assertFalse(EvidenceSupervisor.assess(Q,new OnlineResearch.Result("Gemini","Dois modelos concordaram.","","",true)).promotable());}
+ @Test public void neverReuseFreshOrPrivateOrExplicit(){assertFalse(EvidenceSupervisor.reusableQuestion("Qual a versão mais nova?"));assertFalse(EvidenceSupervisor.reusableQuestion("Meu projeto privado"));assertFalse(EvidenceSupervisor.reusableQuestion("Pesquise Kotlin"));assertTrue(EvidenceSupervisor.reusableQuestion(Q));}
+ @Test public void referenceNoteNeverCopiesFabricatedSynthesis(){EvidenceSupervisor.Assessment a=EvidenceSupervisor.referenceNote(Q,result("No SDK Kotlin, supabase.deposit chama uma Edge Function.",GOOD,URL),url->GOOD);assertTrue(a.promotable());assertEquals(GOOD,a.claim);assertFalse(a.claim.contains("deposit"));}
 }

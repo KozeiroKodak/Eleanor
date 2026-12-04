@@ -17,7 +17,7 @@ final class SessionPolicy {
     }
     static boolean technical(String query){
         String q=AnswerRouter.normalize(query);
-        return q.matches("(?s).*\\b(?:codigo|programacao|programar|python|java|javascript|kotlin|sql|debug|bug|algoritmo|compilar|github|repositorio|analise detalhada|compare|investigue)\\b.*");
+        return q.matches("(?s).*\\b(?:codigo|programacao|programar|python|java|javascript|kotlin|sql|supabase|postgresql|api|sdk|android|debug|bug|algoritmo|compilar|github|repositorio|analise detalhada|compare|investigue|programming|code|repository|investigate|programacion|codigo|repositorio)\\b.*");
     }
     static boolean compactResearch(String query){
         String q=AnswerRouter.normalize(query);
