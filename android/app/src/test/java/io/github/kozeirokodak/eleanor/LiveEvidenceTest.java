@@ -9,8 +9,9 @@ public class LiveEvidenceTest {
  @Test public void realDocumentAttributionAndNegativeControl(){
   Assume.assumeTrue("Live probe enabled in PR CI","1".equals(System.getenv("ELEONOR_LIVE_EVIDENCE")));
   String url="https://supabase.com/docs/reference/kotlin/functions-invoke.md";
-  String doc=OfficialEvidenceReader.read(url,()->false);
-  assertFalse("Official Markdown unavailable or rejected by production reader",doc.isEmpty());
+  StringBuilder diagnostic=new StringBuilder();
+  String doc=OfficialEvidenceReader.read(url,()->false,diagnostic::append);
+  assertFalse("Official Markdown unavailable or rejected by production reader: "+diagnostic,doc.isEmpty());
   String quote="";
   for(String block:doc.split("\\r?\\n[ \\t]*\\r?\\n")){
    String candidate=EvidenceSupervisor.key(block);

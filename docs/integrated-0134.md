@@ -24,3 +24,5 @@ Checkpoint ACBE: parser conservador exclui comentários HTML, exemplos indentado
 Checkpoint ACBE: revisão independente de até três parágrafos explícitos da pesquisa original, com orçamento compartilhado de dois documentos oficiais e cache por consulta. Exibe contagem de atribuições literais, mantém somente uma referência atribuída persistível; não confirma síntese nem decomposição semântica. CI e recuperação real pendentes.
 
 Checkpoint ACBE: teste JVM de HTTPS real com leitor de produção, documento público Supabase, atribuição literal positiva, controle negativo e cancelamento. Obrigatório no CI Android PR; indisponibilidade externa bloqueia o gate, não vira sucesso. Não equivale a teste físico ou confirmação semântica. Resultado pendente.
+
+Checkpoint ACBE: live gate failed on empty production-reader result (Update 47267004171); Brain evaluation passed. Added bounded diagnostic categories without exposing URL, response body or credentials. No relaxation of allowlist, timeouts, content type or required live gate. Root cause pending next CI.
