@@ -12,9 +12,9 @@ Iniciado em 04/12/2026. Registro de testes físicos conduzidos pelo proprietári
 
 | Casos registrados | Aguardando reteste | Resolvidos | Persistentes | Regressões novas |
 | ---: | ---: | ---: | ---: | ---: |
-| 11 | 11 | 0 | 0 | 0 |
+| 12 | 12 | 0 | 0 | 0 |
 
-Onze casos de teste físico registrados; BH-003, BH-005 e BH-007 incluem testes complementares. CI aprovado não equivale a teste físico.
+Doze casos de teste físico registrados; BH-003, BH-005 e BH-007 incluem testes complementares. CI aprovado não equivale a teste físico.
 
 ## Registro comparativo
 
@@ -31,6 +31,7 @@ Onze casos de teste físico registrados; BH-003, BH-005 e BH-007 incluem testes 
 | BH-009 | Conversação automática | Retomar escuta após resposta de falha | Falhou segundo relato: escuta interrompida | Pendente | Média (preliminar) | Aguardando reteste |
 | BH-010 | Memória / coleta incremental | Registrar primeiro de três números e solicitar restantes | Falhou: não formulou resposta após 24 | Pendente | Média (preliminar) | Aguardando reteste |
 | BH-011 | Intenção / pertinência | Orientação simples para sono | Falhou: solicitou a pergunta já fornecida | Pendente | Média (preliminar) | Aguardando reteste |
+| BH-012 | Comandos locais / contagem | Contar de 0 a 10 | Falhou: não formulou resposta | Pendente | Média (preliminar) | Aguardando reteste |
 
 ## Casos detalhados
 
@@ -187,6 +188,17 @@ Para cada relato, acrescentar uma seção BH-001, BH-002 etc., preservando o his
 - Investigação: transcrição contém a pergunta completa; resposta não atende à intenção e parece inverter os papéis da conversa. CognitiveTurn.weak no SHA 68f6a7ee não contempla explicitamente essa resposta genérica. Causa não confirmada: verificar prompt efetivo, template de chat, contexto e saída bruta; relação com BH-007, BH-008 e BH-010. Não atribuir falha ao ASR ou modelo específico sem evidência.
 - Reteste core 36: repetir por texto/voz, em sessão nova e após conversa, identificando modelo ativo. Se persistir, validar pertinência semântica, papéis do template e preservação de contexto, recuperar resposta inadequada sem loop ou pesquisa desnecessária; manter proteções médicas e de segurança.
 - Frequência: uma ocorrência observada. Gravidade preliminar: média. Estado: aguardando reteste. Espelho: eleonor_memory.relatorio BH-011.
+
+### BH-012 — Não executa contagem de zero a dez
+
+- Data: 04/12/2026, 14:29; preview core 35 conforme contexto. Google/Android com rede permitida, pt-BR, conversa automática ligada; pesquisa automática desativada conforme contexto anterior, não visível na captura. Modelo ativo não identificado.
+- Reprodução: pedir “Eleonor, conte de 0 até 10”.
+- Esperado: contar de zero até dez inclusive, na ordem correta, por voz e texto, sem consulta externa.
+- Observado: transcrição correta “Eleonor conte de 0 até 10”. Resposta “Não consegui formular uma resposta.” ASR 5205 ms, confiança não calibrada 81%, PSS base/pico 120/458 MiB; olhos 59,5 FPS; visão 2,8 FPS.
+- Evidência: captura 1000033407.png nesta conversa (referência textual; imagem não publicada).
+- Investigação: no SHA 68f6a7ee, AnswerRouter possui calculadora, mas não rota explícita para contagem; CognitiveTurn.general não contempla início imperativo “conte”. Possível fallback de inferência, sem origem exata ou modelo ativo comprovado. Relacionar BH-004, BH-008 e BH-010 sem presumir causa comum.
+- Reteste core 36: repetir por texto e voz, sessão nova e continuidade, identificando o modelo ativo. Se persistir, avaliar execução determinística local de sequências numéricas, inclusive decrescentes, com limites razoáveis, cancelamento e síntese; sem exigir LLM ou rede e sem prejudicar comandos ambíguos.
+- Frequência: uma ocorrência observada. Gravidade preliminar: média. Estado: aguardando reteste. Espelho: eleonor_memory.relatorio BH-012.
 
 ## Áreas a verificar
 
