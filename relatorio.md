@@ -216,6 +216,12 @@ Para cada relato, acrescentar uma seção BH-001, BH-002 etc., preservando o his
 
 - Proposta transversal BH-004/005/007/008/010/011/012/013: orquestração cooperativa local, delegando seletivamente ao Qwen para planejamento técnico e revisão de resposta insuficiente; conservar pergunta original, contexto, idioma, tarefa pendente e restrições. Limitar inicialmente a uma escalada adicional, sem ciclos nem carregar todos os modelos na RAM; respeitar disponibilidade, RAM, temperatura, latência e cancelamento. Consultar fontes quando necessário; concordância entre modelos não é evidência. Comparar modelo único versus colaboração, registrando modelo inicial, motivo da troca, saída, qualidade, latência e pico de RAM. Retestar na definitiva antes de implementar. Não substituir motores nem alterar OTA nesta etapa.
 
+**Esclarecimento do proprietário — colaboração multilateral:** todos os motores de inteligência locais disponíveis podem produzir candidatos, consultar uns aos outros e revisar as respostas dos demais, recebendo pergunta original e contexto autorizado. Avaliar pertinência, completude, coerência e sustentação factual, apontar divergências e propor correções. Qwen é especialista preferencial para tarefas técnicas quando o desempenho medido justificar, não árbitro fixo nem destino exclusivo de escalada. A Eleonor, por orquestrador independente, decide selecionar, combinar, corrigir ou abster-se segundo critérios explícitos, evidências e ferramentas determinísticas, não por maioria ou autoconfiança. Concordância não prova veracidade, especialmente entre quantizações da mesma família.
+
+- Todos os motores podem ser consultados, sem obrigação de fazê-lo em cada turno. Execução sequencial ou concorrente conforme RAM, temperatura, bateria e orçamento de latência; evitar ciclos ilimitados. O limite de uma escalada sugerido anteriormente é apenas configuração inicial de experimento, não restrição arquitetural permanente.
+- Preservar contexto compartilhado, idioma, tarefa pendente, cancelamento, privacidade, modos manual/automático e gates ACBE. Pesquisa externa autorizada apenas quando necessária à verificação.
+- Retestar na definitiva e comparar modelo único e colaboração quanto à qualidade, divergências, correções, latência, pico de RAM e benefício marginal por modelo. Registrar decisão final e motivo. Nenhuma implementação ou OTA adicional nesta etapa.
+
 ## Áreas a verificar
 
 - Reconhecimento de fala, idiomas e áudio.
