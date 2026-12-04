@@ -12,9 +12,9 @@ Iniciado em 04/12/2026. Registro de testes físicos conduzidos pelo proprietári
 
 | Casos registrados | Aguardando reteste | Resolvidos | Persistentes | Regressões novas |
 | ---: | ---: | ---: | ---: | ---: |
-| 9 | 9 | 0 | 0 | 0 |
+| 10 | 10 | 0 | 0 | 0 |
 
-Nove casos de teste físico registrados; BH-003, BH-005 e BH-007 incluem testes complementares. CI aprovado não equivale a teste físico.
+Dez casos de teste físico registrados; BH-003, BH-005 e BH-007 incluem testes complementares. CI aprovado não equivale a teste físico.
 
 ## Registro comparativo
 
@@ -29,6 +29,7 @@ Nove casos de teste físico registrados; BH-003, BH-005 e BH-007 incluem testes 
 | BH-007 | Intenção / resposta incompleta | Responder à pergunta principal após saudação | Falhou: respondeu apenas Oi! | Pendente | Média (preliminar) | Aguardando reteste |
 | BH-008 | Conhecimento geral | Explicar alimentação das formigas | Falhou: não formulou resposta | Pendente | Média (preliminar) | Aguardando reteste |
 | BH-009 | Conversação automática | Retomar escuta após resposta de falha | Falhou segundo relato: escuta interrompida | Pendente | Média (preliminar) | Aguardando reteste |
+| BH-010 | Memória / coleta incremental | Registrar primeiro de três números e solicitar restantes | Falhou: não formulou resposta após 24 | Pendente | Média (preliminar) | Aguardando reteste |
 
 ## Casos detalhados
 
@@ -163,6 +164,17 @@ Para cada relato, acrescentar uma seção BH-001, BH-002 etc., preservando o his
 - Investigação do SHA 68f6a7ee: MainActivity prevê retomada no callback spoken() após 350 ms se autoListen ativo; requestListen pode retornar se busy, listenPending, confirmingSpeech ou voice.isActive. Causa não confirmada: investigar callbacks TTS, estados e corrida entre ASR/TTS, tickets e retries.
 - Reteste core 36: respostas bem-sucedidas e de falha, observar retomada real do microfone e novos turnos. Proposta se persistir: transição única e confiável para escuta, retry limitado, diagnóstico explícito de erro, respeito a cancelamento, permissões, privacidade e gravação de tela.
 - Frequência: uma ocorrência relatada. Gravidade preliminar: média. Estado: aguardando reteste. Espelho: eleonor_memory.relatorio BH-009.
+
+### BH-010 — Coleta de três números falha após o primeiro valor
+
+- Data: 04/12/2026, 14:24; preview core 35 conforme contexto. Conversa automática ligada, Google/Android com rede permitida, pt-BR; pesquisa automática desativada conforme contexto anterior, não visível nesta captura. Modelo ativo não identificado.
+- Reprodução: dizer “Eleonor, vou lhe falar 3 números”; ela respondeu “Por favor informe os números”, segundo proprietário. Em seguida dizer “24” isoladamente.
+- Esperado: manter tarefa pendente de três números, reconhecer 24 como primeiro valor, confirmar recebimento e solicitar os dois restantes.
+- Observado: transcrição “número 24”; resposta “Não consegui formular uma resposta.” ASR 2748 ms, confiança não calibrada 61%; alternativas “24” (43%) e “quero 24” (66%); PSS base/pico 161/472 MiB.
+- Evidência: captura 1000033405.png e relato da sequência (primeira resposta não consta na captura; imagem não publicada).
+- Investigação: falha de continuidade funcional, não prova perda física de memória. No SHA 68f6a7ee, SessionContext.related depende de marcadores de seguimento ou termos comuns com pelo menos quatro caracteres; “número 24” pode não ser ligado lexicalmente ao pedido “3 números”. Respostas não verificadas não são preservadas como respostas suportadas. Hipótese de perda de vínculo com tarefa pendente, não confirmada por rastreio.
+- Reteste core 36: fornecer os números separadamente e juntos; testar texto/voz, troca de cérebro, correção de valor e cancelamento. Se persistir, propor estado local de tarefa pendente, independente do modelo, com quantidade esperada, valores recebidos, confirmação, expiração e cancelamento explícito; preservar histórico e privacidade. Não interpretar números isolados como nova pergunta durante coleta ativa.
+- Frequência: uma ocorrência relatada. Gravidade preliminar: média. Estado: aguardando reteste. Espelho: eleonor_memory.relatorio BH-010.
 
 ## Áreas a verificar
 
