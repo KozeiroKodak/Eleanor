@@ -12,15 +12,15 @@ Iniciado em 04/12/2026. Registro de testes físicos conduzidos pelo proprietári
 
 | Casos registrados | Aguardando reteste | Resolvidos | Persistentes | Regressões novas |
 | ---: | ---: | ---: | ---: | ---: |
-| 0 | 0 | 0 | 0 | 0 |
+| 1 | 1 | 0 | 0 | 0 |
 
-Nenhum resultado físico específico foi relatado até a criação deste arquivo. CI aprovado não equivale a teste físico.
+Um teste físico relatado pelo proprietário. CI aprovado não equivale a teste físico.
 
 ## Registro comparativo
 
 | ID | Área / cenário | Resultado esperado | Preview (observado) | Definitiva (observado) | Impacto | Estado |
 | --- | --- | --- | --- | --- | --- | --- |
-| — | — | — | — | — | — | — |
+| BH-001 | Voz / estado próprio | Resposta fundamentada sobre seu funcionamento | Falhou: não conseguiu formular resposta | Pendente | Média (preliminar) | Aguardando reteste |
 
 ## Casos detalhados
 
@@ -32,6 +32,20 @@ Para cada relato, acrescentar uma seção BH-001, BH-002 etc., preservando o his
 - Reteste na definitiva: repetir cenário equivalente e registrar resultado.
 - Estado: aguardando reteste, resolvido, persistente, regressão nova ou inconclusivo.
 - Se persistir: hipótese separada de evidência, investigação, solução proposta e validação posterior.
+
+### BH-001 — Eleonor não responde à pergunta sobre seu funcionamento
+
+- Data: 04/12/2026, 13:47. Preview core 35 conforme relato do proprietário (versão não aparece na captura).
+- Condições: modo olhos, conversa automática, reconhecimento Google/Android com rede permitida, pt-BR, câmera frontal, MediaPipe.
+- Reprodução: perguntar por voz se a Eleonor está funcionando.
+- Esperado: resposta útil sobre seu estado; se solicitado, check-up verificável de recursos e falhas.
+- Observado: “Não consegui formular uma resposta.” Transcrição enviada/reconhecida: “Ah eu perguntei no contexto de você está funcionando”. Confiança do serviço não calibrada: 82%; reconhecimento: 5309 ms.
+- Evidência: captura 1000033343.png e relato nesta conversa (referência textual, imagem não publicada no repositório).
+- Frequência: uma ocorrência relatada. Gravidade preliminar: média.
+- Causa: não confirmada. Investigar transcrição, reconhecimento da intenção de autodiagnóstico e geração da resposta separadamente. Não inferir falha de conector sem sondagem.
+- Reteste na definitiva core 36: pendente.
+- Proposta de melhoria (não implementada): check-up de integridade acionável por voz/texto, independente da geração pelo LLM, verificando cérebros, ASR/TTS, conectores GitHub/Supabase, pesquisa/plugins/Gemini, memória/ACBE, câmera/visão, recursos e OTA. Sondagens reais leves, somente leitura, timeouts, autorização de rede e proteção de credenciais. Estados: operacional, degradado, falha, não configurado, não testado. Resumo falado fundamentado e relatório detalhado na tela. Não confundir conexão disponível com funcionalidade validada.
+- Estado: aguardando reteste. Espelho: eleonor_memory.relatorio, BH-001.
 
 ## Áreas a verificar
 
