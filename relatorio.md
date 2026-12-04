@@ -12,9 +12,9 @@ Iniciado em 04/12/2026. Registro de testes físicos conduzidos pelo proprietári
 
 | Casos registrados | Aguardando reteste | Resolvidos | Persistentes | Regressões novas |
 | ---: | ---: | ---: | ---: | ---: |
-| 7 | 7 | 0 | 0 | 0 |
+| 9 | 9 | 0 | 0 | 0 |
 
-Sete casos de teste físico registrados; BH-003, BH-005 e BH-007 incluem testes complementares. CI aprovado não equivale a teste físico.
+Nove casos de teste físico registrados; BH-003, BH-005 e BH-007 incluem testes complementares. CI aprovado não equivale a teste físico.
 
 ## Registro comparativo
 
@@ -27,6 +27,8 @@ Sete casos de teste físico registrados; BH-003, BH-005 e BH-007 incluem testes 
 | BH-005 | Tradução / gateway | Traduzir “bom dia” para russo | Falhou: HTTP 502 WEB_SEARCH_UNAVAILABLE | Pendente | Média (preliminar) | Aguardando reteste |
 | BH-006 | Memória conversacional / roteamento | Recuperar a última pergunta localmente | Falhou: exigiu pesquisa atualizada | Pendente | Média (preliminar) | Aguardando reteste |
 | BH-007 | Intenção / resposta incompleta | Responder à pergunta principal após saudação | Falhou: respondeu apenas Oi! | Pendente | Média (preliminar) | Aguardando reteste |
+| BH-008 | Conhecimento geral | Explicar alimentação das formigas | Falhou: não formulou resposta | Pendente | Média (preliminar) | Aguardando reteste |
+| BH-009 | Conversação automática | Retomar escuta após resposta de falha | Falhou segundo relato: escuta interrompida | Pendente | Média (preliminar) | Aguardando reteste |
 
 ## Casos detalhados
 
@@ -137,6 +139,28 @@ Para cada relato, acrescentar uma seção BH-001, BH-002 etc., preservando o his
 **Teste complementar BH-007 — 04/12/2026, 14:16:** repetição sem saudação, transcrita “Eleonora meu carro está sem gasolina o que eu devo fazer”. Resposta: “Não sei com segurança. Preciso consultar fontes adequadas antes de confirmar essa informação.” Não entregou orientação prática. ASR 5653 ms, confiança não calibrada 81%, PSS base/pico 123/510 MiB, olhos 60,4 FPS, visão 2,8 FPS. Pesquisa automática desativada conforme contexto anterior, não visível na captura. Evidência: 1000033400.png (referência textual; imagem não publicada). Tempo total e candidato bruto indisponíveis.
 
 - Remover a saudação alterou a resposta, mas não resolveu o caso. A mensagem corresponde ao ramo needsVerification de MainActivity; a hipótese de falso positivo pelos metadados “Pergunta atual” no routingInput (BH-005) merece investigação, especialmente por se tratar de repetição temática, mas não foi comprovada no turno. Investigar também pertinência da resposta e classificação do contexto (BH-006). Nenhuma causa única nem incapacidade do modelo confirmada. Reteste definitivo continua pendente.
+
+### BH-008 — Não formula resposta sobre alimentação das formigas
+
+- Data: 04/12/2026, 14:20; preview core 35 conforme contexto. Google/Android com rede permitida, pt-BR, conversa automática ativa; pesquisa automática desativada conforme contexto anterior, não visível nesta captura. Modelo ativo não identificado.
+- Reprodução: perguntar “do que as formigas se alimentam?”.
+- Esperado: explicar que a alimentação varia por espécie e pode incluir açúcares, sementes e outros insetos.
+- Observado: transcrição correta, resposta “Não consegui formular uma resposta.” ASR 3810 ms; confiança não calibrada 82%; PSS base/pico 131/491 MiB; olhos 59,5 FPS; visão 3,0 FPS.
+- Evidência: 1000033404.png e relato nesta conversa (referência textual; imagem não publicada).
+- Investigação do SHA 68f6a7ee: MainActivity usa essa mensagem em fallback de inferência sem texto ou falha de contexto recuperável; origem neste turno não comprovada. CognitiveTurn.general não inclui a construção inicial “do que”, o que pode limitar recuperação. Não atribuir falha ao ASR ou a modelo específico sem evidência.
+- Reteste core 36: por texto e voz, com pesquisa automática ligada/desligada; observar modelo ativo, saída bruta, causa da falha e elegibilidade de recuperação. Melhorar classificação e recuperação sem eliminar verificações necessárias.
+- Frequência: uma ocorrência relatada. Gravidade preliminar: média. Estado: aguardando reteste. Espelho: eleonor_memory.relatorio BH-008.
+
+### BH-009 — Escuta automática interrompida depois de resposta de falha
+
+- Data e condições: mesmo teste BH-008, 14:20. Conversa automática ligada; Google/Android com rede permitida; compatibilidade de gravação, filtros e interrupção por voz marcados.
+- Reprodução: provocar resposta “Não consegui formular uma resposta”, aguardar conclusão da fala e tentar outro turno sem tocar no botão.
+- Esperado: retomar escuta após síntese inclusive em resposta de falha, salvo cancelamento ou impedimento explicitamente indicado.
+- Observado: proprietário relata encerramento da escuta. A captura mostra “Ouvindo...” e botão “Concluir fala” no instante capturado; não comprova o encerramento subsequente nem que o microfone estava ativo. Sequência temporal depende do relato.
+- Evidência: 1000033404.png e relato nesta conversa.
+- Investigação do SHA 68f6a7ee: MainActivity prevê retomada no callback spoken() após 350 ms se autoListen ativo; requestListen pode retornar se busy, listenPending, confirmingSpeech ou voice.isActive. Causa não confirmada: investigar callbacks TTS, estados e corrida entre ASR/TTS, tickets e retries.
+- Reteste core 36: respostas bem-sucedidas e de falha, observar retomada real do microfone e novos turnos. Proposta se persistir: transição única e confiável para escuta, retry limitado, diagnóstico explícito de erro, respeito a cancelamento, permissões, privacidade e gravação de tela.
+- Frequência: uma ocorrência relatada. Gravidade preliminar: média. Estado: aguardando reteste. Espelho: eleonor_memory.relatorio BH-009.
 
 ## Áreas a verificar
 
