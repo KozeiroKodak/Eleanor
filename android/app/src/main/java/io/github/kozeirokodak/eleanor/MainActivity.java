@@ -613,8 +613,8 @@ public final class MainActivity extends Activity {
             final VerificationPolicy.Decision verification=VerificationPolicy.decide(original,CognitiveTurn.body(candidate),OnlineResearch.auto(pluginPrefs));
             final String answer=needsVerification
                 ?"Verificação necessária\n\nNão sei com segurança. Preciso consultar fontes adequadas antes de confirmar essa informação.":candidate;
-            if(!remoteAlreadyTried&&!cancelRequested&&!destroyed&&foreground&&OnlineResearch.auto(pluginPrefs)&&!SearchPolicy.sensitive(original)&&(verification==VerificationPolicy.Decision.VERIFY||requested||CognitiveTurn.general(original)||OnlineResearch.generalAllowed(pluginPrefs,cfg.integrations,original))&&
-                (verification==VerificationPolicy.Decision.VERIFY||requested||CognitiveTurn.weak(CognitiveTurn.body(candidate),original)||candidate.startsWith("Falha de inferência:")||candidate.contains("Recuperação: sem resposta melhor"))){
+            if(!remoteAlreadyTried&&!cancelRequested&&!destroyed&&foreground&&OnlineResearch.auto(pluginPrefs)&&!SearchPolicy.sensitive(original)&&(verification==VerificationPolicy.Decision.VERIFY||needsVerification||requested||CognitiveTurn.general(original)||OnlineResearch.generalAllowed(pluginPrefs,cfg.integrations,original))&&
+                (verification==VerificationPolicy.Decision.VERIFY||needsVerification||requested||CognitiveTurn.weak(CognitiveTurn.body(candidate),original)||candidate.startsWith("Falha de inferência:")||candidate.contains("Recuperação: sem resposta melhor"))){
                 if(!keepFor(0))try{NativeEngine.release();}catch(LinkageError ignored){}
                 runOnUiThread(()->{if(destroyed)return;inference=false;endSampling();busy=false;if(!foreground||cancelRequested||(spoken&&(!robotOn||turn!=robotGeneration))){refresh();return;}researchTurn(original,spoken,turn,null);});
                 return;
@@ -632,14 +632,15 @@ public final class MainActivity extends Activity {
         final Models.Quant researchModel=selected;
         final long researchStart=android.os.SystemClock.elapsedRealtime();
         final SharedPreferences researchPrefs=OnlineResearch.prefs(this);
-        final boolean verifyRequired=VerificationPolicy.requiresEvidence(question)&&!SearchPolicy.live(question)&&!SearchPolicy.weather(question);
+        final String publicQuery=sessionContext.publicResearchQuery(question,researchStart,researchConfig.memoryTurns>0);
+        final boolean verifyRequired=VerificationPolicy.requiresEvidence(publicQuery)&&!SearchPolicy.live(question)&&!SearchPolicy.weather(question);
         final boolean permitted=OnlineResearch.allowed(researchPrefs)&&OnlineResearch.network(this,researchPrefs)&&!SearchPolicy.sensitive(question);
         String researchNotice=permitted?ResearchSpeech.started(researchLanguage,SessionPolicy.technical(question)||question.length()>180):ResearchSpeech.failed(researchLanguage);
         result.setText(researchNotice);if(spoken&&robotOn){eyes.state("thinking");robotStatus.setText(researchNotice);if(permitted&&voice!=null)voice.speakNotice(researchNotice);}
         WORK.execute(()->{
             if(!keepFor(0))try{NativeEngine.release();}catch(LinkageError ignored){}
             OnlineResearch.Result found;
-            try{found=directGeneral?OnlineResearch.general(this,question,config().integrations,()->cancelRequested||destroyed||!foreground,researchLanguage):OnlineResearch.lookup(this,question,config().integrations,()->cancelRequested||destroyed||!foreground,researchLanguage); }catch(Exception e){found=OnlineResearch.Result.fail("Pesquisa","Consulta não concluída.");}
+            try{found=directGeneral?OnlineResearch.general(this,publicQuery,researchConfig.integrations,()->cancelRequested||destroyed||!foreground,researchLanguage):OnlineResearch.lookup(this,publicQuery,researchConfig.integrations,()->cancelRequested||destroyed||!foreground,researchLanguage); }catch(Exception e){found=OnlineResearch.Result.fail("Pesquisa","Consulta não concluída.");}
             final java.util.function.BooleanSupplier evidenceStopped=()->cancelRequested||destroyed||!foreground||!OnlineResearch.allowed(researchPrefs)||!OnlineResearch.network(this,researchPrefs)||!OnlineResearch.enabled(researchPrefs,"gemini")||!SupabaseSession.present(researchPrefs);
             final EvidenceSupervisor.Assessment evidenceAssessment=EvidenceSupervisor.referenceNote(question,found,url->OfficialEvidenceReader.read(url,evidenceStopped));
             final long networkDone=android.os.SystemClock.elapsedRealtime();
@@ -684,7 +685,7 @@ public final class MainActivity extends Activity {
             runOnUiThread(()->{
                 if(destroyed)return;busy=false;inference=false;researchActive=false;
                 boolean valid=foreground&&!cancelRequested&&(!spoken||robotOn&&turn==robotGeneration);
-                if(!valid){result.setText("Pesquisa cancelada.");refresh();if(spoken&&robotOn&&turn==robotGeneration){eyes.state("idle");robotStatus.setText("Pesquisa cancelada");hear.setEnabled(true);}return;}
+                if(!valid){if(spoken&&robotOn&&voice!=null)voice.stop();result.setText("Pesquisa cancelada.");refresh();if(spoken&&robotOn&&turn==robotGeneration){eyes.state("idle");robotStatus.setText("Pesquisa cancelada");hear.setEnabled(true);}return;}
                 if(!hit.ok&&retryLocal&&!"Pesquisa".equals(hit.provider)&&Models.file(dir,selected).isFile()&&profile().allowed){maintenance("Gemini indisponível: "+hit.text+" — usando modelo local.");inferMessage(question,spoken,true);return;}
                 researchTrace.record(hit.ok&&!hit.sources.isEmpty()?ResearchTrace.Status.SOURCES:hit.ok&&directGeneral?ResearchTrace.Status.REMOTE_TEXT:ResearchTrace.Status.NO_CONFIRMED_SOURCES);
                 boolean promoted=false;
