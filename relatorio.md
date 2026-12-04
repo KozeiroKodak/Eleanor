@@ -12,15 +12,16 @@ Iniciado em 04/12/2026. Registro de testes físicos conduzidos pelo proprietári
 
 | Casos registrados | Aguardando reteste | Resolvidos | Persistentes | Regressões novas |
 | ---: | ---: | ---: | ---: | ---: |
-| 1 | 1 | 0 | 0 | 0 |
+| 2 | 2 | 0 | 0 | 0 |
 
-Um teste físico relatado pelo proprietário. CI aprovado não equivale a teste físico.
+Dois testes físicos relatados pelo proprietário. CI aprovado não equivale a teste físico.
 
 ## Registro comparativo
 
 | ID | Área / cenário | Resultado esperado | Preview (observado) | Definitiva (observado) | Impacto | Estado |
 | --- | --- | --- | --- | --- | --- | --- |
 | BH-001 | Voz / estado próprio | Resposta fundamentada sobre seu funcionamento | Falhou: não conseguiu formular resposta | Pendente | Média (preliminar) | Aguardando reteste |
+| BH-002 | Google/Android offline | Reconhecer fala em idioma offline suportado | Falhou: idioma indisponível; serviço anunciado como disponível | Pendente | Média (preliminar) | Aguardando reteste |
 
 ## Casos detalhados
 
@@ -46,6 +47,19 @@ Para cada relato, acrescentar uma seção BH-001, BH-002 etc., preservando o his
 - Reteste na definitiva core 36: pendente.
 - Proposta de melhoria (não implementada): check-up de integridade acionável por voz/texto, independente da geração pelo LLM, verificando cérebros, ASR/TTS, conectores GitHub/Supabase, pesquisa/plugins/Gemini, memória/ACBE, câmera/visão, recursos e OTA. Sondagens reais leves, somente leitura, timeouts, autorização de rede e proteção de credenciais. Estados: operacional, degradado, falha, não configurado, não testado. Resumo falado fundamentado e relatório detalhado na tela. Não confundir conexão disponível com funcionalidade validada.
 - Estado: aguardando reteste. Espelho: eleonor_memory.relatorio, BH-001.
+
+### BH-002 — Google/Android offline inoperante
+
+- Data: 04/12/2026, 13:55. Preview core 35 conforme contexto dos testes.
+- Condições: modo olhos, motor Google/Android offline selecionado, conversa automática desativada. Idioma selecionado não aparece na captura.
+- Reprodução: selecionar o motor offline e acionar “Ouvir minha voz”.
+- Esperado: reconhecimento local para idioma suportado e instalado; informar indisponibilidade do idioma antes da tentativa quando detectável.
+- Observado: “Idioma indisponível neste serviço; instale o idioma ou selecione um motor compatível.” O seletor indica “Google/Android — offline — serviço disponível”. Reconhecimento inoperante nessa condição.
+- Evidência: captura 1000033356.png e relato nesta conversa (referência textual; imagem não publicada).
+- Frequência: uma ocorrência relatada. Gravidade preliminar: média.
+- Causa não confirmada: distinguir pacote de idioma ausente, idioma incompatível e erro de configuração/detecção. Disponibilidade do serviço não garante reconhecimento local no idioma selecionado.
+- Reteste core 36: pendente. Se persistir, verificar o idioma efetivamente selecionado, suporte/modelo instalado e teste sem rede; propor tratamento de disponibilidade por idioma e alternativas offline instaladas, sem fallback online silencioso. Incluir no check-up proposto em BH-001.
+- Estado: aguardando reteste. Espelho: eleonor_memory.relatorio, BH-002.
 
 ## Áreas a verificar
 
