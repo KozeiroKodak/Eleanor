@@ -15,7 +15,8 @@ final class PersistenceGuard {
     static final int SCHEMA=1;private static final long MAX_TOTAL=64L*1024*1024;private static final int MAX_SNAPSHOTS=2;
     static final class Report {final boolean created;final String id;Report(boolean created,String id){this.created=created;this.id=id;}}
     private PersistenceGuard(){}
-    static synchronized Report prepare(Context context,long sourceCore)throws Exception{
+    static synchronized Report prepare(Context context)throws Exception{
+        long sourceCore=context.getPackageManager().getPackageInfo(context.getPackageName(),0).getLongVersionCode();
         File root=new File(context.getNoBackupFilesDir(),"ota-express"),snapshots=new File(root,"snapshots");if(!snapshots.isDirectory()&&!snapshots.mkdirs())throw new IOException("Snapshot directory");
         AtomicFile marker=new AtomicFile(new File(root,"migration-state.json"));
         try{JSONObject state=new JSONObject(read(marker.openRead(),32768));if(state.getInt("schema")==SCHEMA){String existingId=state.getString("snapshot_id");if(!existingId.matches("[A-Za-z0-9_.-]{1,96}"))throw new IOException("Snapshot marker identity");verifySnapshot(new File(snapshots,existingId));return new Report(false,existingId);}}catch(FileNotFoundException ignored){}

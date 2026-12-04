@@ -124,7 +124,7 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         dir=new File(getFilesDir(),"models");
-        try{PersistenceGuard.Report protectedData=PersistenceGuard.prepare(this,BuildConfig.VERSION_CODE);knowledgeStore=new KnowledgeStore(this);if(protectedData.created)persistenceNotice="Dados persistentes protegidos antes da migração OTA Express.";}
+        try{PersistenceGuard.Report protectedData=PersistenceGuard.prepare(this);knowledgeStore=new KnowledgeStore(this);if(protectedData.created)persistenceNotice="Dados persistentes protegidos antes da migração OTA Express.";}
         catch(Exception e){persistenceNotice="Proteção de dados bloqueou a migração local; nenhum aprendizado foi alterado.";android.util.Log.e("EleanorData","Migração bloqueada",e);}
         try{modules=new ModuleStore(this);}catch(Exception e){android.util.Log.w("EleanorOTA","Módulos indisponíveis",e);}
         try{new OtaExpressStateStore(this).bootstrapLegacy(this,modules==null?0:modules.config().revision);}
