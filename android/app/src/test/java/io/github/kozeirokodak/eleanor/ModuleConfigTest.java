@@ -15,6 +15,10 @@ public class ModuleConfigTest{
         byte[] p=d.toString().getBytes(StandardCharsets.UTF_8);Signature s=Signature.getInstance("SHA256withRSA");s.initSign(k.getPrivate());s.update(p);
         return new JSONObject().put("payload",Base64.getEncoder().encodeToString(p)).put("signature",Base64.getEncoder().encodeToString(s.sign())).toString();
     }
+    private JSONObject contracted(long issued,long expires)throws Exception{
+        JSONObject d=next().put("schema",2).put("min_core",36),entries=new JSONObject();JSONObject modules=d.getJSONObject("modules");java.util.Iterator<String> names=modules.keys();while(names.hasNext()){String id=names.next();entries.put(id,new JSONObject().put("sha256",CanonicalJson.sha256(modules.getJSONObject(id))).put("depends",new JSONObject()));}
+        return d.put("contract",new JSONObject().put("issued_at_epoch",issued).put("expires_at_epoch",expires).put("base_revision",0).put("modules",entries));
+    }
     @Test public void signatureAndTampering()throws Exception{
         KeyPairGenerator g=KeyPairGenerator.getInstance("RSA");g.initialize(2048);KeyPair k=g.generateKeyPair();
         String signed=sign(next(),k);ModuleConfig c=ModuleEnvelope.verify(signed,k.getPublic(),6);
@@ -29,4 +33,10 @@ public class ModuleConfigTest{
         d.getJSONObject("modules").getJSONObject("eyes").put("smoothing",10);
         try{ModuleConfig.parse(d.toString());fail();}catch(org.json.JSONException expected){}
     }
+    @Test public void declarativeContractHashesDiffAndExpiry()throws Exception{
+        long now=System.currentTimeMillis();KeyPairGenerator g=KeyPairGenerator.getInstance("RSA");g.initialize(2048);KeyPair k=g.generateKeyPair();JSONObject d=contracted(now-1000,now+60000);ModuleConfig c=ModuleEnvelope.verify(sign(d,k),k.getPublic(),36);ModuleConfig.defaults().validateUpgrade(c);assertTrue(ModuleConfig.defaults().changedModules(c).contains("brain"));
+        JSONObject bad=contracted(now-1000,now+60000);bad.getJSONObject("contract").getJSONObject("modules").getJSONObject("brain").put("sha256",repeat('a',64));try{ModuleEnvelope.verify(sign(bad,k),k.getPublic(),36);fail("bad module hash accepted");}catch(org.json.JSONException expected){}
+        JSONObject expired=contracted(now-60000,now-1);String signed=sign(expired,k);try{ModuleEnvelope.verify(signed,k.getPublic(),36);fail("expired contract accepted");}catch(org.json.JSONException expected){}assertEquals(1,ModuleEnvelope.verifyStored(signed,k.getPublic(),36).revision);
+    }
+    private static String repeat(char c,int n){StringBuilder out=new StringBuilder();while(n-->0)out.append(c);return out.toString();}
 }

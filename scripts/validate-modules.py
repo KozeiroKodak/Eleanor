@@ -1,4 +1,4 @@
-import json, sys, re, math, unicodedata
+import json, sys, re, math, unicodedata, hashlib
 from pathlib import Path
 IDS=("brain","eyes","vision","voice","knowledge")
 def require(ok,msg):
@@ -8,6 +8,31 @@ def integer(x,k,lo,hi): require(type(x[k]) is int and lo<=x[k]<=hi,"invalid "+k)
 def number(x,k,lo,hi): require(type(x[k]) in (float,int) and math.isfinite(x[k]) and lo<=x[k]<=hi,"invalid "+k)
 def string(x,k,lo,hi): require(type(x[k]) is str and lo<=len(x[k].encode())<=hi and "\0" not in x[k],"invalid "+k)
 def normalize(s): return " ".join("".join(c for c in unicodedata.normalize("NFD",s) if not unicodedata.category(c).startswith("M")).lower().split())
+def canonical_value(value):
+    if type(value) is float and value.is_integer():return int(value)
+    if type(value) is list:return [canonical_value(x) for x in value]
+    if type(value) is dict:return {k:canonical_value(v) for k,v in value.items()}
+    return value
+def module_hash(value): return hashlib.sha256(json.dumps(canonical_value(value),ensure_ascii=False,sort_keys=True,separators=(",",":")).encode()).hexdigest()
+def validate_contract(d):
+    c=d["contract"];keys(c,"issued_at_epoch","expires_at_epoch","base_revision","modules")
+    for k in ("issued_at_epoch","expires_at_epoch","base_revision"): require(type(c[k]) is int,"invalid contract "+k)
+    require(c["issued_at_epoch"]>0 and c["expires_at_epoch"]>c["issued_at_epoch"] and c["expires_at_epoch"]-c["issued_at_epoch"]<=7*86400000,"invalid contract window")
+    require(0<=c["base_revision"]<d["revision"],"invalid contract base")
+    m=d["modules"];require(type(c["modules"]) is dict and set(c["modules"])==set(m),"invalid contract module set")
+    graph={}
+    for name,entry in c["modules"].items():
+        keys(entry,"sha256","depends");require(type(entry["sha256"]) is str and re.fullmatch("[0-9a-f]{64}",entry["sha256"]) and entry["sha256"]==module_hash(m[name]),"invalid module hash "+name)
+        require(type(entry["depends"]) is dict,"invalid dependencies "+name);graph[name]=set(entry["depends"])
+        for dep,version in entry["depends"].items(): require(dep in m and dep!=name and type(version) is int and 0<=version<=m[dep]["version"],"invalid dependency "+name)
+    def visit(name,active,done):
+        require(name not in active,"dependency cycle")
+        if name in done:return
+        active.add(name)
+        for dep in graph[name]:visit(dep,active,done)
+        active.remove(name);done.add(name)
+    done=set()
+    for name in graph:visit(name,set(),done)
 UI_IDS={"home":["title","power","settings","summary","ota_status","prompt","run","cancel","response_title","response"],"settings":["brain_title","brain_select","gemma4","gemma8","qwen","model_import","voice_title","speech_select","vosk","whisper","speech_lab","voice_help","review","filters","barge","barge_help","vision_title","camera_select","face_select","points","connectors","plugins","learnings","ota_title","ota_check","revert","restore","system_title","system_info"],"robot":["robot_status","camera_status","face_status","face_metrics","robot_answer","transcript","camera","face","points","speech","hear","automatic","filters","barge","ota_status","power_off"]}
 UI_OPTIONAL={"home":["summary"],"settings":["speech_lab","voice_help","barge_help"],"robot":["face_metrics","robot_answer","transcript"]}
 UI_LABELS=set(["title","power","settings","run","cancel","response_title","brain_title","gemma4","gemma8","qwen","model_import","voice_title","speech_lab","review","filters","barge","vision_title","points","connectors","plugins","learnings","ota_title","revert","restore","system_title","power_off","automatic"])
@@ -87,8 +112,10 @@ def validate_catalog(c):
             else:
                 integer(x,"max_mib",1,210);integer(x,"min_ram_mib",950,2048)
 def validate(d):
-    keys(d,"schema","revision","min_core","modules")
-    integer(d,"schema",1,1);integer(d,"revision",1,2100000000);integer(d,"min_core",6,2100000000)
+    require(type(d) is dict and d.get("schema") in (1,2),"invalid schema")
+    keys(d,"schema","revision","min_core","modules",*(("contract",) if d["schema"]==2 else ()))
+    integer(d,"schema",1,2);integer(d,"revision",1,2100000000);integer(d,"min_core",6,2100000000)
+    if d["schema"]==2:require(d["min_core"]>=36,"contract needs core 36")
     m=d["modules"]
     extra=[k for k in ("ui","runtime","integrations","catalog") if k in m]
     keys(m,*IDS,*extra)
@@ -150,11 +177,13 @@ def validate(d):
     for a in k["entries"]:
         keys(a,"question","answer");string(a,"question",1,200);string(a,"answer",1,500)
         q=normalize(a["question"]);require(q and q not in seen,"duplicate question");seen.add(q)
+    if d["schema"]==2:validate_contract(d)
     require(len(json.dumps(d,ensure_ascii=False,separators=(",",":")).encode())<=80000,"payload too large")
     return d
 def upgrade(old,new):
     validate(old);validate(new);require(new["revision"]>old["revision"],"revision must increase")
     require(new["min_core"]>=old["min_core"],"core floor cannot decrease")
+    if new["schema"]==2:require(new["contract"]["base_revision"]==old["revision"],"contract base mismatch")
     for k in ("ui","runtime","integrations","catalog"):
         if k in old["modules"]:
             require(k in new["modules"],"module downgrade "+k)
