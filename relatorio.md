@@ -12,9 +12,9 @@ Iniciado em 04/12/2026. Registro de testes físicos conduzidos pelo proprietári
 
 | Casos registrados | Aguardando reteste | Resolvidos | Persistentes | Regressões novas |
 | ---: | ---: | ---: | ---: | ---: |
-| 4 | 4 | 0 | 0 | 0 |
+| 5 | 5 | 0 | 0 | 0 |
 
-Quatro casos de teste físico registrados; BH-003 inclui teste complementar. CI aprovado não equivale a teste físico.
+Cinco casos de teste físico registrados; BH-003 inclui teste complementar. CI aprovado não equivale a teste físico.
 
 ## Registro comparativo
 
@@ -24,6 +24,7 @@ Quatro casos de teste físico registrados; BH-003 inclui teste complementar. CI 
 | BH-002 | Google/Android offline | Reconhecer fala em idioma offline suportado | Falhou: idioma indisponível; serviço anunciado como disponível | Pendente | Média (preliminar) | Aguardando reteste |
 | BH-003 | Idioma de saída / roteamento | Responder somente em inglês e manter preferência | Falhou: pt-BR e pesquisa irrelevante sobre Leonardo | Pendente | Média (preliminar) | Aguardando reteste |
 | BH-004 | Latência / comando local | Confirmar mudança de idioma sem pesquisa ou LLM | Lento segundo usuário; ASR 4,69 s e aviso de pesquisa | Pendente | Média (preliminar) | Aguardando reteste |
+| BH-005 | Tradução / gateway | Traduzir “bom dia” para russo | Falhou: HTTP 502 WEB_SEARCH_UNAVAILABLE | Pendente | Média (preliminar) | Aguardando reteste |
 
 ## Casos detalhados
 
@@ -91,6 +92,17 @@ Para cada relato, acrescentar uma seção BH-001, BH-002 etc., preservando o his
 - Reteste core 36: medir ASR, roteamento, carregamento/inferência, rede, TTS, fim da fala até início de resposta e total; p50/p95 em ensaios comparáveis.
 - Proposta caso persista: rota determinística local para comandos simples e confirmação no idioma escolhido; meta inicial proposta de até 500 ms da transcrição ao despacho TTS (tempo de áudio real medido separadamente). Sem reduzir segurança ou validação.
 - Gravidade preliminar: média. Estado: aguardando reteste. Espelho: eleonor_memory.relatorio BH-004.
+
+### BH-005 — Tradução simples para russo falha com HTTP 502
+
+- Data: 04/12/2026, 14:05; preview core 35 conforme contexto. Google/Android com rede permitida, conversa automática, entrada e saída pt-BR, câmera frontal e MediaPipe. Modelo ativo não identificado.
+- Reprodução: perguntar por voz “se eu quiser dizer bom dia em russo, como seria?”.
+- Esperado: fornecer “Доброе утро” e, opcionalmente, pronúncia aproximada; usar conhecimento local se suficiente, sem exigir pesquisa externa para tradução básica.
+- Observado: transcrição “ele é onori se eu quiser dizer bom dia em russo como seria”. Erro “Não consegui consultar online: gemini: Gateway: HTTP 502 (WEB_SEARCH_UNAVAILABLE).” Tradução não entregue. ASR 7405 ms; confiança não calibrada 82%; PSS base/pico 120/527 MiB; olhos 59,4 FPS; visão 3,2 FPS. Tempo total não medido.
+- Evidência: captura 1000033391.png e relato nesta conversa (referência textual; imagem não publicada).
+- Diagnóstico: falha de consulta nesta requisição; não comprova indisponibilidade global do Gemini. Causa do 502 e do roteamento não isoladas. Nome da assistente incorretamente transcrito, intenção de tradução preservada. Responder em português com expressão russa seria adequado; não confundir com mudança de idioma de saída (BH-003).
+- Reteste core 36: repetir por texto e voz, com e sem rede. Se persistir, investigar rota local para traduções básicas e fallback linguístico; consultar logs do gateway para distinguir provedor indisponível, limite, timeout ou falha interna. Não inventar diagnóstico nem relaxar proteção ACBE.
+- Frequência: uma ocorrência relatada. Gravidade preliminar: média. Estado: aguardando reteste. Espelho: eleonor_memory.relatorio BH-005.
 
 ## Áreas a verificar
 
