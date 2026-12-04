@@ -26,3 +26,8 @@ Checkpoint ACBE: revisão independente de até três parágrafos explícitos da 
 Checkpoint ACBE: teste JVM de HTTPS real com leitor de produção, documento público Supabase, atribuição literal positiva, controle negativo e cancelamento. Obrigatório no CI Android PR; indisponibilidade externa bloqueia o gate, não vira sucesso. Não equivale a teste físico ou confirmação semântica. Resultado pendente.
 
 Checkpoint ACBE: live gate failed on empty production-reader result (Update 47267004171); Brain evaluation passed. Added bounded diagnostic categories without exposing URL, response body or credentials. No relaxation of allowlist, timeouts, content type or required live gate. Root cause pending next CI.
+
+
+## Continuação definitiva — core 36 (04/12/2026)
+
+A exceção única do proprietário publicou a preview/core35 pelo mesmo OTA alpha. PR #30 foi encerrada pela ancestralidade incorporada em #31. A presente trilha parte da main 68f6a7ee e reserva versionCode 36, sem alterar arquitetura OTA. A matriz acima permanece histórica e seus requisitos de aceitação continuam obrigatórios; não declarar aprovação definitiva apenas com a troca de versão. Testes físicos BH-001 a BH-014 são evidências da preview, registrados na branch documental e no Supabase; reteste na definitiva é posterior à publicação conforme orientação do proprietário. Correções desses casos não foram antecipadas neste checkpoint. Validações físicas e funcionalidades ainda não habilitadas devem permanecer explicitamente separadas. PR draft até comprovar requisitos obrigatórios, CI exato e comparação real. Não solicitar publicação antes dos gates.
