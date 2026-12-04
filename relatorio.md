@@ -143,13 +143,15 @@ Para cada relato, acrescentar uma seção BH-001, BH-002 etc., preservando o his
 ### BH-008 — Não formula resposta sobre alimentação das formigas
 
 - Data: 04/12/2026, 14:20; preview core 35 conforme contexto. Google/Android com rede permitida, pt-BR, conversa automática ativa; pesquisa automática desativada conforme contexto anterior, não visível nesta captura. Modelo ativo não identificado.
-- Reprodução: perguntar “do que as formigas se alimentam?”.
+- Reprodução: na mesma conversa, perguntar primeiro “O que é uma formiga?”; após a resposta correta, perguntar “Do que as formigas se alimentam?”.
 - Esperado: explicar que a alimentação varia por espécie e pode incluir açúcares, sementes e outros insetos.
 - Observado: transcrição correta, resposta “Não consegui formular uma resposta.” ASR 3810 ms; confiança não calibrada 82%; PSS base/pico 131/491 MiB; olhos 59,5 FPS; visão 3,0 FPS.
 - Evidência: 1000033404.png e relato nesta conversa (referência textual; imagem não publicada).
 - Investigação do SHA 68f6a7ee: MainActivity usa essa mensagem em fallback de inferência sem texto ou falha de contexto recuperável; origem neste turno não comprovada. CognitiveTurn.general não inclui a construção inicial “do que”, o que pode limitar recuperação. Não atribuir falha ao ASR ou a modelo específico sem evidência.
 - Reteste core 36: por texto e voz, com pesquisa automática ligada/desligada; observar modelo ativo, saída bruta, causa da falha e elegibilidade de recuperação. Melhorar classificação e recuperação sem eliminar verificações necessárias.
 - Frequência: uma ocorrência relatada. Gravidade preliminar: média. Estado: aguardando reteste. Espelho: eleonor_memory.relatorio BH-008.
+
+**Complemento BH-008 — sequência original:** o proprietário esclareceu que a primeira pergunta, “O que é uma formiga?”, recebeu resposta correta. A segunda pergunta, sobre alimentação, produziu a falha exibida na captura. O texto exato da primeira resposta, modelo ativo e duração não foram fornecidos. Registrar o primeiro turno como sucesso relatado, sem tratá-lo como validação geral do modelo. Investigar continuidade contextual entre turnos, roteamento, saída bruta e recuperação; comparar a segunda pergunta isoladamente e após a primeira, na definitiva. A causa ainda não foi confirmada.
 
 ### BH-009 — Escuta automática interrompida depois de resposta de falha
 
