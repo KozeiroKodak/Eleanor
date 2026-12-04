@@ -84,12 +84,14 @@ final class LocalVoice {
         if(tts!=null)tts.stop();
     }
     void close(){closed=true;stop();releaseIdle();if(tts!=null){tts.shutdown();tts=null;}}
-    void speak(String text){
+    void speak(String text){speak(text,true);}
+    void speakNotice(String text){speak(text,false);}
+    private void speak(String text,boolean allowInterruption){
         stop();
         if(!selectTtsVoice(outputLanguage)){listener.state("idle","Voz offline "+outputLanguage+" indisponível. Instale o idioma nas configurações de síntese Android; resposta textual preservada.");return;}
         configurePlayback();speakingEpoch=epoch;speaking=true;active=true;listener.state("speaking","Falando");
         if(tts.speak(text,TextToSpeech.QUEUE_FLUSH,null,"eleanor-"+speakingEpoch)==TextToSpeech.ERROR){speaking=false;active=false;listener.state("idle","Falha de síntese");}
-        else if(!recordingCompatibility&&bargeIn&&filters()&&context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)==android.content.pm.PackageManager.PERMISSION_GRANTED)monitorInterruption(speakingEpoch);
+        else if(allowInterruption&&!recordingCompatibility&&bargeIn&&filters()&&context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)==android.content.pm.PackageManager.PERMISSION_GRANTED)monitorInterruption(speakingEpoch);
     }
     @SuppressLint("MissingPermission")
     void listen(SpeechModels.Choice choice){
@@ -124,6 +126,7 @@ final class LocalVoice {
                 CaptureInput input=new CaptureInput();short[] buf=new short[1600];began=SystemClock.elapsedRealtime();long end=began+cfg.listenMs,lastPartial=0;
                 while(e==epoch&&SystemClock.elapsedRealtime()<end&&!finishRequested){
                     int n=input.read(audio,buf,buf.length);if(e!=epoch)return;
+                    if(CaptureAvailability.silenced(audio))throw new IllegalStateException(CaptureAvailability.MESSAGE);
                     if(n<0)throw new IllegalStateException("Leitura de áudio: "+n);
                     if(n==0)continue;
                     stats.add(buf,n);signal.process(buf,n);boolean endpoint=detector.add(buf,n);
@@ -145,7 +148,7 @@ final class LocalVoice {
             final VoiceTranscript result=transcript;final String err=error;
             final String diag="Vosk | "+rate+" Hz | "+effects+" | "+vadLabel+" | "+signal.label()+" | "+stats.label()+" | "+reason+" | "+(began==0?0:SystemClock.elapsedRealtime()-began)+" ms";
             main.post(()->{if(e!=epoch||closed)return;active=false;listening=false;finishRequested=false;
-                if(err!=null)listener.failed(SpeechFailure.TECHNICAL,"Audição: "+err);
+                if(err!=null)listener.failed(CaptureAvailability.failure(err),"Audição: "+err);
                 else if(result==null||result.text.isEmpty())listener.failed(SpeechFailure.NO_MATCH,"Não ouvi uma frase. "+diag);
                 else listener.heard(result.withLanguage(LanguagePolicy.DEFAULT),diag);
             });
@@ -210,6 +213,8 @@ final class LocalVoice {
                 while(e==epoch&&!cancel.get()&&!finishRequested&&count<pcm.length&&SystemClock.elapsedRealtime()-started<cfg.listenMs){
                     int n=input.read(audio,chunk,Math.min(chunk.length,pcm.length-count));
                     if(e!=epoch||cancel.get())return;
+                    if(CaptureAvailability.silenced(audio))throw new IllegalStateException(CaptureAvailability.MESSAGE);
+                    if(e!=epoch||cancel.get())return;
                     if(n<0)throw new IllegalStateException("Leitura de áudio: "+n);
                     if(n==0)continue;
                     stats.add(chunk,n);signal.process(chunk,n);System.arraycopy(chunk,0,pcm,count,n);count+=n;
@@ -242,7 +247,7 @@ final class LocalVoice {
             finally{if(guard!=null)guard.cancel(false);if(detector!=null)detector.close();if(error!=null||cancel.get()||!retainSpeech())releaseWhisper();if(front!=null)front.close();recorder=null;if(audio!=null){try{audio.stop();}catch(RuntimeException ignored){}audio.release();}Arrays.fill(pcm,(short)0);Arrays.fill(chunk,(short)0);}
             final VoiceTranscript spoken=VoiceTranscript.whisper(text);final String err=error,diag=choice.label+" | "+vadLabel+" | "+effects+" | "+signal.label()+" | 16000 Hz | "+stats.label()+" | "+reason+" | captação "+capture+" ms | transcrição "+decode+" ms | PSS pico amostrado "+peak.get()+" MiB | RAM mínima "+minRam.get()+" MiB";
             main.post(()->{if(e!=epoch||closed)return;active=false;listening=false;finishRequested=false;
-                if(err!=null)listener.failed(SpeechFailure.TECHNICAL,"Audição: "+err);
+                if(err!=null)listener.failed(CaptureAvailability.failure(err),"Audição: "+err);
                 else if(spoken.text.isEmpty())listener.failed(SpeechFailure.NO_MATCH,"Não ouvi uma frase. "+diag);
                 else listener.heard(spoken,diag);
             });

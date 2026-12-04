@@ -635,7 +635,7 @@ public final class MainActivity extends Activity {
         final boolean verifyRequired=VerificationPolicy.requiresEvidence(question)&&!SearchPolicy.live(question)&&!SearchPolicy.weather(question);
         final boolean permitted=OnlineResearch.allowed(researchPrefs)&&OnlineResearch.network(this,researchPrefs)&&!SearchPolicy.sensitive(question);
         String researchNotice=permitted?ResearchSpeech.started(researchLanguage,SessionPolicy.technical(question)||question.length()>180):ResearchSpeech.failed(researchLanguage);
-        result.setText(researchNotice);if(spoken&&robotOn){eyes.state("thinking");robotStatus.setText(researchNotice);}
+        result.setText(researchNotice);if(spoken&&robotOn){eyes.state("thinking");robotStatus.setText(researchNotice);if(permitted&&voice!=null)voice.speakNotice(researchNotice);}
         WORK.execute(()->{
             if(!keepFor(0))try{NativeEngine.release();}catch(LinkageError ignored){}
             OnlineResearch.Result found;
@@ -696,7 +696,7 @@ public final class MainActivity extends Activity {
                 String answer=hit.ok?hit.display():(directGeneral?"Gemini não respondeu: ":"Não consegui consultar online: ")+hit.text;
                 if(verifyRequired){
                     if(evidenceAssessment.promotable()&&!evidenceStopped.getAsBoolean()){
-                        answer="Encontrei este trecho na documentação oficial. É uma referência, não comprova toda a resposta:\n\n"+evidenceAssessment.claim+"\n\nFonte: "+evidenceAssessment.evidence.get(0).url;
+                        answer="Encontrei este trecho em uma fonte documental conferida. É uma referência, não comprova toda a resposta:\n\n"+evidenceAssessment.claim+"\n\nFonte: "+evidenceAssessment.evidence.get(0).url;
                     }else{
                         answer=ResearchSpeech.failed(researchLanguage)+(hit.sources.isEmpty()?"":"\n\nFontes encontradas (não confirmadas):\n"+hit.sources);
                     }
@@ -813,7 +813,7 @@ public final class MainActivity extends Activity {
             public void heard(VoiceTranscript t,String diagnostics){if(robotOn){microphoneRetries=0;reviewTranscript(t,diagnostics);}}
             public void audioNotice(String detail){if(robotOn)renderVoiceTrace(detail);}
             public void interrupted(){if(robotOn){robotStatus.setText("Fala interrompida — pode falar após o aviso");hear.setText("Ouvir minha voz");hear.setEnabled(true);refreshRobotSpeech();scheduleListen(450);}}
-            public void spoken(){if(robotOn){voiceState="idle";performance(false);refreshRobotSpeech();eyes.state("idle");hear.setText("Ouvir minha voz");hear.setEnabled(true);robotStatus.setText("Eleonor ligada");if(autoListen){final int g=robotGeneration;handler.postDelayed(()->{if(robotOn&&autoListen&&g==robotGeneration)requestListen();},350);}}}
+            public void spoken(){if(robotOn){if(researchActive){voiceState="thinking";eyes.state("thinking");hear.setEnabled(false);performance(false);return;}voiceState="idle";performance(false);refreshRobotSpeech();eyes.state("idle");hear.setText("Ouvir minha voz");hear.setEnabled(true);robotStatus.setText("Eleonor ligada");if(autoListen){final int g=robotGeneration;handler.postDelayed(()->{if(robotOn&&autoListen&&g==robotGeneration)requestListen();},350);}}}
         });
         voice.setFilters(getPreferences(0).getBoolean("audioFilters",true));
         voice.setRecordingCompatibility(getPreferences(0).getBoolean("recordingCompatibility",false));

@@ -21,13 +21,7 @@ final class EvidenceSupervisor {
     static String key(String s){return Normalizer.normalize(s==null?"":s,Normalizer.Form.NFC).trim().replaceAll("\\s+"," ");}
     static boolean learnableQuestion(String q){return !key(q).isEmpty()&&!SessionContext.unsafe(q)&&!SearchPolicy.sensitive(q)&&!SearchPolicy.live(q)&&!CognitiveTurn.followup(q);}
     static boolean reusableQuestion(String q){return learnableQuestion(q)&&!SearchPolicy.explicit(q)&&!SearchPolicy.directGemini(q);}
-    static String officialMarkdown(String url){
-        try{
-            URI u=new URI(url);String path=u.getRawPath();
-            if(!"https".equals(u.getScheme())||!"supabase.com".equalsIgnoreCase(u.getHost())||u.getUserInfo()!=null||u.getPort()!=-1||u.getRawQuery()!=null||u.getRawFragment()!=null||path==null||!path.matches("/docs/(?:reference|guides)/[a-zA-Z0-9_-]+(?:/[a-zA-Z0-9_-]+)*(?:\\.md)?"))return "";
-            return "https://supabase.com"+(path.endsWith(".md")?path:path+".md");
-        }catch(Exception e){return "";}
-    }
+    static String officialMarkdown(String url){return EvidenceSourcePolicy.canonical(url);}
     static Assessment assess(String question,OnlineResearch.Result result){return assess(question,result,url->"");}
     static Assessment assess(String question,OnlineResearch.Result result,SourceReader reader){
         String subject=key(SearchPolicy.query(question));
@@ -42,7 +36,7 @@ final class EvidenceSupervisor {
             if(url.isEmpty()||!candidate.equals(key(e.excerpt)))continue;
             String document=reader.read(url);
             if(!containsParagraph(document,candidate))return inconclusive(subject,"O trecho não foi confirmado diretamente na documentação.");
-            OnlineResearch.Evidence proof=new OnlineResearch.Evidence(1,"Documentação oficial Supabase",url,candidate);
+            OnlineResearch.Evidence proof=new OnlineResearch.Evidence(1,EvidenceSourcePolicy.label(url),url,candidate);
             return new Assessment(Status.SUPPORTED,subject,candidate,"Citação literal conferida; não confirma afirmações adicionais.",Collections.singletonList(proof));
         }
         return inconclusive(subject,"Síntese ou fonte sem confirmação literal independente.");
@@ -55,7 +49,7 @@ final class EvidenceSupervisor {
             String quote=key(e.excerpt),url=officialMarkdown(e.url);
             if(url.isEmpty()||quote.length()<40||quote.length()>800||SessionContext.unsafe(quote)||Collections.disjoint(VerificationPolicy.meaningful(subject),VerificationPolicy.meaningful(quote)))continue;
             if(!containsParagraph(reader.read(url),quote))return inconclusive(subject,"Trecho não confirmado diretamente na documentação.");
-            return new Assessment(Status.SUPPORTED,subject,quote,"Citação literal conferida; não confirma a síntese.",Collections.singletonList(new OnlineResearch.Evidence(1,"Documentação oficial Supabase",url,quote)));
+            return new Assessment(Status.SUPPORTED,subject,quote,"Citação literal conferida; não confirma a síntese.",Collections.singletonList(new OnlineResearch.Evidence(1,EvidenceSourcePolicy.label(url),url,quote)));
         }
         return inconclusive(subject,"Sem citação literal de fonte oficial compatível.");
     }
