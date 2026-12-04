@@ -14,7 +14,7 @@ Iniciado em 04/12/2026. Registro de testes físicos conduzidos pelo proprietári
 | ---: | ---: | ---: | ---: | ---: |
 | 7 | 7 | 0 | 0 | 0 |
 
-Sete casos de teste físico registrados; BH-003 e BH-005 incluem testes complementares. CI aprovado não equivale a teste físico.
+Sete casos de teste físico registrados; BH-003, BH-005 e BH-007 incluem testes complementares. CI aprovado não equivale a teste físico.
 
 ## Registro comparativo
 
@@ -133,6 +133,10 @@ Para cada relato, acrescentar uma seção BH-001, BH-002 etc., preservando o his
 - Investigação do SHA 68f6a7ee: AnswerRouter não contém rota genérica de saudação; CognitiveTurn.weak não identifica saudação isolada como resposta insuficiente para pergunta composta iniciada por “Oi”. CognitiveTurn.general depende de início interrogativo e privateOrUnknown exclui “meu”, limitando recuperação. Origem exata da resposta não comprovada sem rastreio do turno.
 - Reteste core 36: repetir com e sem saudação, por texto e voz. Se persistir, separar vocativo/saudação da intenção principal, validar pertinência da resposta e usar orientação segura proporcional; preservar privacidade e não exigir pesquisa web para orientação geral.
 - Frequência: uma ocorrência relatada. Gravidade preliminar: média. Estado: aguardando reteste. Espelho: eleonor_memory.relatorio BH-007.
+
+**Teste complementar BH-007 — 04/12/2026, 14:16:** repetição sem saudação, transcrita “Eleonora meu carro está sem gasolina o que eu devo fazer”. Resposta: “Não sei com segurança. Preciso consultar fontes adequadas antes de confirmar essa informação.” Não entregou orientação prática. ASR 5653 ms, confiança não calibrada 81%, PSS base/pico 123/510 MiB, olhos 60,4 FPS, visão 2,8 FPS. Pesquisa automática desativada conforme contexto anterior, não visível na captura. Evidência: 1000033400.png (referência textual; imagem não publicada). Tempo total e candidato bruto indisponíveis.
+
+- Remover a saudação alterou a resposta, mas não resolveu o caso. A mensagem corresponde ao ramo needsVerification de MainActivity; a hipótese de falso positivo pelos metadados “Pergunta atual” no routingInput (BH-005) merece investigação, especialmente por se tratar de repetição temática, mas não foi comprovada no turno. Investigar também pertinência da resposta e classificação do contexto (BH-006). Nenhuma causa única nem incapacidade do modelo confirmada. Reteste definitivo continua pendente.
 
 ## Áreas a verificar
 
