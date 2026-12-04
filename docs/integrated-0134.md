@@ -22,3 +22,5 @@ Não declarar todo o escopo concluído com base nesta matriz. Cada frente precis
 Checkpoint ACBE: parser conservador exclui comentários HTML, exemplos indentados, blocos aninhados e cercas Markdown incompatíveis; testes adversariais adicionados. Não equivale a verificação semântica individual; recuperação positiva real e CI do novo SHA ainda pendentes.
 
 Checkpoint ACBE: revisão independente de até três parágrafos explícitos da pesquisa original, com orçamento compartilhado de dois documentos oficiais e cache por consulta. Exibe contagem de atribuições literais, mantém somente uma referência atribuída persistível; não confirma síntese nem decomposição semântica. CI e recuperação real pendentes.
+
+Checkpoint ACBE: teste JVM de HTTPS real com leitor de produção, documento público Supabase, atribuição literal positiva, controle negativo e cancelamento. Obrigatório no CI Android PR; indisponibilidade externa bloqueia o gate, não vira sucesso. Não equivale a teste físico ou confirmação semântica. Resultado pendente.
