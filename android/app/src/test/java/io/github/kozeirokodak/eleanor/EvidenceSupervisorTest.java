@@ -41,4 +41,20 @@ public class EvidenceSupervisorTest {
   review=EvidenceSupervisor.review(Q,result(GOOD+"\n\n"+GOOD+"\n\n"+GOOD+"\n\n"+GOOD,GOOD,URL),url->GOOD);
   assertTrue(review.units.isEmpty());assertTrue(review.note.promotable());
  }
+ @Test public void secondOfficialSourceCanConfirmWhenFirstUnavailable(){
+  String second="https://supabase.com/docs/guides/functions";
+  List<OnlineResearch.Evidence> refs=Arrays.asList(new OnlineResearch.Evidence(1,"first",URL,GOOD),new OnlineResearch.Evidence(2,"second",second,GOOD));
+  OnlineResearch.Result r=new OnlineResearch.Result("Pesquisa externa",GOOD,"","",true,refs);
+  List<String> calls=new ArrayList<>();
+  EvidenceSupervisor.Assessment a=EvidenceSupervisor.assess(Q,r,url->{calls.add(url);return url.equals(EvidenceSupervisor.officialMarkdown(second))?GOOD:"";});
+  assertTrue(a.promotable());assertEquals(2,calls.size());assertEquals(EvidenceSupervisor.officialMarkdown(second),a.evidence.get(0).url);
+ }
+ @Test public void duplicateSourcesCannotExhaustOrExtendBudget(){
+  List<OnlineResearch.Evidence> refs=new ArrayList<>();
+  for(String url:Arrays.asList(URL,URL,"https://supabase.com/docs/guides/functions","https://supabase.com/docs/guides/database"))refs.add(new OnlineResearch.Evidence(1,"source",url,GOOD));
+  OnlineResearch.Result r=new OnlineResearch.Result("Pesquisa externa",GOOD,"","",true,refs);
+  List<String> calls=new ArrayList<>();
+  assertFalse(EvidenceSupervisor.assess(Q,r,url->{calls.add(url);return url.contains("database")?GOOD:"";}).promotable());
+  assertEquals(2,calls.size());
+ }
 }
