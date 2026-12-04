@@ -89,6 +89,7 @@ public final class MainActivity extends Activity {
     private boolean autoOtaInFlight;
     private long otaBackoffMs=0;
     private ModuleStore modules;
+    private String persistenceNotice="";
     private final CognitiveTurn cognition=new CognitiveTurn();
     private final SessionContext sessionContext=new SessionContext();
     private KnowledgeStore knowledgeStore;
@@ -122,8 +123,12 @@ public final class MainActivity extends Activity {
     private File dir;
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        dir=new File(getFilesDir(),"models");knowledgeStore=new KnowledgeStore(this);
+        dir=new File(getFilesDir(),"models");
+        try{PersistenceGuard.Report protectedData=PersistenceGuard.prepare(this);knowledgeStore=new KnowledgeStore(this);if(protectedData.created)persistenceNotice="Dados persistentes protegidos antes da migração OTA Express.";}
+        catch(Exception e){persistenceNotice="Proteção de dados bloqueou a migração local; nenhum aprendizado foi alterado.";android.util.Log.e("EleanorData","Migração bloqueada",e);}
         try{modules=new ModuleStore(this);}catch(Exception e){android.util.Log.w("EleanorOTA","Módulos indisponíveis",e);}
+        try{new OtaExpressStateStore(this).bootstrapLegacy(this,modules==null?0:modules.config().revision);}
+        catch(Exception e){persistenceNotice=(persistenceNotice.isEmpty()?"":persistenceNotice+" ")+"Canais Express permanecem desativados por segurança.";android.util.Log.w("EleanorOTA","Ledger Express indisponível",e);}
         bindModelCatalog();autoBrain=getPreferences(0).getBoolean("autoBrain",true);
         if(state!=null){pendingModelId=state.getString("pendingModelId","");pendingModelSha=state.getString("pendingModelSha","");pendingSpeechId=state.getString("pendingSpeechId","");pendingSpeechSha=state.getString("pendingSpeechSha","");}
         LinearLayout main=page();
@@ -211,6 +216,7 @@ public final class MainActivity extends Activity {
         container.addView(home,new FrameLayout.LayoutParams(-1,-1));
         container.addView(settings,new FrameLayout.LayoutParams(-1,-1));
         setContentView(container);applyUi();renderOta();
+        if(!persistenceNotice.isEmpty())maintenance(persistenceNotice);
         if(state!=null&&state.getBoolean("settingsOpen",false))showSettings();else showHome();
     }
     private void bindModelCatalog(){selected=config().modelCatalog.modelOrDefault(getPreferences(0).getString("quant","Q4_K_M"));speechChoice=config().modelCatalog.speechOrDefault(getPreferences(0).getString("speechChoice","VOSK"));}
