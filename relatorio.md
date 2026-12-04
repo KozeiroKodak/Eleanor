@@ -12,9 +12,9 @@ Iniciado em 04/12/2026. Registro de testes físicos conduzidos pelo proprietári
 
 | Casos registrados | Aguardando reteste | Resolvidos | Persistentes | Regressões novas |
 | ---: | ---: | ---: | ---: | ---: |
-| 3 | 3 | 0 | 0 | 0 |
+| 4 | 4 | 0 | 0 | 0 |
 
-Três testes físicos relatados pelo proprietário. CI aprovado não equivale a teste físico.
+Quatro casos de teste físico registrados; BH-003 inclui teste complementar. CI aprovado não equivale a teste físico.
 
 ## Registro comparativo
 
@@ -23,6 +23,7 @@ Três testes físicos relatados pelo proprietário. CI aprovado não equivale a 
 | BH-001 | Voz / estado próprio | Resposta fundamentada sobre seu funcionamento | Falhou: não conseguiu formular resposta | Pendente | Média (preliminar) | Aguardando reteste |
 | BH-002 | Google/Android offline | Reconhecer fala em idioma offline suportado | Falhou: idioma indisponível; serviço anunciado como disponível | Pendente | Média (preliminar) | Aguardando reteste |
 | BH-003 | Idioma de saída / roteamento | Responder somente em inglês e manter preferência | Falhou: pt-BR e pesquisa irrelevante sobre Leonardo | Pendente | Média (preliminar) | Aguardando reteste |
+| BH-004 | Latência / comando local | Confirmar mudança de idioma sem pesquisa ou LLM | Lento segundo usuário; ASR 4,69 s e aviso de pesquisa | Pendente | Média (preliminar) | Aguardando reteste |
 
 ## Casos detalhados
 
@@ -76,6 +77,20 @@ Para cada relato, acrescentar uma seção BH-001, BH-002 etc., preservando o his
 - Reteste core 36: repetir frase exata e testar variantes “responda apenas em inglês”, “answer only in English”, turnos seguintes e retorno ao português; testar voz separadamente.
 - Proposta caso persista: tratar intenção de idioma antes de LLM/pesquisa, aceitar construções naturais PT/EN/ES, distinguir entrada/saída, manter preferência de sessão, confirmar no idioma selecionado e verificar suporte TTS sem fallback silencioso. Não alterar código nesta etapa.
 - Estado: aguardando reteste. Espelho: eleonor_memory.relatorio, BH-003.
+
+**Teste complementar BH-003 — 04/12/2026, 14:01:** “Eleonora responda em inglês” (sem “somente”); saída en-US selecionada, usuário confirma fala em inglês. Qwen2.5-Coder 1.5B Q4_K_M. Reconhecimento 4690 ms, confiança não calibrada 79%. Aviso “I am not sure yet. I will verify it now.”; inferência ainda em andamento na captura. Não confirma resposta final nem manutenção do idioma nos próximos turnos. Caso permanece aguardando reteste definitivo. Evidências: 1000033383.png e 1000033384.png.
+
+### BH-004 — Latência excessiva em comando de configuração de idioma
+
+- Data: 04/12/2026, 14:01; preview core 35. Qwen2.5-Coder 1.5B Q4_K_M, reconhecimento Google/Android com rede permitida, entrada pt-BR, saída en-US, visão MediaPipe ativa.
+- Reprodução: pedir por voz “Eleonora responda em inglês”.
+- Esperado: confirmação local imediata após transcrição, sem inferência de LLM nem pesquisa.
+- Observado: usuário relata demora. ASR 4690 ms; confiança não calibrada 79%. Aviso em inglês “I am not sure yet. I will verify it now.”; captura mostra inferência em andamento, não informa tempo total. PSS base/pico amostrado 159/1218 MiB; olhos 30,2 FPS (meta 30); visão 1,0 FPS em modo reduzido. Sem inferir causalidade entre métricas.
+- Evidência: 1000033383.png e 1000033384.png e relato nesta conversa (referências textuais, imagens não publicadas).
+- Diagnóstico por inspeção do SHA 68f6a7ee: ResearchSpeech.started retorna exatamente esse aviso; MainActivity o exibe ao iniciar o fluxo de pesquisa autorizada. Não é resposta final; não há prova de consulta externa concluída. Causa exata da latência e do roteamento ainda não isolada.
+- Reteste core 36: medir ASR, roteamento, carregamento/inferência, rede, TTS, fim da fala até início de resposta e total; p50/p95 em ensaios comparáveis.
+- Proposta caso persista: rota determinística local para comandos simples e confirmação no idioma escolhido; meta inicial proposta de até 500 ms da transcrição ao despacho TTS (tempo de áudio real medido separadamente). Sem reduzir segurança ou validação.
+- Gravidade preliminar: média. Estado: aguardando reteste. Espelho: eleonor_memory.relatorio BH-004.
 
 ## Áreas a verificar
 
