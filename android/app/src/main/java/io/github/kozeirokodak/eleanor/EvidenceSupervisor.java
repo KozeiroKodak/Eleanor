@@ -41,6 +41,42 @@ final class EvidenceSupervisor {
         }
         return inconclusive(subject,"Síntese ou fonte sem confirmação literal independente.");
     }
+    /** Per-paragraph literal attribution. No semantic decomposition or aggregate
+     * truth claim: unsupported units remain visible as unconfirmed, never learned.
+     * One shared budget of two official documents, including the fallback note.
+     */
+    static final class ClaimReview {
+        final List<Assessment> units;
+        final Assessment note;
+        ClaimReview(List<Assessment> units,Assessment note){
+            this.units=Collections.unmodifiableList(new ArrayList<>(units));this.note=note;
+        }
+        int confirmed(){int n=0;for(Assessment a:units)if(a.promotable())n++;return n;}
+    }
+    static ClaimReview review(String question,OnlineResearch.Result result,SourceReader reader){
+        Map<String,String> fetched=new HashMap<>();
+        SourceReader bounded=url->{
+            if(fetched.containsKey(url))return fetched.get(url);
+            if(fetched.size()>=2)return "";
+            String content=reader.read(url);
+            fetched.put(url,content==null?"":content);
+            return fetched.get(url);
+        };
+        List<Assessment> units=new ArrayList<>();
+        if(result!=null&&result.ok&&learnableQuestion(question)){
+            String raw=result.text.replaceFirst("^Síntese auxiliar \\([A-Za-z0-9_.:/-]{1,120}\\):\\s*","");
+            String[] parts=raw.trim().split("\\r?\\n[ \\t]*\\r?\\n",-1);
+            // Do not truncate a long response into a misleading complete review.
+            if(parts.length<=3&&raw.length()<=2400){
+                for(String part:parts){
+                    OnlineResearch.Result single=new OnlineResearch.Result(result.provider,part,"","",true,result.evidence);
+                    units.add(assess(question,single,bounded));
+                }
+            }
+        }
+        for(Assessment a:units)if(a.promotable())return new ClaimReview(units,a);
+        return new ClaimReview(units,referenceNote(question,result,bounded));
+    }
     // Persist an attributed reference, never an inferred answer.
     static Assessment referenceNote(String question,OnlineResearch.Result result,SourceReader reader){
         String subject=key(SearchPolicy.query(question));

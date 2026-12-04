@@ -25,4 +25,20 @@ public class EvidenceSupervisorTest {
   assertTrue(check(GOOD,GOOD,"~~~\nexample\n~~~\n\n"+GOOD).promotable());
   assertTrue(check(GOOD,GOOD,"<!-- hidden -->\n\n"+GOOD).promotable());
  }
+
+ @Test public void reviewsEachParagraphWithoutPromotingUnsupportedSynthesis(){
+  String bad="No SDK Kotlin, functions.invoke também garante execução sem autenticação.";
+  OnlineResearch.Result r=result(GOOD+"\n\n"+bad,GOOD,URL);
+  EvidenceSupervisor.ClaimReview review=EvidenceSupervisor.review(Q,r,url->GOOD);
+  assertEquals(2,review.units.size());assertEquals(1,review.confirmed());
+  assertTrue(review.units.get(0).promotable());assertFalse(review.units.get(1).promotable());
+  assertEquals(GOOD,review.note.claim);
+ }
+ @Test public void reviewReusesFetchAndDoesNotClaimUnreviewedLongAnswer(){
+  int[] calls={0};
+  EvidenceSupervisor.ClaimReview review=EvidenceSupervisor.review(Q,result(GOOD+"\n\n"+GOOD,GOOD,URL),url->{calls[0]++;return GOOD;});
+  assertEquals(1,calls[0]);assertEquals(2,review.confirmed());
+  review=EvidenceSupervisor.review(Q,result(GOOD+"\n\n"+GOOD+"\n\n"+GOOD+"\n\n"+GOOD,GOOD,URL),url->GOOD);
+  assertTrue(review.units.isEmpty());assertTrue(review.note.promotable());
+ }
 }

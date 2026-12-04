@@ -642,7 +642,8 @@ public final class MainActivity extends Activity {
             OnlineResearch.Result found;
             try{found=directGeneral?OnlineResearch.general(this,publicQuery,researchConfig.integrations,()->cancelRequested||destroyed||!foreground,researchLanguage):OnlineResearch.lookup(this,publicQuery,researchConfig.integrations,()->cancelRequested||destroyed||!foreground,researchLanguage); }catch(Exception e){found=OnlineResearch.Result.fail("Pesquisa","Consulta não concluída.");}
             final java.util.function.BooleanSupplier evidenceStopped=()->cancelRequested||destroyed||!foreground||!OnlineResearch.allowed(researchPrefs)||!OnlineResearch.network(this,researchPrefs)||!OnlineResearch.enabled(researchPrefs,"gemini")||!SupabaseSession.present(researchPrefs);
-            final EvidenceSupervisor.Assessment evidenceAssessment=EvidenceSupervisor.referenceNote(question,found,url->OfficialEvidenceReader.read(url,evidenceStopped));
+            final EvidenceSupervisor.ClaimReview claimReview=EvidenceSupervisor.review(question,found,url->OfficialEvidenceReader.read(url,evidenceStopped));
+            final EvidenceSupervisor.Assessment evidenceAssessment=claimReview.note;
             final long networkDone=android.os.SystemClock.elapsedRealtime();
             final String remoteTiming=found.timing;
             // A single bounded second pass, only after authenticated structured evidence.
@@ -702,6 +703,7 @@ public final class MainActivity extends Activity {
                         answer=ResearchSpeech.failed(researchLanguage)+(hit.sources.isEmpty()?"":"\n\nFontes encontradas (não confirmadas):\n"+hit.sources);
                     }
                 }else if(hit.ok&&!SearchPolicy.weather(question)){answer="Pesquisa auxiliar — síntese não confirmada independentemente.\n\n"+answer;}
+                if(hit.ok&&!evidenceStopped.getAsBoolean()&&!claimReview.units.isEmpty())answer+="\n\nAtribuição literal da pesquisa original: "+claimReview.confirmed()+"/"+claimReview.units.size()+" parágrafos conferidos; não é validação semântica da resposta.";
                 if(promoted)answer+="\n\nReferência documental salva localmente.";else if(hit.ok&&!evidenceAssessment.promotable())answer+="\n\nNão armazenado como aprendizado: "+evidenceAssessment.reason;
                 String elapsed="Consulta: "+(networkDone-researchStart)+" ms | Análise local: "+(analysisDone-networkDone)+" ms | Total: "+(android.os.SystemClock.elapsedRealtime()-researchStart)+" ms";
                 String detailedTiming=hit.timing.isEmpty()?remoteTiming:hit.timing;
