@@ -71,11 +71,18 @@ final class KnowledgeStore extends SQLiteOpenHelper {
             event(db,id,"promoted",a.reason,now);db.setTransactionSuccessful();return true;
         }finally{db.endTransaction();}
     }
-    synchronized List<Item> list(String query,String status,String origin,long since){
+    synchronized List<Item> list(String query,String status,String origin,long since){return listPage(query,status,origin,since,0,200);}
+    synchronized List<Item> listPage(String query,String status,String origin,long since,int offset,int limit){
         expireDue(System.currentTimeMillis());
         ArrayList<Item> out=new ArrayList<>();String q="%"+query.trim().replace("%","\\%").replace("_","\\_")+"%";
-        String where=(status==null||status.isEmpty()?"1=1":"status=?")+(origin==null||origin.isEmpty()?"":" AND origin=?")+(since<=0?"":" AND updated_at>=?")+(query.trim().isEmpty()?"":" AND (subject LIKE ? ESCAPE '\\' OR claim LIKE ? ESCAPE '\\' OR origin LIKE ? ESCAPE '\\' OR model LIKE ? ESCAPE '\\')");ArrayList<String> args=new ArrayList<>();if(status!=null&&!status.isEmpty())args.add(status);if(origin!=null&&!origin.isEmpty())args.add(origin);if(since>0)args.add(Long.toString(since));if(!query.trim().isEmpty()){args.add(q);args.add(q);args.add(q);args.add(q);}
-        try(Cursor c=getReadableDatabase().rawQuery("SELECT id,subject,claim,scope,language,origin,status,model,created_at,updated_at,valid_until,use_count FROM knowledge_items WHERE "+where+" ORDER BY updated_at DESC LIMIT 200",args.toArray(new String[0]))){while(c.moveToNext())out.add(item(c));}return out;
+        String where=(status==null||status.isEmpty()?"1=1":"retired".equals(status)?"status IN ('revoked','expired')":"status=?")+(origin==null||origin.isEmpty()?"":" AND origin=?")+(since<=0?"":" AND updated_at>=?")+(query.trim().isEmpty()?"":" AND (subject LIKE ? ESCAPE '\\' OR claim LIKE ? ESCAPE '\\' OR origin LIKE ? ESCAPE '\\' OR model LIKE ? ESCAPE '\\')");ArrayList<String> args=new ArrayList<>();if(status!=null&&!status.isEmpty()&&!"retired".equals(status))args.add(status);if(origin!=null&&!origin.isEmpty())args.add(origin);if(since>0)args.add(Long.toString(since));if(!query.trim().isEmpty()){args.add(q);args.add(q);args.add(q);args.add(q);}
+        args.add(Integer.toString(Math.max(1,Math.min(200,limit))));args.add(Integer.toString(Math.max(0,offset)));
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT id,subject,claim,scope,language,origin,status,model,created_at,updated_at,valid_until,use_count FROM knowledge_items WHERE "+where+" ORDER BY updated_at DESC,id DESC LIMIT ? OFFSET ?",args.toArray(new String[0]))){while(c.moveToNext())out.add(item(c));}return out;
+    }
+    synchronized String metrics(){
+        expireDue(System.currentTimeMillis());long supported=0,all=0,uses=0;
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT count(*),COALESCE(sum(CASE WHEN status='supported' THEN 1 ELSE 0 END),0),COALESCE(sum(use_count),0) FROM knowledge_items",null)){if(c.moveToFirst()){all=c.getLong(0);supported=c.getLong(1);uses=c.getLong(2);}}
+        return "Referências atuais: "+supported+" / "+all+" | Reutilizações registradas nos itens existentes: "+uses;
     }
     synchronized List<OnlineResearch.Evidence> evidence(String itemId){ArrayList<OnlineResearch.Evidence> out=new ArrayList<>();try(Cursor c=getReadableDatabase().rawQuery("SELECT title,url,excerpt FROM evidence WHERE knowledge_id=? ORDER BY observed_at",new String[]{itemId})){int n=1;while(c.moveToNext())out.add(new OnlineResearch.Evidence(n++,c.getString(0),c.getString(1),c.getString(2)));}return out;}
     synchronized void correct(String id,String claim,long now){

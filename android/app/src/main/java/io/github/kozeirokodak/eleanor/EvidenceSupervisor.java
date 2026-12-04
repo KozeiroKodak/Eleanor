@@ -21,13 +21,7 @@ final class EvidenceSupervisor {
     static String key(String s){return Normalizer.normalize(s==null?"":s,Normalizer.Form.NFC).trim().replaceAll("\\s+"," ");}
     static boolean learnableQuestion(String q){return !key(q).isEmpty()&&!SessionContext.unsafe(q)&&!SearchPolicy.sensitive(q)&&!SearchPolicy.live(q)&&!CognitiveTurn.followup(q);}
     static boolean reusableQuestion(String q){return learnableQuestion(q)&&!SearchPolicy.explicit(q)&&!SearchPolicy.directGemini(q);}
-    static String officialMarkdown(String url){
-        try{
-            URI u=new URI(url);String path=u.getRawPath();
-            if(!"https".equals(u.getScheme())||!"supabase.com".equalsIgnoreCase(u.getHost())||u.getUserInfo()!=null||u.getPort()!=-1||u.getRawQuery()!=null||u.getRawFragment()!=null||path==null||!path.matches("/docs/(?:reference|guides)/[a-zA-Z0-9_-]+(?:/[a-zA-Z0-9_-]+)*(?:\\.md)?"))return "";
-            return "https://supabase.com"+(path.endsWith(".md")?path:path+".md");
-        }catch(Exception e){return "";}
-    }
+    static String officialMarkdown(String url){return EvidenceSourcePolicy.canonical(url);}
     static Assessment assess(String question,OnlineResearch.Result result){return assess(question,result,url->"");}
     static Assessment assess(String question,OnlineResearch.Result result,SourceReader reader){
         String subject=key(SearchPolicy.query(question));
@@ -42,10 +36,46 @@ final class EvidenceSupervisor {
             if(url.isEmpty()||!candidate.equals(key(e.excerpt)))continue;
             String document=reader.read(url);
             if(!containsParagraph(document,candidate))return inconclusive(subject,"O trecho não foi confirmado diretamente na documentação.");
-            OnlineResearch.Evidence proof=new OnlineResearch.Evidence(1,"Documentação oficial Supabase",url,candidate);
+            OnlineResearch.Evidence proof=new OnlineResearch.Evidence(1,EvidenceSourcePolicy.label(url),url,candidate);
             return new Assessment(Status.SUPPORTED,subject,candidate,"Citação literal conferida; não confirma afirmações adicionais.",Collections.singletonList(proof));
         }
         return inconclusive(subject,"Síntese ou fonte sem confirmação literal independente.");
+    }
+    /** Per-paragraph literal attribution. No semantic decomposition or aggregate
+     * truth claim: unsupported units remain visible as unconfirmed, never learned.
+     * One shared budget of two official documents, including the fallback note.
+     */
+    static final class ClaimReview {
+        final List<Assessment> units;
+        final Assessment note;
+        ClaimReview(List<Assessment> units,Assessment note){
+            this.units=Collections.unmodifiableList(new ArrayList<>(units));this.note=note;
+        }
+        int confirmed(){int n=0;for(Assessment a:units)if(a.promotable())n++;return n;}
+    }
+    static ClaimReview review(String question,OnlineResearch.Result result,SourceReader reader){
+        Map<String,String> fetched=new HashMap<>();
+        SourceReader bounded=url->{
+            if(fetched.containsKey(url))return fetched.get(url);
+            if(fetched.size()>=2)return "";
+            String content=reader.read(url);
+            fetched.put(url,content==null?"":content);
+            return fetched.get(url);
+        };
+        List<Assessment> units=new ArrayList<>();
+        if(result!=null&&result.ok&&learnableQuestion(question)){
+            String raw=result.text.replaceFirst("^Síntese auxiliar \\([A-Za-z0-9_.:/-]{1,120}\\):\\s*","");
+            String[] parts=raw.trim().split("\\r?\\n[ \\t]*\\r?\\n",-1);
+            // Do not truncate a long response into a misleading complete review.
+            if(parts.length<=3&&raw.length()<=2400){
+                for(String part:parts){
+                    OnlineResearch.Result single=new OnlineResearch.Result(result.provider,part,"","",true,result.evidence);
+                    units.add(assess(question,single,bounded));
+                }
+            }
+        }
+        for(Assessment a:units)if(a.promotable())return new ClaimReview(units,a);
+        return new ClaimReview(units,referenceNote(question,result,bounded));
     }
     // Persist an attributed reference, never an inferred answer.
     static Assessment referenceNote(String question,OnlineResearch.Result result,SourceReader reader){
@@ -55,23 +85,51 @@ final class EvidenceSupervisor {
             String quote=key(e.excerpt),url=officialMarkdown(e.url);
             if(url.isEmpty()||quote.length()<40||quote.length()>800||SessionContext.unsafe(quote)||Collections.disjoint(VerificationPolicy.meaningful(subject),VerificationPolicy.meaningful(quote)))continue;
             if(!containsParagraph(reader.read(url),quote))return inconclusive(subject,"Trecho não confirmado diretamente na documentação.");
-            return new Assessment(Status.SUPPORTED,subject,quote,"Citação literal conferida; não confirma a síntese.",Collections.singletonList(new OnlineResearch.Evidence(1,"Documentação oficial Supabase",url,quote)));
+            return new Assessment(Status.SUPPORTED,subject,quote,"Citação literal conferida; não confirma a síntese.",Collections.singletonList(new OnlineResearch.Evidence(1,EvidenceSourcePolicy.label(url),url,quote)));
         }
         return inconclusive(subject,"Sem citação literal de fonte oficial compatível.");
     }
     static boolean containsParagraph(String document,String candidate){
         if(document==null||document.isEmpty()||document.length()>262144)return false;
-        boolean fenced=false;StringBuilder paragraph=new StringBuilder();
+        // Conservative Markdown subset: never treat examples, comments or
+        // nested blocks as standalone factual prose. Ambiguous blocks abstain.
+        char fence=0; int fenceLength=0; boolean comment=false, excluded=false;
+        StringBuilder paragraph=new StringBuilder();
         for(String line:document.split("\\r?\\n",-1)){
             String trimmed=line.trim();
-            if(trimmed.startsWith("\u0060\u0060\u0060")||trimmed.startsWith("~~~")){if(!fenced&&matches(paragraph,candidate))return true;paragraph.setLength(0);fenced=!fenced;continue;}
-            if(fenced)continue;
-            if(trimmed.isEmpty()||trimmed.startsWith("#")||trimmed.startsWith(">")||trimmed.startsWith("<")||trimmed.startsWith("|")||trimmed.startsWith("- ")||trimmed.startsWith("* ")||trimmed.matches("\\d+\\. .*")){
-                if(matches(paragraph,candidate))return true;paragraph.setLength(0);continue;
+            if(comment||line.contains("<!--")){
+                paragraph.setLength(0); excluded=true;
+                int open=line.lastIndexOf("<!--"), close=line.lastIndexOf("-->");
+                comment=close<0||(open>=0&&open>close);
+                continue;
             }
+            char first=trimmed.isEmpty()?0:trimmed.charAt(0);
+            int run=0;
+            if(first=='~'||first==96)while(run<trimmed.length()&&trimmed.charAt(run)==first)run++;
+            if(fence!=0){
+                if(first==fence&&run>=fenceLength&&trimmed.substring(run).trim().isEmpty()){fence=0;excluded=true;}
+                continue;
+            }
+            if(run>=3){
+                paragraph.setLength(0);fence=first;fenceLength=run;excluded=true;continue;
+            }
+            if(trimmed.isEmpty()){
+                if(!excluded&&matches(paragraph,candidate))return true;
+                paragraph.setLength(0);excluded=false;continue;
+            }
+            if(line.startsWith("    ")||line.startsWith("\t")||trimmed.startsWith(">")||
+                trimmed.startsWith("<")||trimmed.startsWith("|")||
+                trimmed.matches("(?:[-+*]|\\d+[.)])\\s+.*")||
+                trimmed.matches("(?:=+|-+|\\*{3,}|_{3,})")){
+                paragraph.setLength(0);excluded=true;continue;
+            }
+            if(trimmed.startsWith("#")){
+                paragraph.setLength(0);excluded=false;continue;
+            }
+            if(excluded)continue;
             if(paragraph.length()>0)paragraph.append(' ');paragraph.append(trimmed);
         }
-        return !fenced&&matches(paragraph,candidate);
+        return fence==0&&!comment&&!excluded&&matches(paragraph,candidate);
     }
     private static boolean matches(StringBuilder p,String c){return p.length()>0&&key(p.toString()).equals(c);}
     private static Assessment reject(String q,String why){return new Assessment(Status.REJECTED,key(q),"",why,Collections.emptyList());}

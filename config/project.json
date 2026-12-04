@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "phase": "integrated-alpha",
-  "core_version": 34,
-  "version_name": "0.1.33-alpha",
+  "core_version": 35,
+  "version_name": "0.1.34-preview",
   "application_id": "io.github.kozeirokodak.eleanor",
   "target_device": "Moto E20",
   "development_device": "Moto Edge 20 5G",

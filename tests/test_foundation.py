@@ -13,7 +13,7 @@ class FoundationTests(unittest.TestCase):
         self.assertEqual(c["target_device"], "Moto E20")
         self.assertEqual(c["development_device"], "Moto Edge 20 5G")
         self.assertEqual(c["phase"], "integrated-alpha")
-        self.assertEqual(c["core_version"],34)
+        self.assertEqual(c["core_version"],35)
 
     def test_modules(self):
         for path in ("android", "brain", "perception", "hardware/leonardo",

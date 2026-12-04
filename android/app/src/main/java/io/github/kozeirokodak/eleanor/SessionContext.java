@@ -58,6 +58,20 @@ final class SessionContext {
         turns.addLast(new Turn(question.trim(),safeAnswer,LanguagePolicy.orDefault(language),spoken?"voz":"texto",supported));
         lastAt=now;
     }
+    // Resolve a follow-up for public research without transmitting any previous message.
+    // The only transferred values are fixed, allowlisted technology terms.
+    synchronized String publicResearchQuery(String question,long now,boolean enabled){
+        if(!enabled||turns.isEmpty()||expired(now)||unsafe(question)||SearchPolicy.sensitive(question)||!related(question)||repeatsLast(question,now))return question;
+        if(!CognitiveTurn.followup(question)&&!AnswerRouter.normalize(question).matches("(?s)^(?:e\\s|entao\\b|mas\\b|and\\b|but\\b|what about\\b|y\\s|pero\\b|continue\\b|continua\\b|sigue\\b).*"))return question;
+        Turn last=turns.peekLast();
+        if(last==null||SearchPolicy.sensitive(last.user)||unsafe(last.user))return question;
+        java.util.Set<String> tokens=new java.util.HashSet<>(java.util.Arrays.asList(AnswerRouter.normalize(last.user).split("[^\\p{L}\\p{N}]+")));
+        java.util.ArrayList<String> tags=new java.util.ArrayList<>();
+        for(String name:new String[]{"supabase","kotlin","java","javascript","python","android","github","postgresql","sqlite","whisper","vosk","arduino","gemma","qwen"})if(tokens.contains(name))tags.add(name);
+        if(tags.isEmpty())return question;
+        String resolved=question+" (contexto técnico público: "+String.join(", ",tags)+")";
+        return SearchPolicy.sensitive(resolved)?question:resolved;
+    }
     synchronized int size(){return turns.size();}
     private boolean expired(long now){return lastAt>0&&(now<lastAt||now-lastAt>TTL_MS);}
     static boolean unsafe(String text){

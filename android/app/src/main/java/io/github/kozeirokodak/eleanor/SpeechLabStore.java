@@ -82,12 +82,13 @@ final class SpeechLabStore {
     static String report(Context c){
         try(Db helper=new Db(c)){
             SQLiteDatabase db=helper.getWritableDatabase();migrate(c,db);
-            Map<String,Aggregate> totals=new LinkedHashMap<>();List<String> recent=new ArrayList<>();int count=0;
+            Map<String,Aggregate> totals=new LinkedHashMap<>();SpeechCalibration calibration=new SpeechCalibration();List<String> recent=new ArrayList<>();int count=0;
             try(Cursor cur=db.rawQuery("SELECT payload FROM trials ORDER BY at_ms DESC,id DESC",null)){
                 while(cur.moveToNext()){
                     JSONObject x=new JSONObject(cur.getString(0));count++;
                     String key=x.optString("engine")+" | "+x.optString("label")+" | "+x.optString("model")+" | "+x.optString("language")+" | "+x.optString("environment")+" | "+x.optString("profile");
                     totals.computeIfAbsent(key,k->new Aggregate()).add(x);
+                    calibration.add(x.optString("language")+" | "+x.optString("environment")+" | "+x.optString("profile"),x.optString("engine")+" / "+x.optString("model"),x.optString("reference"),x.optString("outcome"),x.optLong("strict_word_errors",-1),x.optLong("strict_words",0),x.optLong("elapsed_ms",0));
                     if(recent.size()<8)recent.add(x.optString("label")+" | "+x.optString("outcome")+" | "+x.optLong("elapsed_ms")+" ms\n  Esperado: "+x.optString("reference")+"\n  Ouvido: "+x.optString("hypothesis")+"\n  "+x.optString("diagnostics"));
                 }
             }
@@ -95,6 +96,7 @@ final class SpeechLabStore {
             StringBuilder out=new StringBuilder("Histórico local: "+count+"/"+MAX_TRIALS+" (sem áudio). WER/CER apenas quando há transcrição; taxa de entrega inclui falhas e timeouts, exclui cancelamentos e indisponibilidade. Dados legados não têm denominadores completos.\n");
             if(count>=MAX_TRIALS)out.append("Limite atingido; novos testes não serão salvos. Apague o histórico somente se desejar.\n");
             for(Map.Entry<String,Aggregate> item:totals.entrySet())out.append(item.getKey()).append("\n").append(item.getValue().summary()).append("\n");
+            out.append(calibration.report());
             out.append("\nÚltimos resultados:\n");for(String row:recent)out.append(row).append("\n");
             return out.toString();
         }catch(Exception e){return "Não foi possível ler/migrar o histórico. Nenhum dado foi apagado.";}
