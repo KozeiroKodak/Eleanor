@@ -12,9 +12,9 @@ Iniciado em 04/12/2026. Registro de testes físicos conduzidos pelo proprietári
 
 | Casos registrados | Aguardando reteste | Resolvidos | Persistentes | Regressões novas |
 | ---: | ---: | ---: | ---: | ---: |
-| 6 | 6 | 0 | 0 | 0 |
+| 7 | 7 | 0 | 0 | 0 |
 
-Seis casos de teste físico registrados; BH-003 e BH-005 incluem testes complementares. CI aprovado não equivale a teste físico.
+Sete casos de teste físico registrados; BH-003 e BH-005 incluem testes complementares. CI aprovado não equivale a teste físico.
 
 ## Registro comparativo
 
@@ -26,6 +26,7 @@ Seis casos de teste físico registrados; BH-003 e BH-005 incluem testes compleme
 | BH-004 | Latência / comando local | Confirmar mudança de idioma sem pesquisa ou LLM | Lento segundo usuário; ASR 4,69 s e aviso de pesquisa | Pendente | Média (preliminar) | Aguardando reteste |
 | BH-005 | Tradução / gateway | Traduzir “bom dia” para russo | Falhou: HTTP 502 WEB_SEARCH_UNAVAILABLE | Pendente | Média (preliminar) | Aguardando reteste |
 | BH-006 | Memória conversacional / roteamento | Recuperar a última pergunta localmente | Falhou: exigiu pesquisa atualizada | Pendente | Média (preliminar) | Aguardando reteste |
+| BH-007 | Intenção / resposta incompleta | Responder à pergunta principal após saudação | Falhou: respondeu apenas Oi! | Pendente | Média (preliminar) | Aguardando reteste |
 
 ## Casos detalhados
 
@@ -121,6 +122,17 @@ Para cada relato, acrescentar uma seção BH-001, BH-002 etc., preservando o his
 - Reteste core 36: repetir consulta com pesquisa automática ligada e desligada, testar recuperação entre voz/texto e mudança de cérebro, inclusive após falha de resposta.
 - Proposta caso persista: intenção de memória local antes do roteamento de atualidade; recuperação determinística da pergunta anterior, respeitando disponibilidade, privacidade e limites. Diferenciar “última pergunta” de “última versão de software”. Sem alterar código nesta etapa.
 - Frequência: uma ocorrência relatada. Gravidade preliminar: média. Estado: aguardando reteste. Espelho: eleonor_memory.relatorio BH-006.
+
+### BH-007 — Saudação seguida de pergunta prática recebe apenas “Oi!”
+
+- Data: 04/12/2026, 14:14; preview core 35 conforme contexto. Google/Android com rede permitida, entrada/saída pt-BR, conversa automática ativa. Pesquisa automática desativada conforme teste anterior, não visível nesta captura; modelo ativo não identificado.
+- Reprodução: perguntar “Oi Eleonor, meu carro está sem gasolina, o que eu devo fazer?”.
+- Esperado: reconhecer saudação e atender à pergunta principal com orientação prática e segura, sem inventar fatos.
+- Observado: transcrição “Oi Leonor meu carro está sem gasolina o que eu devo fazer”. Resposta “Oi!”. ASR 6315 ms; confiança não calibrada 79%; olhos 60,5 FPS, visão 2,7 FPS; PSS base/pico 140/464 MiB.
+- Evidência: captura 1000033396.png e relato nesta conversa (referência textual; imagem não publicada).
+- Investigação do SHA 68f6a7ee: AnswerRouter não contém rota genérica de saudação; CognitiveTurn.weak não identifica saudação isolada como resposta insuficiente para pergunta composta iniciada por “Oi”. CognitiveTurn.general depende de início interrogativo e privateOrUnknown exclui “meu”, limitando recuperação. Origem exata da resposta não comprovada sem rastreio do turno.
+- Reteste core 36: repetir com e sem saudação, por texto e voz. Se persistir, separar vocativo/saudação da intenção principal, validar pertinência da resposta e usar orientação segura proporcional; preservar privacidade e não exigir pesquisa web para orientação geral.
+- Frequência: uma ocorrência relatada. Gravidade preliminar: média. Estado: aguardando reteste. Espelho: eleonor_memory.relatorio BH-007.
 
 ## Áreas a verificar
 
