@@ -16,9 +16,16 @@ class OtaExpressProtectionTests(unittest.TestCase):
         guard=(JAVA/"PersistenceGuard.java").read_text()
         for required in ["getNoBackupFilesDir", "AtomicFile", "MAX_TOTAL", "MAX_SNAPSHOTS", "integrity_check(1)", "wal_checkpoint(TRUNCATE)", "sha256", "getDatabasePath", "shared_prefs", '"preferences/"']:
             self.assertIn(required,guard)
+        self.assertLess(guard.index("renameTo(complete)"),guard.index("writeMarker(marker,id,sourceCore)",guard.index("renameTo(complete)")))
         self.assertNotIn("PluginSecrets.load",guard)
         self.assertIn('!"plugins.xml".equals',guard)
         self.assertNotIn("getExternal",guard)
+
+    def test_deleted_learning_cannot_be_reintroduced(self):
+        knowledge=(JAVA/"KnowledgeStore.java").read_text()
+        self.assertIn("sync_tombstones",knowledge)
+        self.assertIn("claimTombstone",knowledge)
+        self.assertIn("if(blocked(db,id,a.claim))return false",knowledge)
 
     def test_channels_are_inactive_and_monotonic(self):
         ledger=(JAVA/"OtaExpressLedger.java").read_text()
