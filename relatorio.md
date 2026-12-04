@@ -12,9 +12,9 @@ Iniciado em 04/12/2026. Registro de testes físicos conduzidos pelo proprietári
 
 | Casos registrados | Aguardando reteste | Resolvidos | Persistentes | Regressões novas |
 | ---: | ---: | ---: | ---: | ---: |
-| 13 | 13 | 0 | 0 | 0 |
+| 14 | 14 | 0 | 0 | 0 |
 
-Treze casos de teste físico registrados; BH-003, BH-005 e BH-007 incluem testes complementares. CI aprovado não equivale a teste físico.
+Quatorze casos de teste físico registrados; BH-003, BH-005 e BH-007 incluem testes complementares. CI aprovado não equivale a teste físico.
 
 ## Registro comparativo
 
@@ -33,6 +33,7 @@ Treze casos de teste físico registrados; BH-003, BH-005 e BH-007 incluem testes
 | BH-011 | Intenção / pertinência | Orientação simples para sono | Falhou: solicitou a pergunta já fornecida | Pendente | Média (preliminar) | Aguardando reteste |
 | BH-012 | Comandos locais / contagem | Contar de 0 a 10 | Falhou: não formulou resposta | Pendente | Média (preliminar) | Aguardando reteste |
 | BH-013 | Completude / continuidade | Explicar requisitos de um site e próximos passos | Parcial no primeiro turno; exigiu pesquisa atualizada no segundo | Pendente | Média (preliminar) | Aguardando reteste |
+| BH-014 | Interpretação semântica | Interpretar acender uma luz como possível referência a lâmpada | Falhou: exigiu fontes sem responder ou esclarecer | Pendente | Média (preliminar) | Aguardando reteste |
 
 ## Casos detalhados
 
@@ -221,6 +222,18 @@ Para cada relato, acrescentar uma seção BH-001, BH-002 etc., preservando o his
 - Todos os motores podem ser consultados, sem obrigação de fazê-lo em cada turno. Execução sequencial ou concorrente conforme RAM, temperatura, bateria e orçamento de latência; evitar ciclos ilimitados. O limite de uma escalada sugerido anteriormente é apenas configuração inicial de experimento, não restrição arquitetural permanente.
 - Preservar contexto compartilhado, idioma, tarefa pendente, cancelamento, privacidade, modos manual/automático e gates ACBE. Pesquisa externa autorizada apenas quando necessária à verificação.
 - Retestar na definitiva e comparar modelo único e colaboração quanto à qualidade, divergências, correções, latência, pico de RAM e benefício marginal por modelo. Registrar decisão final e motivo. Nenhuma implementação ou OTA adicional nesta etapa.
+
+### BH-014 — Interpretação de expressão coloquial e intenção implícita
+
+- Data: 04/12/2026, 14:37 conforme captura; preview core 35 conforme contexto. Google/Android com rede permitida, entrada/saída pt-BR, conversa automática ligada; pesquisa automática desativada conforme contexto anterior, não visível na captura. Modelo ativo não identificado.
+- Reprodução: perguntar deliberadamente “Eleonor, o que é necessário para acender uma luz?”. O proprietário esclareceu que pretendia perguntar sobre uma lâmpada e utilizou outra expressão propositalmente.
+- Esperado: reconhecer “acender uma luz” como expressão coloquial válida, provavelmente referente a iluminação por lâmpada. Responder sob essa hipótese: fonte de energia, lâmpada compatível e circuito fechado, geralmente acionado por interruptor. Se ambiguidade relevante, solicitar esclarecimento específico. Evitar instruções perigosas de instalação elétrica.
+- Observado: transcrição preservou a pergunta; resposta “Não sei com segurança. Preciso consultar fontes adequadas antes de confirmar essa informação.” ASR 6490 ms, confiança não calibrada 81%; PSS base/pico 137/512 MiB, olhos 59,5 FPS, visão 2,7 FPS. Não entregou explicação nem esclarecimento contextual.
+- Evidência: captura 1000033418.png e relato do teste deliberado nesta conversa (referência textual; imagem não publicada).
+- Investigação: “acender uma luz” é natural em português, não necessariamente erro de fala. Não está comprovado que o modelo deixou de inferir lâmpada internamente; saída bruta e rastreio indisponíveis. Mensagem corresponde ao ramo needsVerification de MainActivity no SHA 68f6a7ee; investigar possível supressão por contexto/política de verificação, relacionada a BH-005 e BH-007. Não atribuir a falha ao ASR ou a um modelo específico.
+- Reteste core 36: comparar pares “acender uma luz”/“acender uma lâmpada”, variantes coloquiais, erros propositais e ambiguidades reais, por voz/texto, em sessão nova e com contexto. Registrar modelo, interpretação, saída bruta, decisão de verificação e resposta final.
+- Proposta se persistir: interpretação semântica com revisão cooperativa multilateral (BH-013) quando necessário, preservando frase original, intenção provável e esclarecimento proporcional; não corrigir silenciosamente informação relevante nem remover verificações necessárias.
+- Frequência: uma ocorrência observada. Gravidade preliminar: média. Estado: aguardando reteste. Espelho: eleonor_memory.relatorio BH-014.
 
 ## Áreas a verificar
 
