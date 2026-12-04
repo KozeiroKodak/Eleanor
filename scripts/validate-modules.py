@@ -8,7 +8,12 @@ def integer(x,k,lo,hi): require(type(x[k]) is int and lo<=x[k]<=hi,"invalid "+k)
 def number(x,k,lo,hi): require(type(x[k]) in (float,int) and math.isfinite(x[k]) and lo<=x[k]<=hi,"invalid "+k)
 def string(x,k,lo,hi): require(type(x[k]) is str and lo<=len(x[k].encode())<=hi and "\0" not in x[k],"invalid "+k)
 def normalize(s): return " ".join("".join(c for c in unicodedata.normalize("NFD",s) if not unicodedata.category(c).startswith("M")).lower().split())
-def module_hash(value): return hashlib.sha256(json.dumps(value,ensure_ascii=False,sort_keys=True,separators=(",",":")).encode()).hexdigest()
+def canonical_value(value):
+    if type(value) is float and value.is_integer():return int(value)
+    if type(value) is list:return [canonical_value(x) for x in value]
+    if type(value) is dict:return {k:canonical_value(v) for k,v in value.items()}
+    return value
+def module_hash(value): return hashlib.sha256(json.dumps(canonical_value(value),ensure_ascii=False,sort_keys=True,separators=(",",":")).encode()).hexdigest()
 def validate_contract(d):
     c=d["contract"];keys(c,"issued_at_epoch","expires_at_epoch","base_revision","modules")
     for k in ("issued_at_epoch","expires_at_epoch","base_revision"): require(type(c[k]) is int,"invalid contract "+k)

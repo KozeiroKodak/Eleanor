@@ -24,6 +24,7 @@ class ContentTests(unittest.TestCase):
         entries={name:{"sha256":m["module_hash"](value),"depends":{}} for name,value in d["modules"].items()}
         d["contract"]={"issued_at_epoch":1700000000000,"expires_at_epoch":1700000060000,"base_revision":self.data["revision"],"modules":entries};return d
     def test_declarative_contract_hash_dependency_and_base(self):
+        self.assertEqual(m["module_hash"]({"value":1}),m["module_hash"]({"value":1.0}))
         d=self.contracted();m["upgrade"](self.data,d)
         bad=copy.deepcopy(d);bad["contract"]["modules"]["brain"]["sha256"]="a"*64
         with self.assertRaises(ValueError):m["validate"](bad)
