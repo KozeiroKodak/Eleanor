@@ -14,7 +14,7 @@ Iniciado em 04/12/2026. Registro de testes físicos conduzidos pelo proprietári
 | ---: | ---: | ---: | ---: | ---: |
 | 6 | 6 | 0 | 0 | 0 |
 
-Seis casos de teste físico registrados; BH-003 inclui teste complementar. CI aprovado não equivale a teste físico.
+Seis casos de teste físico registrados; BH-003 e BH-005 incluem testes complementares. CI aprovado não equivale a teste físico.
 
 ## Registro comparativo
 
@@ -104,6 +104,10 @@ Para cada relato, acrescentar uma seção BH-001, BH-002 etc., preservando o his
 - Diagnóstico: falha de consulta nesta requisição; não comprova indisponibilidade global do Gemini. Causa do 502 e do roteamento não isoladas. Nome da assistente incorretamente transcrito, intenção de tradução preservada. Responder em português com expressão russa seria adequado; não confundir com mudança de idioma de saída (BH-003).
 - Reteste core 36: repetir por texto e voz, com e sem rede. Se persistir, investigar rota local para traduções básicas e fallback linguístico; consultar logs do gateway para distinguir provedor indisponível, limite, timeout ou falha interna. Não inventar diagnóstico nem relaxar proteção ACBE.
 - Frequência: uma ocorrência relatada. Gravidade preliminar: média. Estado: aguardando reteste. Espelho: eleonor_memory.relatorio BH-005.
+
+**Teste complementar BH-005 — 04/12/2026, 14:11:** pergunta “como falar bom dia em francês”, transcrita como “Leonardo como falar bom dia em francês”. Pesquisa automática desativada conforme teste anterior; conversa automática desativada. Esperado: “Bonjour”. Observado: “Não sei com segurança. Preciso consultar fontes adequadas antes de confirmar essa informação.” ASR 6320 ms, confiança não calibrada 75%, PSS base/pico 116/1196 MiB; durante inferência olhos 30,2 FPS e visão 1,0 FPS. Tempo total e candidato bruto do modelo indisponíveis. Evidências 1000033394.png e 1000033395.png (referências textuais, não publicadas).
+
+- Investigação complementar: a mensagem é produzida pelo caminho needsVerification em MainActivity. A frase isolada não contém gatilhos de VerificationPolicy.requiresEvidence. Porém a política também examina routingInput; SessionContext insere o rótulo “Pergunta atual:” e SearchPolicy.live reconhece “atual” como gatilho de atualidade. Se contexto foi anexado, os próprios metadados podem gerar falso positivo. A presença desse contexto no turno ainda não foi comprovada. Testar com e sem contexto e registrar decisão por etapa; não atribuir a recusa à incapacidade do modelo sem observar o candidato bruto. A tradução falhou também sem pesquisa automática, mas a consulta HTTP 502 anterior permanece um sintoma distinto. Caso continua aguardando reteste core 36.
 
 ### BH-006 — Consulta ao próprio histórico exige pesquisa atualizada
 
