@@ -1,0 +1,20 @@
+# Desenvolvimento consolidado — 0.1.34-alpha / core 35
+
+Base congelada: 306ff5f9f76c188459bcc5eb2dd3225529cdd6e9 (0.1.33). Esta branch não é canal OTA. Não integrar enquanto a publicação de core 34 estiver ativa. Um único APK assinado após integração e gates. A matriz abaixo rastreia todo o registro 80, distinguindo implementação de planejamento.
+
+| Frente | Trabalho nesta branch | Gate antes de habilitar |
+|---|---|---|
+| ACBE | Adaptador inicial Supabase + Markdown de repositórios públicos oficiais fixados por SHA; referências literais; paginação e métricas | Provar recuperação positiva real e falhas; ampliar adaptadores e decomposição de alegações; separar citação, interpretação e confirmação; escopo/versão/expiração; não promover por similaridade |
+| Contexto | Tags públicas limitadas em follow-up; sem transmitir mensagens anteriores | Casos PT/EN/ES, alternância real de modelo, mudança de assunto, privacidade e cancelamento |
+| Fala | Aviso falado sem barge-in durante pesquisa; diagnóstico de captura silenciada pelo Android; recomendação baseada em ensaios comparáveis | Teste físico de TTS, cancelamento, autoescuta; >=30 ensaios por cenário, WER e p95; não alterar perfis/modelos automaticamente até aprovação |
+| Poliglotismo | Preservar LanguagePolicy e motores atuais | Idioma de entrada/saída e pedidos explícitos; sem fallback online oculto |
+| Roteamento e desempenho | Preservar DeviceProfile, LRU e limites atuais | Tabela de competência com amostras reais por tarefa, medir prefill/decode, RAM/CPU/temperatura e latência concorrente; coordenação sem carregar todos motores |
+| Visão e olhos | Preservar implementação atual e layout aprovado; etapa de validação | FPS/latência/estabilidade físicos; evolução visual da opção escolhida somente com referência visual disponível |
+| Gateway | Manter autenticação e rotas; orçamento/limites persistentes e atestação ainda a implementar | Testes de orçamento atômico, limites por provedor, consentimento, nenhuma cobrança nova; não declarar deploy até confirmar |
+| Conectores | Manter sondagens GET existentes; contratos de ferramentas autorizadas ainda a desenvolver | Autenticação e permissões explícitas, read-only por padrão, prévia para escrita, isolamento de outros projetos |
+| Memória pessoal e sync | Continuam separados da memória de evidências; não ativar sync cloud sem RLS, migração, consentimento, conflito/tombstones e teste | Testar exclusão sem ressurreição, restauração, isolamento por owner e funcionamento offline |
+| Lembretes | Planejar agendamento persistente local com APIs Android, consentimento para notificações | Reinício, permissão recusada, cancelamento, horários não exatos; sem captura em background |
+| Hardware | Simulador host-only de autorização, sequência, ACK/NACK, limites, watchdog e stop | Firmware/USB OTG/alimentação e teste físico ainda pendentes; nenhuma atuação real nesta etapa |
+| OTA | Preservar assinatura, hash, versão, retomada e rollback | Metadados expirados, replay/freeze, rotação de chaves compatível, sem reduzir gates; alterações declarativas não geram APK adicional |
+
+Não declarar todo o escopo concluído com base nesta matriz. Cada frente precisa de implementação efetiva, testes e estado documentado. Bloquear merge do core 35 se faltar aceitação obrigatória; registrar restrições físicas e funcionalidades não habilitadas. Sem serviços pagos, sem novos componentes, sem alterar modelos, Kodakia, PMobile ou BugHunter. Fontes: memória externa 1, 19, 20, 60, 73, 78–81; https://developer.android.com/reference/android/media/AudioRecordingConfiguration ; https://developer.android.com/develop/background-work/background-tasks/persistent ; https://theupdateframework.io/docs/security/ .
