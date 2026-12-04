@@ -66,7 +66,7 @@ final class ModuleConfig {
         Map<String,String> found=new HashMap<>();
         for(int i=0;i<list.length();i++){JSONObject a=list.getJSONObject(i);keys(a,"question","answer");String q=AnswerRouter.knowledgeKey(string(a,"question",1,200));String answer=string(a,"answer",1,500);if(q.isEmpty()||found.put(q,answer)!=null)throw new JSONException("Pergunta duplicada");}
         knowledge=Collections.unmodifiableMap(found);
-        try{contract=schema==2?new ModuleContract(d.getJSONObject("contract"),this):null;}catch(JSONException e){throw e;}catch(Exception e){throw new JSONException("Contrato modular inválido: "+e.getMessage());}
+        try{contract=schema==2?new ModuleContract(d.getJSONObject("contract"),this):null;}catch(JSONException ex){throw ex;}catch(Exception ex){throw new JSONException("Contrato modular inválido: "+ex.getMessage());}
     }
     static ModuleConfig parse(String json)throws JSONException{return new ModuleConfig(new JSONObject(json));}
     static ModuleConfig defaults(){try{return parse(DEFAULT_JSON);}catch(JSONException ex){throw new IllegalStateException(ex);}}
