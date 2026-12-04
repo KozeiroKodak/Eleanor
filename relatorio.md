@@ -12,9 +12,9 @@ Iniciado em 04/12/2026. Registro de testes físicos conduzidos pelo proprietári
 
 | Casos registrados | Aguardando reteste | Resolvidos | Persistentes | Regressões novas |
 | ---: | ---: | ---: | ---: | ---: |
-| 5 | 5 | 0 | 0 | 0 |
+| 6 | 6 | 0 | 0 | 0 |
 
-Cinco casos de teste físico registrados; BH-003 inclui teste complementar. CI aprovado não equivale a teste físico.
+Seis casos de teste físico registrados; BH-003 inclui teste complementar. CI aprovado não equivale a teste físico.
 
 ## Registro comparativo
 
@@ -25,6 +25,7 @@ Cinco casos de teste físico registrados; BH-003 inclui teste complementar. CI a
 | BH-003 | Idioma de saída / roteamento | Responder somente em inglês e manter preferência | Falhou: pt-BR e pesquisa irrelevante sobre Leonardo | Pendente | Média (preliminar) | Aguardando reteste |
 | BH-004 | Latência / comando local | Confirmar mudança de idioma sem pesquisa ou LLM | Lento segundo usuário; ASR 4,69 s e aviso de pesquisa | Pendente | Média (preliminar) | Aguardando reteste |
 | BH-005 | Tradução / gateway | Traduzir “bom dia” para russo | Falhou: HTTP 502 WEB_SEARCH_UNAVAILABLE | Pendente | Média (preliminar) | Aguardando reteste |
+| BH-006 | Memória conversacional / roteamento | Recuperar a última pergunta localmente | Falhou: exigiu pesquisa atualizada | Pendente | Média (preliminar) | Aguardando reteste |
 
 ## Casos detalhados
 
@@ -103,6 +104,19 @@ Para cada relato, acrescentar uma seção BH-001, BH-002 etc., preservando o his
 - Diagnóstico: falha de consulta nesta requisição; não comprova indisponibilidade global do Gemini. Causa do 502 e do roteamento não isoladas. Nome da assistente incorretamente transcrito, intenção de tradução preservada. Responder em português com expressão russa seria adequado; não confundir com mudança de idioma de saída (BH-003).
 - Reteste core 36: repetir por texto e voz, com e sem rede. Se persistir, investigar rota local para traduções básicas e fallback linguístico; consultar logs do gateway para distinguir provedor indisponível, limite, timeout ou falha interna. Não inventar diagnóstico nem relaxar proteção ACBE.
 - Frequência: uma ocorrência relatada. Gravidade preliminar: média. Estado: aguardando reteste. Espelho: eleonor_memory.relatorio BH-005.
+
+### BH-006 — Consulta ao próprio histórico exige pesquisa atualizada
+
+- Data: 04/12/2026, 14:09; preview core 35 conforme contexto; pesquisa automática desativada, demais configurações mantidas conforme confirmação do proprietário. Google/Android com rede permitida, entrada e saída pt-BR, conversa automática. Modelo ativo não identificado.
+- Reprodução: perguntar por voz “qual foi a minha última pergunta?”.
+- Esperado: recuperar a pergunta imediatamente anterior do histórico local disponível; se indisponível, explicar a limitação sem inventar nem consultar a internet.
+- Observado: transcrição “Leonardo Qual foi a minha última pergunta”. Resposta “Essa informação exige pesquisa atualizada. Habilite pesquisa automática em Configurações > Plugins; não vou confirmar sem fontes.” ASR 4686 ms, confiança não calibrada 76%; olhos 60,4 FPS, visão 2,6 FPS; PSS base/pico 147/210 MiB.
+- Evidência: captura 1000033393.png e confirmação das configurações nesta conversa (referência textual; imagem não publicada).
+- Diagnóstico por inspeção do SHA 68f6a7ee: SearchPolicy.live inclui ultim[oa]s? como gatilho de atualidade isolado. MainActivity retorna aviso de pesquisa quando fresh é verdadeiro e pesquisa automática desativada, antes da inferência. SearchPolicy.sensitive reconhece “minha”, mas não evita a classificação indevida. SessionContext possui histórico limitado e condicionado; retenção da pergunta anterior não comprovada. Não há evidência de transmissão externa neste teste.
+- Referência: https://github.com/KozeiroKodak/Eleanor/blob/68f6a7ee949b5a301b778cb32d9c7842b9565500/android/app/src/main/java/io/github/kozeirokodak/eleanor/SearchPolicy.java
+- Reteste core 36: repetir consulta com pesquisa automática ligada e desligada, testar recuperação entre voz/texto e mudança de cérebro, inclusive após falha de resposta.
+- Proposta caso persista: intenção de memória local antes do roteamento de atualidade; recuperação determinística da pergunta anterior, respeitando disponibilidade, privacidade e limites. Diferenciar “última pergunta” de “última versão de software”. Sem alterar código nesta etapa.
+- Frequência: uma ocorrência relatada. Gravidade preliminar: média. Estado: aguardando reteste. Espelho: eleonor_memory.relatorio BH-006.
 
 ## Áreas a verificar
 
