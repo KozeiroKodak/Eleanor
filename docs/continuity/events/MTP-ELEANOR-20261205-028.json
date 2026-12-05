@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "event_id": "MTP-ELEANOR-20261205-028",
+  "timestamp_utc": "2026-12-05T17:32:00Z",
+  "project": "Eleanor",
+  "agent": "Grok",
+  "level": "PARTIAL",
+  "authorization": "Continuidade autonoma: compilar, assinar e reter o preview; nao publicar o canal official. PR 32 permanece draft.",
+  "objective": "Corrigir a falha do reuse que impedia a compilacao e disparar a tentativa 4 sem publicar.",
+  "diagnosis": "A tentativa 3, run 47546960527 no SHA bb25e207, passou o classify e morreu no passo Reuse the single retained draft com exit code 2 no mesmo segundo. Causa: o heredoc PY estava indentado, entao o bash engolia o fi antes do curl. Nao havia release nem tag express-preview-1c09bde97cb5af35ebf9ba5155500e0aee3349fa. O workflow corrigido esta em a7bb063f339a08a101ad9b10e5884b3bb013f2a1, bytes identicos ao arquivo testado, bash -n limpo. Update desse SHA e do 4c7f13f62fb83159f8b0501cf617536035a2d4e1 ficaram verdes. Dispatch 47547877981 sucesso. Retain 47547895285 estava in_progress na unica observacao, ainda sem APK. PR 32 segue draft aberto em 1c09bde97cb5af35ebf9ba5155500e0aee3349fa, base main. Manifesto publico nao alterado. Canal official nao publicado.",
+  "evidence": [
+    "https://github.com/KozeiroKodak/Eleanor-ota/actions/runs/47546960527",
+    "https://github.com/KozeiroKodak/Eleanor-ota/commit/a7bb063f339a08a101ad9b10e5884b3bb013f2a1",
+    "https://github.com/KozeiroKodak/Eleanor-ota/commit/4c7f13f62fb83159f8b0501cf617536035a2d4e1",
+    "https://github.com/KozeiroKodak/Eleanor-ota/actions/runs/47547841447",
+    "https://github.com/KozeiroKodak/Eleanor-ota/actions/runs/47547877928",
+    "https://github.com/KozeiroKodak/Eleanor-ota/actions/runs/47547877981",
+    "https://github.com/KozeiroKodak/Eleanor-ota/actions/runs/47547895285",
+    "https://github.com/KozeiroKodak/Eleanor/pull/32"
+  ],
+  "decision": "Nao abrir tentativa 5 enquanto 47547895285 nao terminar. Nao mover a PR 32. Nao publicar official. Nao declarar APK nem validacao fisica.",
+  "alternatives": [],
+  "changes": [
+    "Eleanor-ota:.github/workflows/express-preview-retain.yml",
+    "Eleanor-ota:tests/test_express_preview_retain.py",
+    "Eleanor-ota:tests/test_express_preview_dispatch.py",
+    "Eleanor-ota:ops/preview-retain-request.json"
+  ],
+  "dependencies": [
+    "MTP-ELEANOR-20261205-027"
+  ],
+  "before_sha": "bb25e207f406efaf3b41d0cca467d76855f2f5a7",
+  "after_sha": "4c7f13f62fb83159f8b0501cf617536035a2d4e1",
+  "tests": [
+    "simulado: unittest Eleanor-ota, 57 testes, sucesso, antes dos pushes",
+    "automatico: Update 47547841447 sucesso no workflow corrigido; Update 47547877928 sucesso na tentativa 4",
+    "bash -n de todos os scripts run do retain, local e no blob remoto, sucesso",
+    "fisico: nao executado"
+  ],
+  "ota": {
+    "status": "in_progress",
+    "version": "0.1.34-alpha",
+    "evidence": [
+      "https://github.com/KozeiroKodak/Eleanor-ota/actions/runs/47547895285"
+    ]
+  },
+  "rollback": "Reverter 4c7f13f62fb83159f8b0501cf617536035a2d4e1 e a7bb063f339a08a101ad9b10e5884b3bb013f2a1 se a tentativa 4 precisar sair da main. Apagar a release draft express-preview-1c09bde97cb5af35ebf9ba5155500e0aee3349fa se ela for criada e rejeitada. Nao apagar este evento.",
+  "pending": [
+    "retain 47547895285 ainda nao concluido; compilacao e assinatura nao confirmadas",
+    "APK draft e preview-identity.json ainda nao observados",
+    "PR do guard JNI ainda nao aberta; CI do SHA abf0a46 nao executado",
+    "validacao fisica do Mondongo",
+    "branch probe/token-scope-20261205 permanece sem merge"
+  ],
+  "checkpoint": "141",
+  "validation": {
+    "automated": "passed",
+    "physical": "not_run"
+  },
+  "visibility": "public_sanitized"
+}
