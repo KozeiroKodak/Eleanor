@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "event_id": "MTP-ELEANOR-20261205-027",
+  "timestamp_utc": "2026-12-05T17:07:30Z",
+  "project": "Eleanor",
+  "agent": "Grok",
+  "level": "SUCCESS",
+  "authorization": "Ordem operacional de continuidade: compilar, assinar e reter o preview; nao publicar o canal official. PR 32 permanece draft.",
+  "objective": "Validar o token, integrar o disparo restrito do preview e aplicar o guard JNI do Whisper fora do SHA congelado.",
+  "diagnosis": "Token KozeiroKodak: contents write e workflows write confirmados. Nao ha ferramenta de workflow_dispatch no conector; o 403 antigo de actions nao foi repetido. A PR 9 saiu de draft com validate verde e plan skipped, e foi integrada. Main de Eleanor-ota: 6315a982f88bf9d3fb3bb18920b2e553fdd0f0f6 -> 091dc2f205eb51fb419a7199ebbe763b6bc7bec1. O workflow OTA Express preview dispatch do run 47545656771 estava em fila no momento da observacao. O retain e o APK ainda nao foram observados. A PR 32 segue draft em 1c09bde97cb5af35ebf9ba5155500e0aee3349fa. O guard JNI foi para fix/whisper-jni-localref em abf0a46f2b37443ea424164d829ec0225354eaf9, sem mover a PR 32. Manifesto publico nao alterado. Canal official nao publicado.",
+  "evidence": [
+    "https://github.com/KozeiroKodak/Eleanor-ota/pull/9",
+    "https://github.com/KozeiroKodak/Eleanor-ota/commit/091dc2f205eb51fb419a7199ebbe763b6bc7bec1",
+    "https://github.com/KozeiroKodak/Eleanor-ota/actions/runs/47545656771",
+    "https://github.com/KozeiroKodak/Eleanor-ota/actions/runs/47545498493",
+    "https://github.com/KozeiroKodak/Eleanor/commit/abf0a46f2b37443ea424164d829ec0225354eaf9",
+    "https://github.com/KozeiroKodak/Eleanor/pull/32"
+  ],
+  "decision": "Nao mover a PR 32 enquanto o retain depender do SHA 1c09bde. Nao publicar official. Nao declarar APK nem validacao fisica.",
+  "alternatives": [],
+  "changes": [
+    "Eleanor-ota:.github/workflows/express-preview-dispatch.yml",
+    "Eleanor-ota:ops/preview-retain-request.json",
+    "Eleanor-ota:tests/test_express_preview_dispatch.py",
+    "Eleanor:brain/whisper/bridge.cpp",
+    "Eleanor:tests/test_whisper_jni.py"
+  ],
+  "dependencies": [
+    "MTP-ELEANOR-20261205-026",
+    "MTP-ELEANOR-20261205-017"
+  ],
+  "before_sha": "6315a982f88bf9d3fb3bb18920b2e553fdd0f0f6",
+  "after_sha": "091dc2f205eb51fb419a7199ebbe763b6bc7bec1",
+  "tests": [
+    "simulado: unittest Eleanor-ota, 56 testes, sucesso, antes do push",
+    "conector: CI da PR 9, tres validate sucesso, plan skipped",
+    "automatico: contrato JNI local, 2 testes, sucesso; g++ nao executado, jni.h ausente",
+    "fisico: nao executado"
+  ],
+  "ota": {
+    "status": "queued",
+    "version": "0.1.34-alpha",
+    "evidence": [
+      "https://github.com/KozeiroKodak/Eleanor-ota/actions/runs/47545656771"
+    ]
+  },
+  "rollback": "Reverter o merge 091dc2f205eb51fb419a7199ebbe763b6bc7bec1 se o dispatch precisar sair da main. Apagar a release draft express-preview-1c09bde97cb5af35ebf9ba5155500e0aee3349fa se ela for criada e rejeitada. Nao apagar este evento.",
+  "pending": [
+    "conclusao do dispatch 47545656771",
+    "prova anonima de draft e APK unico ainda nao observados",
+    "PR do guard JNI ainda nao aberta; CI do SHA abf0a46 nao executado",
+    "compilacao nativa com jni.h e whisper.h nao executada",
+    "validacao fisica do Mondongo",
+    "branch probe/token-scope-20261205 permanece sem merge"
+  ],
+  "checkpoint": "140",
+  "validation": {
+    "automated": "passed",
+    "physical": "not_run"
+  },
+  "visibility": "public_sanitized"
+}
