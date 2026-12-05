@@ -18,7 +18,7 @@ def main():
     event = json.loads(args.event.read_text(encoding="utf-8"))
     writer.prepare.prepare(event)
     import psycopg
-    with psycopg.connect(os.environ["MTP_DATABASE_DSN"], sslmode="verify-full", connect_timeout=15, autocommit=True) as conn:
+    with psycopg.connect(os.environ["MTP_DATABASE_DSN"], sslmode="verify-full", connect_timeout=15, autocommit=False) as conn:
         result = writer.persist(event, GitHubStore(os.environ["MTP_GITHUB_TOKEN"]), PostgresStore(conn), privacy_approved=args.privacy_approved)
     print(json.dumps(result))
     return 0 if result["status"] == "confirmed" else 1
