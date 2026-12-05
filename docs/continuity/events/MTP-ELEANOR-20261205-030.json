@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "event_id": "MTP-ELEANOR-20261205-030",
+  "timestamp_utc": "2026-12-05T17:40:59Z",
+  "project": "Eleanor",
+  "agent": "ChatGPT Instant",
+  "level": "SUCCESS",
+  "authorization": "Proprietário pediu entrega OTA de teste; publicação alpha existente, sem promoção official.",
+  "objective": "Disponibilizar APK assinado da tentativa 4 sem recompilar.",
+  "diagnosis": "Draft retido; manifesto alpha ainda apontava versionCode 35. Reutilizado APK com SHA256 444aa0477c048e61eb47a0c5bff48c1afa5eb921a68c7d9bd54abb4afbee8912.",
+  "evidence": [
+    "https://github.com/KozeiroKodak/Eleanor-ota/actions/runs/47547895285",
+    "https://github.com/KozeiroKodak/Eleanor-ota/actions/runs/47549224841",
+    "https://github.com/KozeiroKodak/Eleanor-ota/releases/tag/v0.1.34-alpha"
+  ],
+  "decision": "Usar Publish OTA existente, preservar PR 32, não recompilar nem promover official.",
+  "alternatives": [],
+  "changes": [
+    "Release draft convertida em prerelease v0.1.34-alpha",
+    "Eleanor-ota:manifest.json atualizado pelo workflow"
+  ],
+  "dependencies": [
+    "MTP-ELEANOR-20261205-029"
+  ],
+  "before_sha": "4c7f13f62fb83159f8b0501cf617536035a2d4e1",
+  "after_sha": "cf197c761b89a6283e82b3e071d4e5f090a465be",
+  "tests": [
+    "CI: Verify signed APK and prepare manifest: success; Publish release then manifest: success",
+    "Releitura do manifesto e da release: versionCode 36, SHA256 e tamanho coincidentes",
+    "Físico: não executado"
+  ],
+  "ota": {
+    "status": "published",
+    "version": "0.1.34-alpha",
+    "evidence": [
+      "https://github.com/KozeiroKodak/Eleanor-ota/releases/tag/v0.1.34-alpha",
+      "https://github.com/KozeiroKodak/Eleanor-ota/commit/cf197c761b89a6283e82b3e071d4e5f090a465be"
+    ]
+  },
+  "rollback": "Rollback funcional por versão superior, sem sobrescrever APK publicado.",
+  "pending": [
+    "Validação física no Mondongo",
+    "PR 40 contrato JNI; PR 32 preservada"
+  ],
+  "checkpoint": "143",
+  "validation": {
+    "automated": "passed",
+    "physical": "not_run"
+  },
+  "visibility": "public_sanitized"
+}
