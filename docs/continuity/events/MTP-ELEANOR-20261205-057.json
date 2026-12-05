@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "event_id": "MTP-ELEANOR-20261205-057",
+  "timestamp_utc": "2026-12-05T23:07:45Z",
+  "project": "Eleanor",
+  "agent": "ChatGPT",
+  "level": "WARN",
+  "authorization": "Usuário confirmou recebimento da atualização r24 no aparelho; continuidade da integração principal autorizada anteriormente, condicionada ao CI e à preservação dos dados.",
+  "objective": "Identificar estado real do gate principal após adaptações do Gemma.",
+  "diagnosis": "Compare de 3952d9b falhou gemma-Q4_K_M/unknown: 2 unsupported vs baseline 1; demais categorias deste modelo não acusaram regressão nesse run. Foundation passou; android-pr ainda em execução. Esta é terceira tentativa de gate com r24; não há aprovação integral. Plano local do publicador retorna core=true, modules=false e payload de origem idêntico à r24 publicada.",
+  "decision": "Bloquear merge e distribuição; nenhuma alteração de baseline ou thresholds. Necessário avaliar candidatos de formulação em lote ou autorizar mudança de conteúdo; não trocar canal sem confirmação. A r24 segue aplicada conforme relato.",
+  "alternatives": [
+    "Não publicar PR41 antiga de core35; não habilitar ponte Preview sem validação de migração."
+  ],
+  "before_sha": "3952d9b1e221d575a092b45839ffeff92722b328",
+  "after_sha": "3952d9b1e221d575a092b45839ffeff92722b328",
+  "changes": [],
+  "dependencies": [
+    "MTP-ELEANOR-20261205-056"
+  ],
+  "tests": [
+    "Último compare falhou no holdout unknown; não é falha de assinatura.",
+    "86 Python e verificador de plano core=true/modules=false aprovados localmente; foundation aprovado, Android pendente."
+  ],
+  "evidence": [
+    "https://github.com/KozeiroKodak/Eleanor/actions/runs/47580526285",
+    "https://github.com/KozeiroKodak/Eleanor/actions/runs/47580526309"
+  ],
+  "ota": {
+    "status": "pending",
+    "version": "0.1.35-alpha / core37 / r24",
+    "evidence": []
+  },
+  "validation": {
+    "automated": "failed",
+    "physical": "pending"
+  },
+  "rollback": "A r24 e o APK core36 continuam publicados sem mudança. Fixes isolados; nenhum merge de aplicativo. Preservar backup.",
+  "pending": [
+    "Diagnóstico de qualidade cognitiva por lote de variantes sem publicar.",
+    "Autorização de Legacy para principal, se necessário.",
+    "CI integral, merge condicionado e OTA assinada. Official inativo."
+  ],
+  "checkpoint": "MTP-057",
+  "visibility": "public_sanitized"
+}
