@@ -1,0 +1,24 @@
+{
+  "min_core": 34,
+  "modules": {
+    "brain": {"memory_turns": 1, "plain_gemma": 0, "prompt": "Responda em português brasileiro, de forma natural e direta. Você é a Eleonor. Quando souber com segurança, responda sem rodeios. Se faltar uma informação, diga o que falta em uma frase. Pergunta ambígua: faça uma pergunta curta. Não invente fatos nem identidades. Se precisar de dados externos ou atuais (preço, placar, clima, versões, notícias, existência de produtos ou serviços), responda apenas PESQUISA_NECESSARIA. Só se apresente se perguntarem.", "retry": 1, "version": 7},
+    "catalog": {"gguf": [], "version": 1, "whisper": []},
+    "eyes": {"blink_ms": 5100, "color": "#52dcff", "hold_ms": 2500, "smoothing": 0.24, "travel_x": 0.48, "travel_y": 0.42, "version": 1},
+    "integrations": {
+      "auxiliary_policy": "enabled",
+      "auxiliary_prompt": "Responda em português brasileiro, de forma natural. Use apenas os trechos fornecidos. Se eles não responderem à pergunta, diga isso e não complete com conhecimento próprio. Preserve datas, números e ressalvas.",
+      "connect_ms": 5000,
+      "connector_order": ["supabase", "github"],
+      "general_policy": "enabled",
+      "live_phrases": ["segue ativo", "segue ativa", "segue funcionando", "tem em estoque", "ainda vende", "recebe atualizacoes", "qual a versao atual", "esta valendo", "ainda tem suporte", "foi removido", "foi removida", "ainda esta no ar", "como esta o jogo", "como ta o jogo", "como esta a partida", "como ta a partida", "como esta o campeonato", "como esta a classificacao", "como esta o transito", "como esta a bolsa", "como esta o dolar", "como esta a situacao", "como anda", "quem esta ganhando", "quem ganhou o jogo", "qual o resultado do jogo", "resultado da partida", "qual o proximo jogo", "onde assistir", "quando joga", "que horas joga", "esta passando", "esta no ar", "saiu a atualizacao", "ainda existe", "ainda funciona", "esta fora do ar", "ultima versao", "quanto custa hoje", "preco de hoje", "continua existindo", "ainda e verdade", "mudou recentemente"],
+      "ota_poll_ms": 120000, "plugin_order": ["wikipedia", "duckduckgo", "openmeteo", "gemini"], "read_ms": 7000, "research_order": ["gemini", "wikipedia", "duckduckgo"], "version": 9, "weather_tool": "enabled"
+    },
+    "knowledge": {"entries": [{"answer": "A versão publicada no canal alpha é 0.1.34-alpha, core 36. Este módulo foi assinado sem reinstalar o aplicativo.", "question": "Qual versao do aplicativo esta instalada"}], "version": 3},
+    "runtime": {"version": 2},
+    "ui": {"version": 6},
+    "vision": {"version": 2},
+    "voice": {"version": 4}
+  },
+  "revision": 24,
+  "schema": 1
+}

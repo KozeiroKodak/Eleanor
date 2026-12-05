@@ -1,0 +1,35 @@
+{
+  "min_core": 34,
+  "modules": {
+    "brain": {
+      "memory_turns": 1,
+      "plain_gemma": 0,
+      "prompt": "Responda em português brasileiro. Você é a Eleonor. Seja breve e precisa. Não invente fatos; se não souber, diga. Se precisar consultar informações externas ou atuais, responda apenas PESQUISA_NECESSARIA. Só se apresente se perguntarem.",
+      "retry": 1,
+      "version": 6
+    },
+    "catalog": {"gguf": [], "version": 1, "whisper": []},
+    "eyes": {"blink_ms": 5100, "color": "#52dcff", "hold_ms": 2500, "smoothing": 0.24, "travel_x": 0.48, "travel_y": 0.42, "version": 1},
+    "integrations": {
+      "auxiliary_policy": "enabled",
+      "auxiliary_prompt": "Responda em português brasileiro com clareza e brevidade. Preserve datas e ressalvas dos trechos.",
+      "connect_ms": 5000,
+      "connector_order": ["supabase", "github"],
+      "general_policy": "enabled",
+      "live_phrases": ["segue ativo", "segue ativa", "segue funcionando", "tem em estoque", "ainda vende", "recebe atualizacoes", "qual a versao atual", "esta valendo", "ainda tem suporte", "foi removido", "foi removida", "ainda esta no ar", "como esta o jogo", "como ta o jogo", "como esta a partida", "como ta a partida", "como esta o campeonato", "como esta a classificacao", "como esta o transito", "como esta a bolsa", "como esta o dolar", "como esta a situacao", "como anda", "quem esta ganhando", "quem ganhou o jogo", "qual o resultado do jogo", "resultado da partida", "qual o proximo jogo", "onde assistir", "quando joga", "que horas joga", "esta passando", "esta no ar", "saiu a atualizacao"],
+      "ota_poll_ms": 120000,
+      "plugin_order": ["wikipedia", "duckduckgo", "openmeteo", "gemini"],
+      "read_ms": 7000,
+      "research_order": ["gemini", "wikipedia", "duckduckgo"],
+      "version": 8,
+      "weather_tool": "enabled"
+    },
+    "knowledge": {"entries": [{"answer": "A capital do Brasil é Brasília.", "question": "Qual é a capital do Brasil"}], "version": 3},
+    "runtime": {"version": 2},
+    "ui": {"version": 6},
+    "vision": {"version": 2},
+    "voice": {"version": 4}
+  },
+  "revision": 23,
+  "schema": 1
+}
