@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "event_id": "MTP-ELEANOR-20261205-056",
+  "timestamp_utc": "2026-12-05T23:05:30Z",
+  "project": "Eleanor",
+  "agent": "ChatGPT",
+  "level": "WARN",
+  "authorization": "Usuário confirmou recebimento da atualização r24 no aparelho; continuidade da integração principal autorizada anteriormente, condicionada ao CI e à preservação dos dados.",
+  "objective": "Tratar comportamento de repetição e respostas vazias do Gemma pequeno sem modificar r24.",
+  "diagnosis": "Novo compare 47580253564 falhou porque a resposta bruta ao caso nome do vizinho ficou vazia após a primeira tentativa de piso de abstenção; diversos casos repetiram 'Com segurança'. Não é falha de assinatura, OTA ou integração Java. A avaliação permanece bloqueante.",
+  "decision": "Normalizar apenas a formulação longa de confiança no prompt efetivo do Gemma, mantendo suas intenções, o conteúdo assinado intacto e a avaliação original. Acrescentar abstensão explícita se ausente. Não desativar teste, não alterar baseline.",
+  "alternatives": [
+    "Não publicar PR41 antiga de core35; não habilitar ponte Preview sem validação de migração."
+  ],
+  "before_sha": "758817f266eed0232a48feff336b4136bca1c812",
+  "after_sha": "3952d9b1e221d575a092b45839ffeff92722b328",
+  "changes": [
+    "brain/native/engine.cpp: adaptação concisa de instrução em Gemma 270M, piso de abstenção."
+  ],
+  "dependencies": [
+    "MTP-ELEANOR-20261205-055"
+  ],
+  "tests": [
+    "86 Python locais aprovados. CI anterior compare falhou (bounded recovery returned an empty answer). Novo CI pendente."
+  ],
+  "evidence": [
+    "https://github.com/KozeiroKodak/Eleanor/actions/runs/47580253564",
+    "https://github.com/KozeiroKodak/Eleanor/commit/3952d9b1e221d575a092b45839ffeff92722b328"
+  ],
+  "ota": {
+    "status": "pending",
+    "version": "0.1.35-alpha / core37 / r24",
+    "evidence": []
+  },
+  "validation": {
+    "automated": "pending",
+    "physical": "pending"
+  },
+  "rollback": "A r24 e o APK core36 continuam publicados sem mudança. Fixes isolados; nenhum merge de aplicativo. Preservar backup.",
+  "pending": [
+    "Novo CI, assinatura e OTA autorizada apenas após gates verdes.",
+    "Confirmação de canal Legacy para principal; Oficial fechado."
+  ],
+  "checkpoint": "MTP-056",
+  "visibility": "public_sanitized"
+}
