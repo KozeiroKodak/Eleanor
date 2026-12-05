@@ -1,0 +1,20 @@
+--- a/android/app/src/main/java/io/github/kozeirokodak/eleanor/MainActivity.java
++++ b/android/app/src/main/java/io/github/kozeirokodak/eleanor/MainActivity.java
+@@ -237,7 +237,7 @@
+         if(pendingApk!=null&&!otaDownloading)msg="OTA disponível: "+pendingApk.version+(robotOn?" — desligue Eleonor para instalar":" — toque para verificar/instalar")+(otaMessage.startsWith("OTA: erro")||otaMessage.startsWith("OTA: pausado")||otaMessage.startsWith("OTA: APK verificado")||permissionApk!=null?" | "+otaMessage:"");
+         if(pendingContent!=null&&robotOn)msg+=" | Conteúdo aguardando fim da sessão";
+         if(homeOta!=null)homeOta.setText(msg);
+-        if(settingsOta!=null)settingsOta.setText(msg);
++        if(settingsOta!=null)settingsOta.setText(otaChannelLabel()+"\n"+msg);
+         if(robotOta!=null){robotOta.setText(msg);robotOta.setVisibility(pendingApk!=null||pendingContent!=null||otaMessage.startsWith("OTA: erro")?View.VISIBLE:View.GONE);}
+     }
+     private LinearLayout page(){
+@@ -336,7 +336,7 @@
+         StringBuilder engines=new StringBuilder();for(Models.Quant q:config().modelCatalog.models()){
+             File file=Models.file(dir,q);engines.append("\n").append(q.label).append(": ").append(!file.isFile()?"não importado":NativeEngine.isResident(file.getAbsolutePath())?"residente":"standby (arquivo)");
+         }
+-        status.setText("Versão "+installedVersion()+"\n"+(modules==null?"Conteúdo padrão":modules.label())+"\nCanal OTA: "+otaChannelLabel()+"\n"+selected.label+" | "+(ready?"Importado":"Importe o GGUF correspondente")+"\n"+ram()+"\nABI: "+String.join(", ",Build.SUPPORTED_ABIS)+"\n"+profile().label()+"\n"+lastBrainReason+" | Perfil "+sessionMode()+" | "+(NativeEngine.resident().isEmpty()?"Standby":"Residentes: "+NativeEngine.residentCount()+" · "+new File(NativeEngine.resident()).getName())+engines);
++        status.setText("Versão "+installedVersion()+"\n"+selected.label+" | "+(ready?"Importado":"Importe o GGUF correspondente")+"\n"+ram()+"\nABI: "+String.join(", ",Build.SUPPORTED_ABIS)+"\n"+profile().label()+"\n"+lastBrainReason+" | Perfil "+sessionMode()+" | "+(NativeEngine.resident().isEmpty()?"Standby":"Residentes: "+NativeEngine.residentCount()+" · "+new File(NativeEngine.resident()).getName())+engines);
+         import4.setEnabled(!busy); import8.setEnabled(!busy); importQwen.setEnabled(!busy); importCatalog.setEnabled(!busy); choose.setEnabled(!busy); run.setEnabled(!busy);
+         stop.setText(otaDownloading?"Pausar download OTA":"Cancelar inferência");stop.setEnabled(inference||(otaDownloading&&!otaPause));stop.setVisibility(inference||otaDownloading?View.VISIBLE:View.GONE);
+         ota.setEnabled(!busy);power.setEnabled(!busy);voiceImport.setEnabled(!busy);whisperImport.setEnabled(!busy);
