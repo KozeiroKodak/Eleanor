@@ -1,0 +1,64 @@
+{
+  "schema_version": 1,
+  "event_id": "MTP-ELEANOR-20261205-032",
+  "timestamp_utc": "2026-12-05T18:30:18Z",
+  "project": "Eleanor",
+  "agent": "Grok",
+  "level": "PARTIAL",
+  "authorization": "Validacao fisica recebida no Mondongo. Registrar sem aprovar testes nao realizados. Nao promover Oficial. Nao recompilar sem necessidade tecnica que os gates atuais consigam publicar.",
+  "objective": "Registrar a validacao fisica relatada, conferir PRs 32 e 40, e separar o que ja esta no aparelho do que continua bloqueado.",
+  "diagnosis": "O utilizador relatou, e este agente nao reexecutou no aparelho: APK 0.1.34-alpha core 36 instalado, conteudo modular r23 aplicado, seletor de canais disponivel, Legacy Alpha ativo, Preview e Oficial preparados com pontes inativas, status OTA duplicado nas configuracoes. PR 32 continua draft, head 1c09bde97cb5af35ebf9ba5155500e0aee3349fa, base 68f6a7ee949b5a301b778cb32d9c7842b9565500, mergeable clean. PR 40 continua draft, head 983f8e52467e23cb5dad5b2a233e599416d86a99, base main 847eb121206dadf4f6ac79524e3f31e4662df7eb. Eleanor-ota main segue e230f0590ad4b88b78557159e5a3e45d505a8731. channels/preview e channels/official respondem 404. publication-state.json segue 68f6a7ee949b5a301b778cb32d9c7842b9565500. TRANSITION_BRIDGE no codigo distribuido e false, entao effectiveChannel() devolve sempre Legacy. O documento docs/express-transition.md exige teste fisico de seletor, migracao e rollback antes de ativar a ponte. So o seletor e o estado inativo foram relatados. Migracao, rollback e recuperacao de falha nao foram relatados nem executados. A correcao JNI esta no branch fix/settings-ota-and-whisper-jni desde 45c4e41645d53a3cdcbe2f642743bb7daf663550 e nao esta no APK publicado, cujo source_sha e 1c09bde97cb5af35ebf9ba5155500e0aee3349fa. A duplicacao visual esta no MainActivity distribuido: o cabecalho settingsOta e a linha de sistema repetem o canal. O patch de duas linhas foi gravado no commit 4d3e882d8b2b0976263ec51d672469c9d2fb77c3. Aplicado sobre o ficheiro remoto, reproduz sha256 937d81cd0e13f52921e4364b38b1d487bcdef83ff31c546e75a4c8750c7c3d06. O MainActivity do branch ainda e o blob a247c3a18170980e267fe9007b9d01a966812dfc. O teste local tests.test_settings_ota_jni passou na arvore local, 2 testes, e falharia no branch remoto ate o Java ser substituido. Entregar a correcao visual ou o JNI ao Mondongo exige APK novo. O build-release nao assina porque a main nao descende de 1c09bde. O retain continua preso ao SHA congelado da PR 32 e nao atualiza o manifesto publico. Nao foi criada OTA Preview nem promovido Oficial.",
+  "evidence": [
+    "https://github.com/KozeiroKodak/Eleanor/pull/32",
+    "https://github.com/KozeiroKodak/Eleanor/pull/40",
+    "https://github.com/KozeiroKodak/Eleanor/commit/4d3e882d8b2b0976263ec51d672469c9d2fb77c3",
+    "https://github.com/KozeiroKodak/Eleanor/commit/45c4e41645d53a3cdcbe2f642743bb7daf663550",
+    "https://github.com/KozeiroKodak/Eleanor-ota/commit/e230f0590ad4b88b78557159e5a3e45d505a8731",
+    "https://raw.githubusercontent.com/KozeiroKodak/Eleanor-ota/main/modules/signed.json"
+  ],
+  "decision": "Nao ativar a ponte, nao criar channels/preview nem channels/official, nao alterar publication-state.json nem release-request.json, nao mover a PR 32 e nao publicar APK. A OTA efetivamente disponivel continua a ser o alpha legado com modulo r23.",
+  "alternatives": [
+    "Substituir MainActivity no branch pelo ficheiro de 90560 bytes e blob git 7f59b698d57918f199b75f1652be9aee91a60e57. Nao chega ao aparelho sem APK novo.",
+    "Recompilar um APK core 37 so com JNI e a correcao visual. Bloqueado pelos gates atuais sem mover o SHA congelado ou a linhagem da main."
+  ],
+  "changes": [
+    "Eleanor fix/settings-ota-and-whisper-jni 4d3e882d8b2b0976263ec51d672469c9d2fb77c3 docs/continuity/patches/settings-ota-dedupe.diff",
+    "Nenhum manifesto, modulo ou APK alterado nesta etapa"
+  ],
+  "dependencies": [
+    "MTP-ELEANOR-20261205-031"
+  ],
+  "before_sha": "45c4e41645d53a3cdcbe2f642743bb7daf663550",
+  "after_sha": "4d3e882d8b2b0976263ec51d672469c9d2fb77c3",
+  "tests": [
+    "fisico relatado pelo utilizador, nao executado por este agente: APK 0.1.34-alpha core 36, modulo r23 aplicado, seletor presente, Legacy ativo, pontes inativas, status OTA duplicado nas configuracoes",
+    "fisico nao realizado: migracao entre canais, rollback, recuperacao de falha, comportamento JNI no aparelho, correcao visual no aparelho, leitura de canal Preview ou Oficial",
+    "automatico local: python3 -m unittest tests.test_settings_ota_jni, 2 testes ok, apenas na arvore local ja patchada",
+    "automatico externo: certificado do APK publicado sha256 cd2d0e5e5583a364d34d5450bfa86a4bd954a5a9122604c1876005b81cb13a36 igual ao manifesto; openssl dgst -sha256 -verify no payload do modulo r23, Verified OK; min_core 34 compativel com core 36; revisao 23, conhecimento 3, 12 entradas",
+    "automatico: HEAD do APK Content-Length 136922927 igual ao size_bytes do manifesto; sha256 completo do APK nao recalculado",
+    "automatico: channels/preview/manifest.json e channels/official/manifest.json HTTP 404"
+  ],
+  "ota": {
+    "status": "unchanged_legacy_alpha",
+    "version": "0.1.34-alpha",
+    "module_revision": 23,
+    "evidence": [
+      "https://github.com/KozeiroKodak/Eleanor-ota/releases/download/v0.1.34-alpha/eleanor.apk",
+      "https://raw.githubusercontent.com/KozeiroKodak/Eleanor-ota/main/modules/signed.json"
+    ]
+  },
+  "rollback": "Nao houve publicacao nova. O rollback modular no aparelho continua a ser o envelope anterior, se a revisao 22 estiver guardada. Nao apagar este evento.",
+  "pending": [
+    "Substituir MainActivity no branch pelo patch ja reproduzido, sem publicar APK",
+    "JNI e correcao visual ausentes do APK distribuido 1c09bde",
+    "Ativar Preview so depois de teste fisico de migracao e rollback; Oficial continua proibido nesta ordem",
+    "publication-state.json ainda aponta para 68f6a7ee949b5a301b778cb32d9c7842b9565500",
+    "PR 32 e PR 40 permanecem draft"
+  ],
+  "checkpoint": "145",
+  "validation": {
+    "automated": "partial",
+    "physical": "reported"
+  },
+  "visibility": "public_sanitized"
+}
