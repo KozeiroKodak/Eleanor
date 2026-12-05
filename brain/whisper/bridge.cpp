@@ -39,8 +39,11 @@ extern "C" JNIEXPORT jbyteArray JNICALL Java_io_github_kozeirokodak_eleanor_Whis
         std::vector<float> pcm(count);for(int i=0;i<count;i++)pcm[i]=raw[i]/32768.f;
         std::fill(raw.begin(),raw.end(),0);
         JavaVM* vm=nullptr;env->GetJavaVM(&vm);
-        jclass clazz=env->GetObjectClass(flag);jmethodID get=env->GetMethodID(clazz,"get","()Z");
-        if(!get)throw std::runtime_error("Cancellation unavailable");
+        jclass clazz=env->GetObjectClass(flag);
+        if(!clazz)throw std::runtime_error("Cancellation unavailable");
+        jmethodID get=env->GetMethodID(clazz,"get","()Z");
+        if(!get){if(env->ExceptionCheck())env->ExceptionClear();env->DeleteLocalRef(clazz);throw std::runtime_error("Cancellation unavailable");}
+        env->DeleteLocalRef(clazz);
         jobject global=env->NewGlobalRef(flag);if(!global)throw std::runtime_error("Cancellation allocation failed");
         struct Ref{JNIEnv* env;jobject value;~Ref(){env->DeleteGlobalRef(value);}} ref{env,global};
         Cancel cancel{vm,global,get};
@@ -79,7 +82,10 @@ extern "C" JNIEXPORT jbyteArray JNICALL Java_io_github_kozeirokodak_eleanor_Whis
         jbyteArray result=env->NewByteArray(static_cast<jsize>(text.size()));
         if(result&&!text.empty())env->SetByteArrayRegion(result,0,static_cast<jsize>(text.size()),reinterpret_cast<const jbyte*>(text.data()));
         return result;
-    }catch(const std::exception& e){if(!env->ExceptionCheck())env->ThrowNew(env->FindClass("java/lang/IllegalStateException"),e.what());return nullptr;}
+    }catch(const std::exception& e){
+        if(!env->ExceptionCheck()){jclass ise=env->FindClass("java/lang/IllegalStateException");if(ise){env->ThrowNew(ise,e.what());env->DeleteLocalRef(ise);}}
+        return nullptr;
+    }
 }
 
 extern "C" JNIEXPORT jlong JNICALL Java_io_github_kozeirokodak_eleanor_NeuralVad_open(
