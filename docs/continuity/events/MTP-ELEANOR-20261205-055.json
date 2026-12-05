@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "event_id": "MTP-ELEANOR-20261205-055",
+  "timestamp_utc": "2026-12-05T23:02:00Z",
+  "project": "Eleanor",
+  "agent": "ChatGPT",
+  "level": "WARN",
+  "authorization": "Usuário confirmou recebimento da atualização r24 no aparelho; continuidade da integração principal autorizada anteriormente, condicionada ao CI e à preservação dos dados.",
+  "objective": "Corrigir regressão real de abstensão e impedir que teste modular fixado no core36 bloqueie atualização core37.",
+  "diagnosis": "CI do SHA 64cc70a: foundation e android-pr aprovados; compare falhou em gemma-Q4_K_M/unknown (2 respostas unsupported, baseline 1). Artefato 15958460275 mostrou 'Com segurança.' e repetição da pergunta como resposta. Não alterar baseline, corpus, scoring ou signed r24. Teste OTA anterior fixava literal do core36 e seria executado depois de promote, bloqueando release core37 mesmo correta.",
+  "decision": "Preservar piso nativo explícito de abstenção no engine compartilhado por app e avaliação. Atualizar teste OTA para comparar bytes reais do manifesto, estado e solicitação antes/depois, sem congelar versão. Não publicar ou integrar antes de CI final.",
+  "alternatives": [
+    "Não publicar PR41 antiga de core35; não habilitar ponte Preview sem validação de migração."
+  ],
+  "before_sha": "64cc70ab84d8fae46013ff13e6e79640c59beeaf",
+  "after_sha": "758817f266eed0232a48feff336b4136bca1c812",
+  "changes": [
+    "brain/native/engine.cpp: instrução mínima de abstenção anexada ao começo quando ausente.",
+    "Eleanor-ota commit ca3cd6092229fd3d598b6070e754478df6872997: test_modular_maintenance.py valida invariância dos arquivos de controle sem fixar versão."
+  ],
+  "dependencies": [
+    "MTP-ELEANOR-20261205-054"
+  ],
+  "tests": [
+    "86 testes Python locais sem falha; Android CI anterior verde; holdout anterior falhou; novo CI pendente.",
+    "62 testes OTA locais e Update no repo OTA aprovados."
+  ],
+  "evidence": [
+    "https://github.com/KozeiroKodak/Eleanor/actions/runs/47579935719",
+    "https://github.com/KozeiroKodak/Eleanor/actions/runs/47579935719/artifacts/15958460275",
+    "https://github.com/KozeiroKodak/Eleanor/commit/758817f266eed0232a48feff336b4136bca1c812",
+    "https://github.com/KozeiroKodak/Eleanor-ota/commit/ca3cd6092229fd3d598b6070e754478df6872997",
+    "https://github.com/KozeiroKodak/Eleanor-ota/actions/runs/47580098386"
+  ],
+  "ota": {
+    "status": "pending",
+    "version": "0.1.35-alpha / core37 / r24",
+    "evidence": []
+  },
+  "validation": {
+    "automated": "pending",
+    "physical": "pending"
+  },
+  "rollback": "A r24 e o APK core36 continuam publicados sem mudança. Fixes isolados; nenhum merge de aplicativo. Preservar backup.",
+  "pending": [
+    "Novo CI do SHA 758817f266eed0232a48feff336b4136bca1c812",
+    "Confirmação de canal excepcional Legacy alpha para OTA principal; nenhuma ativação Official.",
+    "Migração e confirmação física do core37 mantendo r24."
+  ],
+  "checkpoint": "MTP-055",
+  "visibility": "public_sanitized"
+}
