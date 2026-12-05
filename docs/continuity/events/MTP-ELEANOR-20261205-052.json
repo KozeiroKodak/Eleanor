@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "event_id": "MTP-ELEANOR-20261205-052",
+  "timestamp_utc": "2026-12-05T22:53:13Z",
+  "project": "Eleanor",
+  "agent": "ChatGPT",
+  "level": "SUCCESS",
+  "authorization": "Usuário autorizou assumir e publicar excepcionalmente r24 em Legacy após backup e testes, mantendo APK e bloqueando Official.",
+  "objective": "Publicar r24 modular isolada e preparar teste de independência OTA antes da atualização estrutural.",
+  "diagnosis": "Candidato Claude alterava conhecimento v3 sem incremento; reconstruído a partir do payload r23 publicado, preservando bytes semânticos de todos os módulos exceto brain e integrations. Backup e230f059 preservado nas branches backup/legacy-r23-051 e backup/mtp-051-r23-core36. APK 0.1.34-alpha core 36 com digest publicado 444aa0477c048e61eb47a0c5bff48c1afa5eb921a68c7d9bd54abb4afbee8912, asset original preservado, sem cópia binária adicional ou recálculo do digest do APK. SHA-256 envelope r23 cc2ffc8d4c0944a46d350ad90c84dcb6fe900209903f6dbcc11be005a9e188b8, payload r23 43ccb5d60d406439710b0fac9d087e0895c5239a9447d5b67361750ea13621d4. Envelope r24 a0a80858764bfb35ca37f142d06834418d6971ac535e3e8240e0e43e5edf61d2, payload b6d6c6ce838e067cafda4be4d360185d925d84f2eef9a96679361c5a71940b59. Manifesto, estado de publicação e solicitação intactos.",
+  "decision": "Usar workflow modular dedicado, ampliar allowlist somente para prompt brain, prompt auxiliar e live_phrases integrations; assinatura via GitHub; não recompilar. PR41 CI f1c76a8 verde, integração ainda pendente; não distribuir APK antes do marco físico r24.",
+  "alternatives": [
+    "Não mesclar branch Claude r24 por divergência publicação e dependência em CognitiveModule; preservar main do app."
+  ],
+  "before_sha": "e230f0590ad4b88b78557159e5a3e45d505a8731",
+  "after_sha": "647358f0e4ceb2aad56cdcd906fd04dba555cc84",
+  "changes": [
+    "Eleanor-ota: modules/content.json r24; scripts/modular_publish.py; tests/test_modular_maintenance.py; modules/signed.json gerado pelo workflow."
+  ],
+  "dependencies": [
+    "MTP-ELEANOR-20261205-049",
+    "MTP-ELEANOR-20261205-051"
+  ],
+  "tests": [
+    "62 unittest locais aprovados.",
+    "Validador upgrade do SHA publicado 1c09bde aprovado.",
+    "GitHub Update e Modular maintenance concluídos com sucesso.",
+    "Comparação pós-publicação: manifesto e estado idênticos, payload coincide com candidato, conhecimento v3 idêntico."
+  ],
+  "evidence": [
+    "https://github.com/KozeiroKodak/Eleanor-ota/commit/14d021bb17985e6d2efab7a9559ac327f8464f7a",
+    "https://github.com/KozeiroKodak/Eleanor-ota/commit/647358f0e4ceb2aad56cdcd906fd04dba555cc84",
+    "https://github.com/KozeiroKodak/Eleanor-ota/actions/runs/47579316676",
+    "https://github.com/KozeiroKodak/Eleanor-ota/actions/runs/47579316679"
+  ],
+  "ota": {
+    "status": "published",
+    "version": "0.1.34-alpha / conteúdo r24",
+    "evidence": [
+      "https://github.com/KozeiroKodak/Eleanor-ota/blob/647358f0e4ceb2aad56cdcd906fd04dba555cc84/modules/signed.json"
+    ]
+  },
+  "validation": {
+    "automated": "passed",
+    "physical": "pending"
+  },
+  "rollback": "Se necessário, restauração local assinada conforme app; para rollback remoto monotônico publicar r25 com valores r23 de brain e integrations, versões incrementadas para 8 e 10, após validação. Não substituir release APK.",
+  "pending": [
+    "Confirmar r24 no Mondongo e registrar configurações/modelos/ACBE antes do APK.",
+    "Integração cirúrgica PR41, preservar r24 no código fonte antes de qualquer publicação APK.",
+    "Validar migração, rollback, ponte e independência OTA. Sem Official."
+  ],
+  "checkpoint": "MTP-052",
+  "visibility": "public_sanitized"
+}
