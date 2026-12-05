@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "event_id": "MTP-ELEANOR-20261205-053",
+  "timestamp_utc": "2026-12-05T22:56:00Z",
+  "project": "Eleanor",
+  "agent": "ChatGPT",
+  "level": "CHECKPOINT",
+  "authorization": "Usuário autorizou assumir e publicar excepcionalmente r24 em Legacy após backup e testes, mantendo APK e bloqueando Official.",
+  "objective": "Preparar base estrutural da PR41 sem publicar APK nem regredir core ou r24.",
+  "diagnosis": "PR41 f1c76a8 está em core35/0.1.34-preview enquanto o APK distribuído é core36/0.1.34-alpha a partir de 1c09bde. A main não inclui a base publicada. Os commits foram combinados sem conflito; a r24 assinada foi sincronizada integralmente e sua fixture tem SHA-256 b6d6c6ce838e067cafda4be4d360185d925d84f2eef9a96679361c5a71940b59. A ligação MainActivity e motores ainda não foi alterada.",
+  "decision": "Preservar a base em branch independente mtp/20261205-053-core36-base; PR41, PR32, main, APK e canais intactos. Não publicar antes de validação física r24 e integração final.",
+  "alternatives": [
+    "Não publicar PR41 isolada (downgrade de core e risco de perda de recursos)."
+  ],
+  "before_sha": "f1c76a8e8b10007bbe1a189c3e6783bdbefa11f5",
+  "after_sha": "342c48a3f2cf8b71314d5cab4786222e99b8a23c",
+  "changes": [
+    "Merge de base publicada 1c09bde no candidato PR41 sem conflitos.",
+    "modules/content.json sincronizado semanticamente com r24 assinada.",
+    "tests/test_ota_independence.py e tests/fixtures/ota-r24-published.json."
+  ],
+  "dependencies": [
+    "MTP-ELEANOR-20261205-052",
+    "MTP-ELEANOR-20261205-046"
+  ],
+  "tests": [
+    "85 testes Python locais aprovados, incluindo guarda de independência. CI anterior PR41 f1c76a8 Update e Brain evaluation aprovados. Não houve Gradle nem CI do candidato novo."
+  ],
+  "evidence": [
+    "https://github.com/KozeiroKodak/Eleanor/commit/342c48a3f2cf8b71314d5cab4786222e99b8a23c",
+    "https://github.com/KozeiroKodak/Eleanor/actions/runs/47577261316",
+    "https://github.com/KozeiroKodak/Eleanor/actions/runs/47577261324"
+  ],
+  "ota": {
+    "status": "not_applicable",
+    "version": null,
+    "evidence": []
+  },
+  "validation": {
+    "automated": "pending",
+    "physical": "pending"
+  },
+  "rollback": "Branch isolada; nenhuma alteração ao APK ou main. Preservar r24.",
+  "pending": [
+    "Confirmar r24 aplicada no aparelho.",
+    "Corrigir clock monotônico em memory.query; integrar fluxo real preservando progress, slots, cancelamento e DeviceProfile.",
+    "Validar build e CI, upgrade acima de core36, preservação física da r24 e canais. Official permanece fechado."
+  ],
+  "checkpoint": "MTP-053",
+  "visibility": "public_sanitized"
+}
