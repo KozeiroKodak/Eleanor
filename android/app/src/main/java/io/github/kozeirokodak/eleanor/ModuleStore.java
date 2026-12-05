@@ -23,9 +23,9 @@ final class ModuleStore {
         try{
             JSONObject state=new JSONObject(new String(read(file.openRead(),ModuleEnvelope.MAX*3),StandardCharsets.UTF_8));
             String a=state.getString("current"),b=state.optString("previous","");
-            ModuleConfig verified=ModuleEnvelope.verify(a,key,core);
+            ModuleConfig verified=ModuleEnvelope.verifyStored(a,key,core);
             ModuleConfig old=ModuleConfig.defaults();
-            if(!b.isEmpty()){try{old=ModuleEnvelope.verify(b,key,core);if(old.revision>=verified.revision)throw new SecurityException("Histórico inválido");}catch(Exception ignored){b="";old=ModuleConfig.defaults();}}
+            if(!b.isEmpty()){try{old=ModuleEnvelope.verifyStored(b,key,core);if(old.revision>=verified.revision)throw new SecurityException("Histórico inválido");}catch(Exception ignored){b="";old=ModuleConfig.defaults();}}
             current=a;previous=b;latest=verified;reverted=state.optBoolean("reverted",false);active=reverted?old:latest;
         }catch(FileNotFoundException ignored){}catch(Exception ex){android.util.Log.w("EleanorOTA","Conteúdo local inválido; usando padrão",ex);}
     }
@@ -58,7 +58,7 @@ final class ModuleStore {
     }
     synchronized boolean rollback()throws Exception{
         if(current.isEmpty()||reverted)return false;
-        ModuleConfig old=previous.isEmpty()?ModuleConfig.defaults():ModuleEnvelope.verify(previous,key,core);
+        ModuleConfig old=previous.isEmpty()?ModuleConfig.defaults():ModuleEnvelope.verifyStored(previous,key,core);
         persist(current,previous,true);active=old;reverted=true;return true;
     }
     synchronized boolean restore()throws Exception{

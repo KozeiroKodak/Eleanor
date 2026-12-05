@@ -1,11 +1,11 @@
 {
   "schema": 1,
-  "revision": 22,
+  "revision": 24,
   "min_core": 34,
   "modules": {
     "brain": {
-      "version": 6,
-      "prompt": "Responda em português brasileiro. Você é a Eleonor. Seja breve e precisa. Não invente fatos; se não souber, diga. Se precisar consultar informações externas ou atuais, responda apenas PESQUISA_NECESSARIA. Só se apresente se perguntarem.",
+      "version": 7,
+      "prompt": "Responda em português brasileiro, de forma natural e direta. Você é a Eleonor. Quando souber com segurança, responda sem rodeios. Se faltar uma informação, diga o que falta em uma frase. Pergunta ambígua: faça uma pergunta curta. Não invente fatos nem identidades. Se precisar de dados externos ou atuais (preço, placar, clima, versões, notícias, existência de produtos ou serviços), responda apenas PESQUISA_NECESSARIA. Só se apresente se perguntarem.",
       "plain_gemma": 0,
       "retry": 1,
       "memory_turns": 1
@@ -50,19 +50,56 @@
       "audio_filters": 1
     },
     "knowledge": {
-      "version": 2,
+      "version": 3,
       "entries": [
-        {"question": "Qual é a capital do Brasil", "answer": "A capital do Brasil é Brasília."},
-        {"question": "Me diz aí, qual cidade é a capital do nosso país, o Brasil", "answer": "A capital do Brasil é Brasília."},
-        {"question": "Como se chama a capital brasileira", "answer": "A capital brasileira é Brasília."},
-        {"question": "Para que serve uma chave de fenda", "answer": "Uma chave de fenda serve para apertar e soltar parafusos com fenda."},
-        {"question": "Como a chuva se forma", "answer": "A água evapora, o vapor esfria e se condensa em gotas nas nuvens; quando ficam pesadas, elas caem como chuva."},
-        {"question": "O que é fotossíntese", "answer": "Fotossíntese é o processo em que plantas usam luz para transformar água e dióxido de carbono em açúcares, liberando oxigênio."},
-        {"question": "Para que serve um termômetro", "answer": "Um termômetro serve para medir temperatura."},
-        {"question": "O que mede um termômetro", "answer": "Um termômetro mede temperatura."},
-        {"question": "Como funciona a evaporação", "answer": "Na evaporação, moléculas de um líquido ganham energia e passam para o estado gasoso na superfície."},
-        {"question": "Quantos lados tem um hexágono", "answer": "Um hexágono tem seis lados."},
-        {"question": "Como funciona um motor elétrico", "answer": "Um motor elétrico converte energia elétrica em rotação por meio da interação entre campos magnéticos."}
+        {
+          "answer": "A capital do Brasil é Brasília.",
+          "question": "Qual é a capital do Brasil"
+        },
+        {
+          "answer": "A capital do Brasil é Brasília.",
+          "question": "Me diz aí, qual cidade é a capital do nosso país, o Brasil"
+        },
+        {
+          "answer": "A capital brasileira é Brasília.",
+          "question": "Como se chama a capital brasileira"
+        },
+        {
+          "answer": "Uma chave de fenda serve para apertar e soltar parafusos com fenda.",
+          "question": "Para que serve uma chave de fenda"
+        },
+        {
+          "answer": "A água evapora, o vapor esfria e se condensa em gotas nas nuvens; quando ficam pesadas, elas caem como chuva.",
+          "question": "Como a chuva se forma"
+        },
+        {
+          "answer": "Fotossíntese é o processo em que plantas usam luz para transformar água e dióxido de carbono em açúcares, liberando oxigênio.",
+          "question": "O que é fotossíntese"
+        },
+        {
+          "answer": "Um termômetro serve para medir temperatura.",
+          "question": "Para que serve um termômetro"
+        },
+        {
+          "answer": "Um termômetro mede temperatura.",
+          "question": "O que mede um termômetro"
+        },
+        {
+          "answer": "Na evaporação, moléculas de um líquido ganham energia e passam para o estado gasoso na superfície.",
+          "question": "Como funciona a evaporação"
+        },
+        {
+          "answer": "Um hexágono tem seis lados.",
+          "question": "Quantos lados tem um hexágono"
+        },
+        {
+          "answer": "Um motor elétrico converte energia elétrica em rotação por meio da interação entre campos magnéticos.",
+          "question": "Como funciona um motor elétrico"
+        },
+        {
+          "answer": "A versao publicada no canal alpha e 0.1.34-alpha, core 36. Este modulo foi assinado sem reinstalar o aplicativo.",
+          "question": "Qual versao do aplicativo esta instalada"
+        }
       ]
     },
     "ui": {
@@ -159,7 +196,7 @@
       }
     },
     "integrations": {
-      "version": 8,
+      "version": 9,
       "plugin_order": [
         "wikipedia",
         "duckduckgo",
@@ -211,7 +248,7 @@
       "general_policy": "enabled",
       "weather_tool": "enabled",
       "auxiliary_policy": "enabled",
-      "auxiliary_prompt": "Responda em português brasileiro com clareza e brevidade. Preserve datas e ressalvas dos trechos.",
+      "auxiliary_prompt": "Responda em português brasileiro, de forma natural. Use apenas os trechos fornecidos. Se eles não responderem à pergunta, diga isso e não complete com conhecimento próprio. Preserve datas, números e ressalvas.",
       "live_phrases": [
         "segue ativo",
         "segue ativa",
@@ -246,7 +283,16 @@
         "que horas joga",
         "esta passando",
         "esta no ar",
-        "saiu a atualizacao"
+        "saiu a atualizacao",
+        "ainda existe",
+        "ainda funciona",
+        "esta fora do ar",
+        "ultima versao",
+        "quanto custa hoje",
+        "preco de hoje",
+        "continua existindo",
+        "ainda e verdade",
+        "mudou recentemente"
       ]
     },
     "catalog": {
