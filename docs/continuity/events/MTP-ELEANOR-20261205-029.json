@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "event_id": "MTP-ELEANOR-20261205-029",
+  "timestamp_utc": "2026-12-05T17:32:30Z",
+  "project": "Eleanor",
+  "agent": "Grok",
+  "level": "SUCCESS",
+  "authorization": "Continuidade: reter o preview assinado como draft. Nao publicar o canal official. PR 32 permanece draft.",
+  "objective": "Confirmar compilacao, assinatura e retencao restrita da tentativa 4.",
+  "diagnosis": "O retain 47547895285 terminou com sucesso em 183s no SHA 4c7f13f62fb83159f8b0501cf617536035a2d4e1. Passos observados verdes: reuse, teste/lint/assemble unsigned (47s), assinatura (4s) e retencao draft (6s). A release express-preview-1c09bde97cb5af35ebf9ba5155500e0aee3349fa esta draft=true, nome Eleanor preview retain 1c09bde97cb5. Acesso anonimo a release, APK e preview-identity.json retornou 404. O endpoint de tag git tambem retornou 404. O agente nao baixou o APK nem leu o sha256 de preview-identity.json. PR 32 segue draft aberto em 1c09bde97cb5af35ebf9ba5155500e0aee3349fa. Manifesto publico nao alterado. Canal official nao publicado. Validacao fisica nao executada.",
+  "evidence": [
+    "https://github.com/KozeiroKodak/Eleanor-ota/actions/runs/47547895285",
+    "https://github.com/KozeiroKodak/Eleanor-ota/releases/tag/express-preview-1c09bde97cb5af35ebf9ba5155500e0aee3349fa",
+    "https://github.com/KozeiroKodak/Eleanor/pull/32"
+  ],
+  "decision": "Nao redisparar o retain. Nao publicar a release. Nao mover a PR 32. Nao declarar validacao fisica nem o sha256 do APK.",
+  "alternatives": [],
+  "changes": [],
+  "dependencies": [
+    "MTP-ELEANOR-20261205-028"
+  ],
+  "before_sha": "4c7f13f62fb83159f8b0501cf617536035a2d4e1",
+  "after_sha": "4c7f13f62fb83159f8b0501cf617536035a2d4e1",
+  "tests": [
+    "automatico: job retain 145760601962, 30 passos, nenhum com conclusao diferente de success ou skipped",
+    "automatico: assemble, assinatura e retencao draft concluidos pelo workflow",
+    "simulado: nao repetido nesta etapa",
+    "fisico: nao executado"
+  ],
+  "ota": {
+    "status": "retained_draft",
+    "version": "0.1.34-alpha",
+    "evidence": [
+      "https://github.com/KozeiroKodak/Eleanor-ota/actions/runs/47547895285"
+    ]
+  },
+  "rollback": "Apagar a release draft express-preview-1c09bde97cb5af35ebf9ba5155500e0aee3349fa se ela deixar de ser draft ou ficar publicamente alcancavel. Nao apagar este evento.",
+  "pending": [
+    "sha256 do APK nao lido pelo agente",
+    "PR do guard JNI ainda nao aberta; CI do SHA abf0a46 nao executado",
+    "validacao fisica do Mondongo",
+    "branch probe/token-scope-20261205 permanece sem merge"
+  ],
+  "checkpoint": "142",
+  "validation": {
+    "automated": "passed",
+    "physical": "not_run"
+  },
+  "visibility": "public_sanitized"
+}
