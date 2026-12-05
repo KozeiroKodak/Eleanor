@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "event_id": "",
+  "timestamp_utc": "",
+  "project": "Eleanor",
+  "agent": "",
+  "level": "INFO",
+  "authorization": "",
+  "objective": "",
+  "diagnosis": "",
+  "evidence": [],
+  "decision": "",
+  "alternatives": [],
+  "changes": [],
+  "dependencies": [],
+  "before_sha": null,
+  "after_sha": null,
+  "tests": [],
+  "ota": {
+    "status": "not_applicable",
+    "version": null,
+    "evidence": []
+  },
+  "rollback": "",
+  "pending": [],
+  "checkpoint": "",
+  "validation": {
+    "automated": "not_run",
+    "physical": "not_run"
+  },
+  "visibility": "public_sanitized"
+}
