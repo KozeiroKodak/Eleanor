@@ -9,6 +9,7 @@ public class CognitiveRuntimeBindingsTest {
         String q = "Qual e a capital do Brasil?";
         Map<String,Object> ctx = new HashMap<>();
         ctx.put("question", q);
+        ctx.put("now", 1000L);
         CognitiveInterpreter.Outcome r = new CognitiveInterpreter(
                 CognitiveRuntimeBindings.bind(null, new SessionContext(), true, 1024, null)).run(
                 Arrays.asList("memory.query"), ctx, 1000L, 4, null);

@@ -48,6 +48,21 @@ public class CognitiveInterpreterTest {
         assertEquals(CognitiveInterpreter.Status.TIMEOUT, r.status);
     }
 
+    @Test public void timeoutAfterLastOperationDoesNotSucceed() {
+        Map<String,CognitiveInterpreter.Op> reg = new HashMap<>();
+        reg.put("engine.generate", c -> { Thread.sleep(30); return null; });
+        assertEquals(CognitiveInterpreter.Status.TIMEOUT, new CognitiveInterpreter(reg).run(
+                Arrays.asList("engine.generate"), empty(), 5L, 4, null).status);
+    }
+
+    @Test public void cancellationDuringLastOperationDoesNotSucceed() {
+        AtomicBoolean stop = new AtomicBoolean();
+        Map<String,CognitiveInterpreter.Op> reg = new HashMap<>();
+        reg.put("engine.generate", c -> { stop.set(true); return null; });
+        assertEquals(CognitiveInterpreter.Status.CANCELLED, new CognitiveInterpreter(reg).run(
+                Arrays.asList("engine.generate"), empty(), 1000L, 4, stop).status);
+    }
+
     @Test public void toolFailureFailsClosedWithReason() {
         Map<String,CognitiveInterpreter.Op> reg = new HashMap<>();
         reg.put("tool.search", c -> { throw new IllegalStateException("provider down"); });

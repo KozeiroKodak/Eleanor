@@ -17,6 +17,7 @@ final class CognitiveBindings {
             AnswerRouter.Answer a = AnswerRouter.route(str(c, "question"), ZonedDateTime.now());
             if (a == null) return null;
             Map<String,Object> o = new HashMap<>();
+            o.put("answer_object", a);
             o.put("answer", a.text);
             o.put("answer_source", a.source);
             return o;
@@ -41,6 +42,7 @@ final class CognitiveBindings {
                 KnowledgeStore.Item it = store.findSupported(str(c, "question"), str(c, "language"), System.currentTimeMillis());
                 if (it == null) return null;
                 Map<String,Object> o = new HashMap<>();
+                o.put("acbe_item", it);
                 o.put("acbe_claim", it.claim);
                 o.put("acbe_id", it.id);
                 return o;

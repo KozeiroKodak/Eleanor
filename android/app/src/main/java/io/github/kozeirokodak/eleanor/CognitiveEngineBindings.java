@@ -46,6 +46,18 @@ final class CognitiveEngineBindings {
         return r;
     }
 
+    // The live Android path keeps the already validated DeviceProfile, cache slots and streaming callback.
+    static Map<String,CognitiveInterpreter.Op> live(final java.util.concurrent.Callable<byte[]> generate) {
+        Map<String,CognitiveInterpreter.Op> r = new HashMap<>();
+        r.put("engine.generate", c -> {
+            byte[] bytes = generate.call();
+            if (bytes == null) throw new IllegalStateException("Model produced no text");
+            return Collections.singletonMap("engine_bytes", bytes);
+        });
+        r.put("engine.release", c -> { NativeEngine.release(); return null; });
+        return r;
+    }
+
     private static String str(Map<String,Object> c, String k) {
         Object v = c.get(k);
         return v instanceof String ? (String) v : "";

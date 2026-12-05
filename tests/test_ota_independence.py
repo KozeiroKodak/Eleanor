@@ -23,5 +23,15 @@ class OtaIndependenceTests(unittest.TestCase):
         for entry in published["modules"]["knowledge"]["entries"]:
             self.assertIn(entry, candidate["modules"]["knowledge"]["entries"])
 
+    def test_live_activity_uses_cognitive_operations(self):
+        java = ROOT / "android/app/src/main/java/io/github/kozeirokodak/eleanor"
+        activity = (java / "MainActivity.java").read_text()
+        for method in ("route", "modelInput", "knowledge", "verify", "generate", "research"):
+            self.assertIn("CognitiveOrchestrator." + method + "(", activity)
+        self.assertNotIn("NativeEngine.run(", activity)
+        self.assertIn("NativeEngine.cancel()", activity)
+        self.assertIn("brainSlots(model)", activity)
+        self.assertIn("TRANSITION_BRIDGE=false", (java / "OtaExpressStateStore.java").read_text())
+
 if __name__ == "__main__":
     unittest.main()
