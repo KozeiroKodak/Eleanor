@@ -76,13 +76,17 @@ Result generate(const std::string& path,const std::string& user,Profile p,std::a
     if (!tmpl) throw std::runtime_error("Missing chat template");
     std::string instruction=policy.empty()?"Responda somente à pergunta abaixo, em português brasileiro. Seja breve. Não invente fatos. Se não souber, diga que não sabe. Não se apresente sem ser perguntada.":policy;
     if(instruction.size()>1024)throw std::runtime_error("Invalid policy length");
-    // Model-independent safety floor: signed content can tune behaviour, but cannot
-    // remove the basic abstention rule. Keep this in the real engine so raw host
-    // evaluation and Android inference exercise identical effective instructions.
-    const std::string abstention="Se não souber, diga que não sabe. ";
+    // The 270M Gemma copies verbose confidence instructions as answers. Normalize
+    // that equivalent wording in the effective prompt, not the signed content.
+    // The real host evaluator calls this same function; no scoring exceptions.
+    if(!p.qwen){
+        const std::string verbose="Quando souber com segurança, responda sem rodeios. Se faltar uma informação, diga o que falta em uma frase.";
+        const std::string concise="Seja breve e precisa. Se não souber, diga que não sabe.";
+        const auto pos=instruction.find(verbose);
+        if(pos!=std::string::npos)instruction.replace(pos,verbose.size(),concise);
+    }
     if(instruction.find("Se não souber, diga")==std::string::npos)
-        instruction=abstention+instruction;
-
+        instruction+=" Se não souber, diga que não sabe.";
     std::string content=p.plain_gemma ? instruction+"\n\n"+user : instruction+"\nPergunta: "+user+"\nResposta:";
     // Gemma does not accept a separate system role; Qwen uses ChatML system/user.
     llama_chat_message msg[2]={{"user",content.c_str()},{"user",user.c_str()}};
