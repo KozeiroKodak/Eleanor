@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "event_id": "MTP-ELEANOR-20261205-054",
+  "timestamp_utc": "2026-12-05T22:59:34Z",
+  "project": "Eleanor",
+  "agent": "ChatGPT",
+  "level": "CHECKPOINT",
+  "authorization": "Usuário confirmou recebimento da atualização r24 no aparelho; continuidade da integração principal autorizada anteriormente, condicionada ao CI e à preservação dos dados.",
+  "objective": "Integrar o núcleo cognitivo no fluxo real sobre a base publicada, sem downgrade nem alteração modular.",
+  "diagnosis": "R24 recebida conforme relato do usuário, não reexecutada pelo agente. PR41 antes core35; base core36 recuperada via MTP-053. Memória declarativa originalmente usava relógio de parede incompatível com TTL monotônico; corrigido. O fluxo de inferência agora passa pelo orquestrador e mantém DeviceProfile, slots, progress, cancelamento e políticas de consentimento; preserva fontes e ACBE. Sem ativar execução de conteúdo remoto, conselho ou ferramentas não autorizadas.",
+  "decision": "Preparar core37 0.1.35-alpha com conteúdo r24 idêntico. Atualizar PR41 sem merge antes do CI. Manter ponte e Official inativos. A consulta exata da versão do aplicativo agora lê a versão instalada sem modificar o conteúdo assinado r24.",
+  "alternatives": [
+    "Não publicar PR41 antiga de core35; não habilitar ponte Preview sem validação de migração."
+  ],
+  "before_sha": "f1c76a8e8b10007bbe1a189c3e6783bdbefa11f5",
+  "after_sha": "64cc70ab84d8fae46013ff13e6e79640c59beeaf",
+  "changes": [
+    "CognitiveOrchestrator: integração das operações nativas na MainActivity.",
+    "CognitiveInterpreter: monotonic deadline, cancelamento pós-operação, preservação de exceções.",
+    "CognitiveRuntimeBindings: relógio monotônico da sessão, configuração ativa e resultado completo de pesquisa.",
+    "CognitiveEngineBindings: callback, perfil e slots existentes preservados via binding live.",
+    "Core 37 e versão 0.1.35-alpha; testes de regressão independência OTA e orquestrador."
+  ],
+  "dependencies": [
+    "MTP-ELEANOR-20261205-052",
+    "MTP-ELEANOR-20261205-053"
+  ],
+  "tests": [
+    "86 testes Python locais aprovados; git diff --check aprovado.",
+    "Novos testes Java encaminhados ao CI; Android toolchain local indisponível.",
+    "Recebimento r24 relatado pelo usuário nesta conversa; sem confirmação de métricas físicas ou outros testes."
+  ],
+  "evidence": [
+    "https://github.com/KozeiroKodak/Eleanor/commit/64cc70ab84d8fae46013ff13e6e79640c59beeaf",
+    "https://github.com/KozeiroKodak/Eleanor/pull/41",
+    "https://github.com/KozeiroKodak/Eleanor/actions/runs/47579935707",
+    "https://github.com/KozeiroKodak/Eleanor/actions/runs/47579935719"
+  ],
+  "ota": {
+    "status": "pending",
+    "version": "0.1.35-alpha / core37 / r24",
+    "evidence": []
+  },
+  "validation": {
+    "automated": "pending",
+    "physical": "pending"
+  },
+  "rollback": "Não houve publicação do core37. PR41 isolada e backup r23/core36 mantido. Em caso de falha de CI, corrigir antes de merge; não apagar dados do aparelho.",
+  "pending": [
+    "CI Android e Brain evaluation do SHA 64cc70a.",
+    "Integrar main após CI e verificar fluxo autorizado de distribuição independente; não ativar Official.",
+    "Validar atualização in-place e r24 persistida no Mondongo; bateria cognitiva, modelos, ACBE e configurações."
+  ],
+  "checkpoint": "MTP-054",
+  "visibility": "public_sanitized"
+}
