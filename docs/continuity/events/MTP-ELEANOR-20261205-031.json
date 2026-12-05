@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "event_id": "MTP-ELEANOR-20261205-031",
+  "timestamp_utc": "2026-12-05T18:03:40Z",
+  "project": "Eleanor",
+  "agent": "Grok",
+  "level": "SUCCESS",
+  "authorization": "Ordem de desenvolvimento: manutencao modular sem recompilar o APK e sem promover o canal official.",
+  "objective": "Publicar a revisao modular 23 no canal alpha ja instalavel, preservando o APK 0.1.34-alpha.",
+  "diagnosis": "Alpha 0.1.34-alpha / core 36 ja estava publicado em v0.1.34-alpha. Manifesto segue versionCode 36, SHA256 444aa0477c048e61eb47a0c5bff48c1afa5eb921a68c7d9bd54abb4afbee8912 e source 1c09bde97cb5af35ebf9ba5155500e0aee3349fa. Nao existem channels/preview nem channels/official. publication-state.json continua em 68f6a7ee949b5a301b778cb32d9c7842b9565500; o workflow Publish OTA nao o atualiza. A main do Eleanor nao descende do SHA publicado, entao o build-release nao consegue assinar so conteudo. O commit 94fc07fb chegou com content.json incompleto e o run 47551233467 falhou antes de assinar. O commit 89d130ee corrigiu o conteudo. O run 47551297435 assinou e publicou somente modules/signed.json no commit e230f0590ad4b88b78557159e5a3e45d505a8731. A revisao publica e 23, conhecimento versao 3. O aparelho pode buscar https://raw.githubusercontent.com/KozeiroKodak/Eleanor-ota/main/modules/signed.json. A assinatura nao foi revalidada fora do Actions. PR 32 e PR 40 seguem draft. Validacao fisica nao executada.",
+  "evidence": [
+    "https://github.com/KozeiroKodak/Eleanor-ota/commit/89d130ee67f367e2c32a05afccc6474aef6c610f",
+    "https://github.com/KozeiroKodak/Eleanor-ota/commit/e230f0590ad4b88b78557159e5a3e45d505a8731",
+    "https://github.com/KozeiroKodak/Eleanor-ota/actions/runs/47551297435",
+    "https://github.com/KozeiroKodak/Eleanor-ota/actions/runs/47551233467"
+  ],
+  "decision": "Classificar a mudanca como modular. Nao recompilar, nao alterar o manifesto do APK e nao criar o canal official.",
+  "alternatives": [],
+  "changes": [
+    "Eleanor-ota 89d130ee modules/content.json revisao 23",
+    "Eleanor-ota e230f0590ad4b88b78557159e5a3e45d505a8731 modules/signed.json assinado pelo workflow"
+  ],
+  "dependencies": [
+    "MTP-ELEANOR-20261205-030"
+  ],
+  "before_sha": "cf197c761b89a6283e82b3e071d4e5f090a465be",
+  "after_sha": "e230f0590ad4b88b78557159e5a3e45d505a8731",
+  "tests": [
+    "automatico local: 60 testes do Eleanor-ota antes do push",
+    "automatico: run 47551297435, teste, assinatura e publicacao do modulo, sucesso",
+    "automatico: run 47551233467 falhou no conteudo incompleto, sem assinatura",
+    "releitura publica: revisao 23 e identidade do APK inalterada",
+    "fisico: nao executado"
+  ],
+  "ota": {
+    "status": "modular_published",
+    "version": "0.1.34-alpha",
+    "evidence": [
+      "https://github.com/KozeiroKodak/Eleanor-ota/commit/e230f0590ad4b88b78557159e5a3e45d505a8731",
+      "https://raw.githubusercontent.com/KozeiroKodak/Eleanor-ota/main/modules/signed.json"
+    ]
+  },
+  "rollback": "No aparelho, reverter o modulo para o envelope anterior se a revisao 22 ja estava armazenada. Nao sobrescrever o APK publicado. Nao apagar este evento.",
+  "pending": [
+    "Validacao fisica no Mondongo da pergunta Qual versao do aplicativo esta instalada",
+    "Canais Express preview e official ainda nao ativados",
+    "publication-state.json ainda aponta para 68f6a7ee949b5a301b778cb32d9c7842b9565500",
+    "PR 32 e PR 40 permanecem draft"
+  ],
+  "checkpoint": "144",
+  "validation": {
+    "automated": "passed",
+    "physical": "not_run"
+  },
+  "visibility": "public_sanitized"
+}
