@@ -126,7 +126,18 @@ jobs:
           set -euo pipefail
           bash scripts/fetch-llama.sh
           cd android
-          gradle --no-daemon --build-cache :app:compileReleaseJavaWithJavac :app:testReleaseUnitTest :app:lintRelease
+          # Maven Central can rate-limit shared GitHub runner IPs. Retry only
+          # that infrastructure failure; real compile/test/lint failures stop.
+          for delay in 0 45 90; do
+            (( delay == 0 )) || sleep "$delay"
+            set +e
+            gradle --no-daemon --build-cache :app:compileReleaseJavaWithJavac :app:testReleaseUnitTest :app:lintRelease 2>&1 | tee /tmp/eleanor-gradle.log
+            status=${PIPESTATUS[0]}
+            set -e
+            (( status == 0 )) && exit 0
+            grep -Eq 'Received status code 429|Too Many Requests' /tmp/eleanor-gradle.log || exit "$status"
+          done
+          exit "$status"
       - name: Preserve Android reports
         if: always() && steps.changes.outputs.core == 'true'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

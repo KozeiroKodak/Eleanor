@@ -6,9 +6,10 @@ final class OtaManifest {
     static final String BASE="https://github.com/KozeiroKodak/Eleanor-ota/releases/download/";
     static final long MAX_APK=200L*1024*1024;
     final long code, size;
-    final String version, sha, cert, url;
-    private OtaManifest(long code,long size,String version,String sha,String cert,String url) {
-        this.code=code; this.size=size; this.version=version; this.sha=sha; this.cert=cert; this.url=url;
+    final String channel,version,sha,cert,url;final long sequence;
+    OtaManifest(long code,long size,String version,String sha,String cert,String url) {this(OtaExpressLedger.LEGACY,0,code,size,version,sha,cert,url);}
+    OtaManifest(String channel,long sequence,long code,long size,String version,String sha,String cert,String url) {
+        this.channel=channel;this.sequence=sequence;this.code=code;this.size=size;this.version=version;this.sha=sha;this.cert=cert;this.url=url;
     }
     static void require(boolean condition,String message) throws IOException {
         if(!condition) throw new IOException(message);

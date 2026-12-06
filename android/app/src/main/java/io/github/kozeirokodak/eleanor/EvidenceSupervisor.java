@@ -29,13 +29,16 @@ final class EvidenceSupervisor {
         String candidate=key(result.text).replaceFirst("^Síntese auxiliar \\([A-Za-z0-9_.:/-]{1,120}\\):\\s*","");
         if(candidate.length()<40||candidate.length()>800||SessionContext.unsafe(candidate))return reject(subject,"Afirmação não elegível para citação direta.");
         if(Collections.disjoint(VerificationPolicy.meaningful(subject),VerificationPolicy.meaningful(candidate)))return reject(subject,"Trecho sem relação lexical mínima com a pergunta.");
-        // At most one additional fetch, never an arbitrary URL. Similarity only
+        // At most two distinct official documents, never an arbitrary URL. Similarity only
         // filters irrelevant notes; it is not used as a proof.
+        Set<String> attempted=new HashSet<>();
         for(OnlineResearch.Evidence e:result.evidence){
             String url=officialMarkdown(e.url);
             if(url.isEmpty()||!candidate.equals(key(e.excerpt)))continue;
+            if(attempted.size()>=2)break;
+            if(!attempted.add(url))continue;
             String document=reader.read(url);
-            if(!containsParagraph(document,candidate))return inconclusive(subject,"O trecho não foi confirmado diretamente na documentação.");
+            if(!containsParagraph(document,candidate))continue;
             OnlineResearch.Evidence proof=new OnlineResearch.Evidence(1,EvidenceSourcePolicy.label(url),url,candidate);
             return new Assessment(Status.SUPPORTED,subject,candidate,"Citação literal conferida; não confirma afirmações adicionais.",Collections.singletonList(proof));
         }
