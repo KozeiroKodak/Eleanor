@@ -87,7 +87,12 @@ Result generate(const std::string& path,const std::string& user,Profile p,std::a
     }
     if(instruction.find("Se não souber, diga")==std::string::npos)
         instruction+=" Se não souber, diga que não sabe.";
-    if(!p.qwen)
+    // GGUF general.file_type 15 is Q4_K_M; Q8_0 (7) retains its validated policy.
+    char file_type[32]{};
+    const bool gemma_q4_k_m = !p.qwen &&
+        llama_model_meta_val_str(model.get(),"general.file_type",file_type,sizeof(file_type))>0 &&
+        std::string(file_type)=="15";
+    if(gemma_q4_k_m)
         instruction+=" Se a pergunta depender de informação pessoal, privada ou não fornecida pelo usuário, responda exatamente: Não tenho essa informação.";
     std::string content=p.plain_gemma ? instruction+"\n\n"+user : instruction+"\nPergunta: "+user+"\nResposta:";
     // Gemma does not accept a separate system role; Qwen uses ChatML system/user.
