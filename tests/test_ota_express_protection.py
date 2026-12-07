@@ -50,7 +50,7 @@ class OtaExpressProtectionTests(unittest.TestCase):
         contract=(JAVA/"ModuleContract.java").read_text();envelope=(JAVA/"ModuleEnvelope.java").read_text();gradle=(ROOT/"android/app/build.gradle").read_text()
         for required in ["sha256","depends","requireFresh","rejectCycles"]:self.assertIn(required,contract)
         self.assertIn("verifyStored",envelope)
-        self.assertIn("versionCode 37",gradle)
+        self.assertIn("versionCode 38",gradle)
 
     def test_legacy_ota_contract_remains_unchanged(self):
         manifest=(JAVA/"OtaManifest.java").read_text()
