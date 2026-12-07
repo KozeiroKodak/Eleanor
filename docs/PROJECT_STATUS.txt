@@ -1,0 +1,104 @@
+ELEANOR — REGISTRO VIVO DE ANDAMENTO DO PROJETO
+Atualizado em: 07/12/2026
+Responsável pela consolidação: ChatGPT
+Política: este arquivo é um checkpoint vivo. Deve ser atualizado conforme o projeto avançar. Não substituir evidência histórica; registrar mudanças relevantes também no Supabase eleonor_memory.timeline.
+
+=== ESTADO CORRENTE ===
+PUBLICADO / RECUPERAÇÃO
+- Versão publicada confirmada: 0.1.35-alpha
+- Core: 37
+- Conteúdo modular: r24
+- Commit OTA confirmado: KozeiroKodak/Eleanor-ota@0176a8d00d8bc79c4cb1289178099a637dfa24fc
+- Core 37/r24 devem permanecer preservados como instalação estável e recuperação.
+
+MAIN
+- SHA auditado: 541cd83429c33d3196d748e2301f8aa502a51cdc
+- PR #41: núcleo cognitivo modular — integrada.
+- PR #42 / MTP-063: autoconhecimento determinístico — integrada.
+- MTP-063 conectou system.* ao runtime, adicionou roteamento PT/EN e diferenciação configurado/operacional.
+
+EM PREPARAÇÃO
+- PR #43: Release 0.1.36-alpha / core 38 — MTP-063.
+- Branch: release/core38-mtp063.
+- Estado auditado: OPEN, DRAFT, mergeable.
+- Core 38 NÃO deve ser considerado publicado/instalado até confirmação da OTA e validação correspondente.
+
+AUTOCONHECIMENTO
+Operações somente leitura:
+system.identity
+system.modules
+system.engines
+system.memory
+system.network
+system.battery
+system.integrations
+system.ota
+system.health
+
+OBJETIVO: respostas sobre o próprio estado devem usar dados determinísticos do runtime, evitando alucinação do LLM.
+
+CÉREBRO
+- Núcleo cognitivo modular integrado.
+- Motores conhecidos: Gemma 3 270M, Gemma Q8_0, Gemma Q4_K_M e Qwen2.5-Coder-1.5B Q4_K_M.
+- Não manter todos residentes simultaneamente no Moto E20.
+- Priorizar roteamento econômico, cache/residência controlados e fallback.
+- Gemini permanece pesquisador auxiliar online; resposta final deve continuar sob controle do cérebro/orquestrador local.
+- ACBE: não persistir informação não fundamentada como conhecimento confiável.
+
+OTA
+- Prioridade: OTA modular.
+- Novo APK somente quando alteração nativa/core exigir.
+- Preservar rollback, hashes, assinatura e artefatos estáveis.
+- Nunca confundir preparado, CI verde, integrado, publicado, instalado e testado fisicamente.
+
+BUGHUNTER
+- eleonor_memory.relatorio: 14 casos BH-001 a BH-014.
+- BH-001: autodiagnóstico/autoconhecimento — MTP-063 fornece correção arquitetural; reteste físico pendente.
+- BH-002: Google/Android offline / idioma indisponível — reteste físico pendente.
+- BH-003: comando de idioma/inglês e pesquisa irrelevante — poliglotismo completo ainda não comprovado.
+- Demais casos devem manter evidência e histórico de reteste.
+
+VALIDAÇÃO FÍSICA AINDA OBRIGATÓRIA
+- Vosk/Whisper/Google Android.
+- Pausas naturais e continuidade da escuta.
+- Escuta após "não sei".
+- PT/EN e troca dinâmica de idioma.
+- TTS feminino/poliglota.
+- Reconhecimento durante gravação de tela.
+- VAD, redução de ruído e cancelamento de eco.
+- Câmeras frontal/traseira/simultâneas.
+- MediaPipe, olhos e FPS.
+- Importação GGUF.
+- RAM, bateria e temperatura.
+- Conversas longas.
+- Troca automática de modelos.
+- Funcionamento offline real.
+
+DISPOSITIVOS
+- Alvo permanente: Moto E20 "Mondongo".
+- Moto Edge 20 5G: desenvolvimento/testes.
+- Não introduzir outro celular como nó auxiliar sem decisão explícita.
+- Arduino Uno R3 e Leonardo disponíveis.
+
+SUPABASE
+- eleonor_memory.timeline é histórico append-only.
+- eleonor_memory.relatorio guarda BugHunter.
+- No momento desta consolidação, o último MTP registrado estava atrás do GitHub: MTP-062 ainda descrevia integração runtime como pendente, mas PR #42/MTP-063 já estava integrada.
+- Esta divergência deve ser reconciliada por novo registro, sem apagar os registros anteriores.
+
+REGRAS DE CONTINUIDADE
+1. Consultar este arquivo + GitHub + Supabase antes de mudança estrutural.
+2. Não repetir auditorias já concluídas sem evidência nova.
+3. Registrar mudanças relevantes no GitHub e no Supabase.
+4. Preservar autoria e distinguir execução real de proposta.
+5. Nunca declarar teste físico a partir de CI.
+6. Priorizar OTA modular e economia de dados/recursos.
+7. Não expor segredos.
+8. Atualizar este arquivo quando o estado corrente mudar.
+9. Preservar histórico detalhado nos MTPs; este arquivo representa o estado corrente consolidado.
+
+PRÓXIMO CHECKPOINT
+- Reconciliar MTP-063 no Supabase.
+- Verificar CI/estado da PR #43.
+- Não chamar core38 de publicado antes da OTA.
+- Após release, executar/recolher retestes físicos BH-001 a BH-014 no Mondongo.
