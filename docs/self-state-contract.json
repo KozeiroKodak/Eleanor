@@ -1,0 +1,40 @@
+{
+  "contract": "eleanor.self_state",
+  "contract_version": 2,
+  "status": "CORRIGIDO por leitura de codigo (MTP-060). Nao implementado. Nao publicado.",
+  "principle": "Perguntas sobre o proprio sistema sao respondidas de forma deterministica a partir do runtime real, sem passar pelo LLM. Nenhum valor de versao, core, revisao ou motor e escrito como texto estatico na base de conhecimento.",
+  "existing_sources_reused": {
+    "app_version_name_and_core": {"source": "PackageInfo do proprio app (versionName e getLongVersionCode)", "file": "android/app/src/main/java/io/github/kozeirokodak/eleanor/ModuleStore.java (core = getLongVersionCode)", "layer": "java", "status": "existe"},
+    "modular_state": {"source": "ModuleStore: config(), label(), latest.revision, current/previous/reverted persistidos em ota-modules-state.json", "file": "ModuleStore.java", "layer": "java", "status": "existe"},
+    "module_versions": {"source": "ModuleConfig (version por modulo)", "file": "ModuleConfig.java", "layer": "java", "status": "existe"},
+    "engine_residency": {"source": "NativeEngine.isResident, residentCount, cachedPaths", "file": "NativeEngine.java", "layer": "jni", "status": "existe"},
+    "connectors": {"source": "IntegrationSpec.load(context)", "file": "IntegrationSpec.java", "layer": "java", "status": "existe"},
+    "ota_channel": {"source": "OtaManifest / OtaExpressManifest (canal alpha, latest.version_name)", "file": "OtaExpressManifest.java", "layer": "java", "status": "existe"},
+    "deterministic_router": {"source": "AnswerRouter.route (respostas locais antes do modelo)", "file": "AnswerRouter.java", "layer": "java", "status": "existe; sem intencao 'sistema'"},
+    "cognitive_registry": {"source": "CognitiveBindings / CognitiveRuntimeBindings / CognitiveEngineBindings (operacoes declarativas)", "layer": "java", "status": "existe; sem operacao 'self.*'"}
+  },
+  "missing_providers_java": ["self.version (usa PackageInfo do app)", "self.modules (expoe ModuleStore sem alterar estado)", "self.engines (combina NativeEngine com catalogo importado)", "self.network (ConnectivityManager)", "self.memory (ActivityManager.MemoryInfo e /proc/self/status)", "self.integrity (verificacao da assinatura do modulo instalado)"],
+  "integrity_model": {
+    "module_signature_key": "NAO embutida. ModuleStore obtem a chave publica do certificado do proprio APK instalado (signingInfo.getApkContentsSigners). Assim, o modulo so e aceito se assinado com a mesma chave do APK.",
+    "consequence": "A consulta de integridade de modulo depende do certificado do APK instalado. Se o APK e os modulos forem assinados com chaves diferentes, nenhum modulo e aceito.",
+    "rollback_local": "ModuleStore.rollback() volta ao envelope verificado anterior sem reduzir a revisao publicada (latest permanece). restore() desfaz."
+  },
+  "fields": {
+    "app": {"version_name": "self.version", "version_code": "self.version", "core": "self.version (igual ao version_code)"},
+    "modules": {"latest_revision": "self.modules", "active_revision_label": "self.modules", "versions": "self.modules", "reverted": "self.modules"},
+    "engines": {"imported": "self.engines", "available": "self.engines", "active": "self.engines", "cache_slots": "self.engines"},
+    "connectors": {"state": "self.connectors"},
+    "network": {"state": "self.network"},
+    "memory": {"device_available_mib": "self.memory", "process_rss_mib": "self.memory"},
+    "ota": {"channel": "self.ota", "latest_known": "self.ota"},
+    "integrity": {"module_signature": "self.integrity", "apk_identity": "self.integrity"}
+  },
+  "answer_rules": {
+    "routing": "Perguntas de versao, core, modulos, motores, conectores, rede, memoria, OTA e integridade sao roteadas por AnswerRouter antes do modelo, e respondidas a partir dos provedores.",
+    "unavailable": "Se um provedor falhar, responder que o campo nao pode ser lido agora, com o motivo.",
+    "no_secrets": "Nunca exibir chaves, tokens ou caminhos de usuario."
+  },
+  "declarative_part_ota_eligible": ["modelos de frase das respostas", "lista de intencoes e palavras-chave", "rotulos exibidos", "limites de tamanho"],
+  "native_part_requires_apk": ["criar os provedores self.* em Java", "registrar as operacoes no CognitiveBindings", "ligar a intencao no AnswerRouter"],
+  "not_done": ["r25 ou qualquer revisao modular para remover a entrada estatica de versao (proibido nesta ordem)", "implementacao dos provedores", "verificacao da assinatura da r24 (chave nao disponivel)"]
+}

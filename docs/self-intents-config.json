@@ -1,0 +1,32 @@
+{
+  "contract": "eleanor.self_intents",
+  "contract_version": 1,
+  "status": "PROPOSTA DECLARATIVA. Ainda nao lida pelo app. Nao publicada em modules/ (nao assinada).",
+  "rules": {
+    "only_registered_tools": true,
+    "read_only": true,
+    "no_write_operations": true,
+    "no_arbitrary_tools": true,
+    "no_credentials_in_responses": true,
+    "runtime_beats_static_knowledge": true
+  },
+  "languages": {"pt-BR": "enabled", "en": "not_enabled_fallback_to_llm", "es": "not_enabled_fallback_to_llm"},
+  "intents": [
+    {"tool": "system.identity", "all_of": [["versao"]], "any_of": [["aplicativo", "app", "eleanor", "eleonor", "core", "versao instalada", "versao esta instalada"]]},
+    {"tool": "system.health", "any_of": [["diagnostico", "saude", "integridade"]], "self_reference": true},
+    {"tool": "system.ota", "any_of": [["atualizac", "ota", "canal"]], "self_reference": true},
+    {"tool": "system.integrations", "any_of": [["conector", "integrac"]], "self_reference": true},
+    {"tool": "system.engines", "all_of": [["modelo", "motor"]], "any_of": [["importad", "carregad", "ativ", "dispon", "instal"]], "self_reference": true},
+    {"tool": "system.modules", "all_of": [["modul"]], "any_of": [["revis", "versao", "ativ", "atual", "instal"]], "self_reference": true},
+    {"tool": "system.memory", "any_of": [["ram", "memoria"]], "any_of_2": [["livre", "dispon", "uso", "usando", "consumo", "quanto"]], "self_reference": true},
+    {"tool": "system.battery", "any_of": [["bateria"]], "or_self_or": ["quanto", "nivel"]},
+    {"tool": "system.network", "any_of": [["internet", "conexao", "rede", "wifi", "online"]], "any_of_2": [["conectad", "conect", "esta", "tem", "funcion", "status"]], "self_reference": true}
+  ],
+  "self_reference_terms": ["voce", "seu", "seus", "meu", "meus", "minha", "eleanor", "eleonor", "aparelho", "celular"],
+  "response_templates": {
+    "note": "Textos finais devem ser montados somente a partir dos dados do provedor. Estados: OPERATIONAL, CONFIGURED, UNAVAILABLE, UNKNOWN.",
+    "unavailable": "Nao consigo ler esse dado agora.",
+    "unknown": "Ainda nao tenho esse dado carregado."
+  },
+  "not_done": ["sinonimos em ingles e espanhol", "tradução dos modelos de resposta", "verificacao de assinatura desta configuracao", "ligacao ao AnswerRouter na MainActivity"]
+}

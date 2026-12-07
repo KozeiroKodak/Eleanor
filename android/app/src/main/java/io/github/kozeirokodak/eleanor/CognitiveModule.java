@@ -6,9 +6,12 @@ import java.util.*;
 final class CognitiveModule {
     static final int CONTRACT_VERSION = 1;
     static final int MAX_STEPS = 4;
+    /** Whitelist explicita. Operacoes system.* sao somente leitura (MTP-056/057). Nao ha operacao de escrita. */
     static final Set<String> OPS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
             "route.deterministic", "route.engine", "engine.generate", "engine.release", "cache.configure",
-            "tool.search", "memory.query", "acbe.verify", "verify.decide", "assess.turn", "retry.once")));
+            "tool.search", "memory.query", "acbe.verify", "verify.decide", "assess.turn", "retry.once",
+            "system.identity", "system.modules", "system.engines", "system.memory", "system.network",
+            "system.battery", "system.integrations", "system.ota", "system.health")));
     private static final Set<String> TOP = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
             "contract", "contract_version", "module_id", "revision", "compat", "steps", "limits", "rollback")));
     /** Native ceilings. A module may only lower a value, never exceed the range. */

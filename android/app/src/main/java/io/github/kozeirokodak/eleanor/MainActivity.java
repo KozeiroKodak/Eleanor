@@ -89,6 +89,7 @@ public final class MainActivity extends Activity {
     private boolean autoOtaInFlight;
     private long otaBackoffMs=0;
     private ModuleStore modules;
+    private SystemToolRegistry systemTools;
     private OtaExpressStateStore express;
     private String persistenceNotice="";
     private final CognitiveTurn cognition=new CognitiveTurn();
@@ -128,6 +129,7 @@ public final class MainActivity extends Activity {
         try{PersistenceGuard.Report protectedData=PersistenceGuard.prepare(this);knowledgeStore=new KnowledgeStore(this);if(protectedData.created)persistenceNotice="Dados persistentes protegidos antes da migração OTA Express.";}
         catch(Exception e){persistenceNotice="Proteção de dados bloqueou a migração local; nenhum aprendizado foi alterado.";android.util.Log.e("EleanorData","Migração bloqueada",e);}
         try{modules=new ModuleStore(this);}catch(Exception e){android.util.Log.w("EleanorOTA","Módulos indisponíveis",e);}
+        systemTools=new SystemToolRegistry(SystemToolProviders.build(this,this::systemModules,this::systemEngines,this::systemIntegrations,this::systemOta));
         try{express=new OtaExpressStateStore(this);express.bootstrapLegacy(this,modules==null?0:modules.config().revision);}
         catch(Exception e){persistenceNotice=(persistenceNotice.isEmpty()?"":persistenceNotice+" ")+"Canais Express permanecem desativados por segurança.";android.util.Log.w("EleanorOTA","Ledger Express indisponível",e);}
         bindModelCatalog();autoBrain=getPreferences(0).getBoolean("autoBrain",true);
@@ -331,6 +333,31 @@ public final class MainActivity extends Activity {
         handler.postDelayed(idleRelease,robotOn?1000:selected.qwen()?config().runtime.qwenCacheMs:config().runtime.gemmaCacheMs);
     }
     private String installedVersion(){try{return getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(Exception e){return "?";}}
+    private java.util.Map<String,Object> systemModules(){
+        java.util.Map<String,Object> d=new java.util.LinkedHashMap<>();
+        if(modules==null){d.put("configured",false);d.put("operational",false);return d;}
+        d.put("configured",true);d.put("operational",true);d.put("revision",config().revision);d.put("label",modules.label());return d;
+    }
+    private java.util.Map<String,Object> systemEngines(){
+        java.util.Map<String,Object> d=new java.util.LinkedHashMap<>();java.util.List<String> imported=new java.util.ArrayList<>(),resident=new java.util.ArrayList<>();
+        for(Models.Quant q:config().modelCatalog.models()){File f=Models.file(dir,q);if(f.isFile()){imported.add(q.label);if(NativeEngine.isResident(f.getAbsolutePath()))resident.add(q.label);}}
+        d.put("configured",!imported.isEmpty());d.put("operational",!resident.isEmpty());d.put("imported",imported);d.put("resident",resident);d.put("resident_count",NativeEngine.residentCount());return d;
+    }
+    private java.util.Map<String,Object> systemIntegrations(){
+        java.util.Map<String,Object> d=new java.util.LinkedHashMap<>();IntegrationSpec s=config().integrations;
+        d.put("configured",s!=null);d.put("operational",false);d.put("connectors",s==null?java.util.Collections.emptyList():s.connectors);d.put("plugins",s==null?java.util.Collections.emptyList():s.plugins);return d;
+    }
+    private java.util.Map<String,Object> systemOta(){
+        java.util.Map<String,Object> d=new java.util.LinkedHashMap<>();d.put("configured",true);d.put("operational",modules!=null);d.put("channel",otaChannelLabel());d.put("module_revision",config().revision);d.put("status",otaMessage);return d;
+    }
+    private String systemAnswer(SystemToolRegistry.Result r,String language){
+        boolean en="en".equals(LanguagePolicy.base(language));StringBuilder b=new StringBuilder();
+        if(r==null)return en?"System information unavailable.":"Informação do sistema indisponível.";
+        b.append(en?"System state: ":"Estado do sistema: ").append(r.state.name().toLowerCase(java.util.Locale.ROOT));
+        for(java.util.Map.Entry<String,Object> e:r.data.entrySet())b.append("\n").append(e.getKey()).append(": ").append(String.valueOf(e.getValue()));
+        if(!r.reason.isEmpty())b.append("\n").append(en?"status: ":"status: ").append(r.reason);
+        return b.toString();
+    }
     private void refresh(){
         boolean ready=Models.file(dir,selected).isFile();
         StringBuilder engines=new StringBuilder();for(Models.Quant q:config().modelCatalog.models()){
@@ -508,6 +535,13 @@ public final class MainActivity extends Activity {
             String m=researchTrace.answer();result.setText("Fonte: histórico local de operações\n\n"+m);if(spoken&&robotOn){robotAnswer.setText(m);if(voice!=null)voice.speak(m);}return;
         }
         researchTrace.clear();
+        String systemTool=direct?null:SystemIntent.match(original);
+        if(systemTool!=null&&systemTools!=null){
+            SystemToolRegistry.Result sr=systemTools.call(systemTool);String answer=systemAnswer(sr,responseLanguage);
+            researchTrace.record(ResearchTrace.Status.LOCAL);sessionContext.remember(original,answer,responseLanguage,spoken,true,routedStart,cfg.memoryTurns>0);
+            result.setText("Fonte: runtime local | "+(android.os.SystemClock.elapsedRealtime()-routedStart)+" ms\n\n"+answer);
+            if(spoken&&robotOn&&turn==robotGeneration){robotAnswer.setText(answer);if(voice!=null)voice.speak(answer);}return;
+        }
         final String routingInput=CognitiveOrchestrator.routingInput(sessionContext,original,routedStart,cfg.memoryTurns>0);
         if(autoBrain&&!remoteAlreadyTried){
             Models.Quant next=SessionPolicy.choose(cfg.modelCatalog.models(),selected,dir,routingInput,spoken,m->profileFor(m).allowed);
