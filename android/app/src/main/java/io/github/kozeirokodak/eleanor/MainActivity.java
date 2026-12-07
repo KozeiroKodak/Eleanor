@@ -341,11 +341,11 @@ public final class MainActivity extends Activity {
     private java.util.Map<String,Object> systemEngines(){
         java.util.Map<String,Object> d=new java.util.LinkedHashMap<>();java.util.List<String> imported=new java.util.ArrayList<>(),resident=new java.util.ArrayList<>();
         for(Models.Quant q:config().modelCatalog.models()){File f=Models.file(dir,q);if(f.isFile()){imported.add(q.label);if(NativeEngine.isResident(f.getAbsolutePath()))resident.add(q.label);}}
-        d.put("configured",!imported.isEmpty());d.put("operational",!imported.isEmpty());d.put("imported",imported);d.put("resident",resident);d.put("resident_count",NativeEngine.residentCount());return d;
+        d.put("configured",!imported.isEmpty());d.put("operational",!resident.isEmpty());d.put("imported",imported);d.put("resident",resident);d.put("resident_count",NativeEngine.residentCount());return d;
     }
     private java.util.Map<String,Object> systemIntegrations(){
         java.util.Map<String,Object> d=new java.util.LinkedHashMap<>();IntegrationSpec s=config().integrations;
-        d.put("configured",s!=null);d.put("operational",s!=null);d.put("connectors",s==null?java.util.Collections.emptyList():s.connectors);d.put("plugins",s==null?java.util.Collections.emptyList():s.plugins);return d;
+        d.put("configured",s!=null);d.put("operational",false);d.put("connectors",s==null?java.util.Collections.emptyList():s.connectors);d.put("plugins",s==null?java.util.Collections.emptyList():s.plugins);return d;
     }
     private java.util.Map<String,Object> systemOta(){
         java.util.Map<String,Object> d=new java.util.LinkedHashMap<>();d.put("configured",true);d.put("operational",modules!=null);d.put("channel",otaChannelLabel());d.put("module_revision",config().revision);d.put("status",otaMessage);return d;
