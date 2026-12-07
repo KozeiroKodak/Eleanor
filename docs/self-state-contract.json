@@ -1,0 +1,53 @@
+{
+  "contract": "eleanor.self_state",
+  "contract_version": 1,
+  "status": "PROPOSTO. Nao implementado. Nao publicado. Consulta somente ao runtime real; nunca a base de conhecimento estatica.",
+  "principle": "Cada campo e lido em tempo de execucao por um provedor registrado. Se o provedor nao existir ou falhar, o campo retorna 'indisponivel' com motivo. Nenhum valor de versao e escrito como texto fixo.",
+  "fields": {
+    "app": {
+      "version_name": {"provider": "self.version", "source": "PackageManager.getPackageInfo(packageName).versionName (Android)", "layer": "java"},
+      "version_code": {"provider": "self.version", "source": "PackageManager versionCode", "layer": "java"},
+      "core": {"provider": "self.version", "source": "constante de core do build (BuildConfig ou equivalente); a confirmar na leitura do build", "layer": "java"}
+    },
+    "modules": {
+      "active_revision": {"provider": "self.modules", "source": "revisao do conteudo modular instalado (ModuleConfig.parse + estado persistido)", "layer": "java", "note": "a confirmar onde o estado instalado e guardado"},
+      "versions": {"provider": "self.modules", "source": "version de cada modulo em ModuleConfig (brain, integrations, knowledge, runtime, ui, vision, voice, eyes, catalog)", "layer": "java"}
+    },
+    "engines": {
+      "imported": {"provider": "self.engines", "source": "lista de modelos importados e catalogo (ModelCatalog/ModelImport, a confirmar)", "layer": "java"},
+      "available": {"provider": "self.engines", "source": "arquivos presentes e SHA verificado", "layer": "java"},
+      "active": {"provider": "self.engines", "source": "NativeEngine.isResident(path) e NativeEngine.residentCount()", "layer": "jni", "note": "API Java ja existe"},
+      "cache_slots": {"provider": "self.engines", "source": "NativeEngine.cachedPaths()", "layer": "jni", "note": "cache.configure segue indisponivel"}
+    },
+    "connectors": {
+      "state": {"provider": "self.connectors", "source": "IntegrationSpec.load(ctx): chaves configuradas, sem exibir segredos", "layer": "java"}
+    },
+    "network": {
+      "state": {"provider": "self.network", "source": "ConnectivityManager (Android)", "layer": "java"}
+    },
+    "memory": {
+      "device_available_mib": {"provider": "self.memory", "source": "ActivityManager.MemoryInfo.availMem", "layer": "java"},
+      "process_rss_mib": {"provider": "self.memory", "source": "/proc/self/status VmRSS", "layer": "java"}
+    },
+    "ota": {
+      "channel": {"provider": "self.ota", "source": "canal configurado e manifest.json lido do canal (OtaManifest)", "layer": "java"},
+      "latest_known": {"provider": "self.ota", "source": "OtaManifest.latest.version_name e version_code", "layer": "java"},
+      "last_check_ms": {"provider": "self.ota", "source": "estado do ultimo check", "layer": "java", "note": "a confirmar"}
+    },
+    "integrity": {
+      "module_signature": {"provider": "self.integrity", "source": "validacao da assinatura do modules/signed.json instalado (chave embutida)", "layer": "java", "note": "a confirmar; nunca reportar 'valido' sem verificacao"},
+      "apk_identity": {"provider": "self.integrity", "source": "assinatura do certificado do APK instalado", "layer": "java"}
+    }
+  },
+  "answer_rules": {
+    "when_asked_about_version": "chamar self.version antes de responder; nunca usar knowledge estatica",
+    "unavailable": "responder que o campo nao pode ser lido agora, com o motivo do provedor",
+    "no_secrets": "nunca expor chaves de conectores, tokens ou caminhos de usuario"
+  },
+  "dependency_analysis": {
+    "existing_java_or_jni_apis": ["NativeEngine.isResident", "NativeEngine.residentCount", "NativeEngine.cachedPaths", "OtaManifest (leitura do manifest)", "ModuleConfig.parse e validacao", "IntegrationSpec.load"],
+    "needs_new_java_code": ["provedores self.version, self.network, self.memory, self.ota, self.integrity", "registro desses provedores no CognitiveInterpreter"],
+    "can_be_declarative_via_ota": ["a lista de campos", "os rotulos e regras de resposta", "quais operacoes o interpretador chama", "limites de tamanho do texto retornado"],
+    "conclusion": "Nao e possivel implementar a capacidade inteiramente por OTA modular. Os provedores leem APIs Android e JNI, que so existem no APK. Requer uma atualizacao nativa/Java unica (core) com os provedores; depois, mudancas de campos e textos viram OTA modular. Nenhuma implementacao feita nesta ordem."
+  }
+}
