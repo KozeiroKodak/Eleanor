@@ -1,53 +1,40 @@
 {
   "contract": "eleanor.self_state",
-  "contract_version": 1,
-  "status": "PROPOSTO. Nao implementado. Nao publicado. Consulta somente ao runtime real; nunca a base de conhecimento estatica.",
-  "principle": "Cada campo e lido em tempo de execucao por um provedor registrado. Se o provedor nao existir ou falhar, o campo retorna 'indisponivel' com motivo. Nenhum valor de versao e escrito como texto fixo.",
+  "contract_version": 2,
+  "status": "CORRIGIDO por leitura de codigo (MTP-060). Nao implementado. Nao publicado.",
+  "principle": "Perguntas sobre o proprio sistema sao respondidas de forma deterministica a partir do runtime real, sem passar pelo LLM. Nenhum valor de versao, core, revisao ou motor e escrito como texto estatico na base de conhecimento.",
+  "existing_sources_reused": {
+    "app_version_name_and_core": {"source": "PackageInfo do proprio app (versionName e getLongVersionCode)", "file": "android/app/src/main/java/io/github/kozeirokodak/eleanor/ModuleStore.java (core = getLongVersionCode)", "layer": "java", "status": "existe"},
+    "modular_state": {"source": "ModuleStore: config(), label(), latest.revision, current/previous/reverted persistidos em ota-modules-state.json", "file": "ModuleStore.java", "layer": "java", "status": "existe"},
+    "module_versions": {"source": "ModuleConfig (version por modulo)", "file": "ModuleConfig.java", "layer": "java", "status": "existe"},
+    "engine_residency": {"source": "NativeEngine.isResident, residentCount, cachedPaths", "file": "NativeEngine.java", "layer": "jni", "status": "existe"},
+    "connectors": {"source": "IntegrationSpec.load(context)", "file": "IntegrationSpec.java", "layer": "java", "status": "existe"},
+    "ota_channel": {"source": "OtaManifest / OtaExpressManifest (canal alpha, latest.version_name)", "file": "OtaExpressManifest.java", "layer": "java", "status": "existe"},
+    "deterministic_router": {"source": "AnswerRouter.route (respostas locais antes do modelo)", "file": "AnswerRouter.java", "layer": "java", "status": "existe; sem intencao 'sistema'"},
+    "cognitive_registry": {"source": "CognitiveBindings / CognitiveRuntimeBindings / CognitiveEngineBindings (operacoes declarativas)", "layer": "java", "status": "existe; sem operacao 'self.*'"}
+  },
+  "missing_providers_java": ["self.version (usa PackageInfo do app)", "self.modules (expoe ModuleStore sem alterar estado)", "self.engines (combina NativeEngine com catalogo importado)", "self.network (ConnectivityManager)", "self.memory (ActivityManager.MemoryInfo e /proc/self/status)", "self.integrity (verificacao da assinatura do modulo instalado)"],
+  "integrity_model": {
+    "module_signature_key": "NAO embutida. ModuleStore obtem a chave publica do certificado do proprio APK instalado (signingInfo.getApkContentsSigners). Assim, o modulo so e aceito se assinado com a mesma chave do APK.",
+    "consequence": "A consulta de integridade de modulo depende do certificado do APK instalado. Se o APK e os modulos forem assinados com chaves diferentes, nenhum modulo e aceito.",
+    "rollback_local": "ModuleStore.rollback() volta ao envelope verificado anterior sem reduzir a revisao publicada (latest permanece). restore() desfaz."
+  },
   "fields": {
-    "app": {
-      "version_name": {"provider": "self.version", "source": "PackageManager.getPackageInfo(packageName).versionName (Android)", "layer": "java"},
-      "version_code": {"provider": "self.version", "source": "PackageManager versionCode", "layer": "java"},
-      "core": {"provider": "self.version", "source": "constante de core do build (BuildConfig ou equivalente); a confirmar na leitura do build", "layer": "java"}
-    },
-    "modules": {
-      "active_revision": {"provider": "self.modules", "source": "revisao do conteudo modular instalado (ModuleConfig.parse + estado persistido)", "layer": "java", "note": "a confirmar onde o estado instalado e guardado"},
-      "versions": {"provider": "self.modules", "source": "version de cada modulo em ModuleConfig (brain, integrations, knowledge, runtime, ui, vision, voice, eyes, catalog)", "layer": "java"}
-    },
-    "engines": {
-      "imported": {"provider": "self.engines", "source": "lista de modelos importados e catalogo (ModelCatalog/ModelImport, a confirmar)", "layer": "java"},
-      "available": {"provider": "self.engines", "source": "arquivos presentes e SHA verificado", "layer": "java"},
-      "active": {"provider": "self.engines", "source": "NativeEngine.isResident(path) e NativeEngine.residentCount()", "layer": "jni", "note": "API Java ja existe"},
-      "cache_slots": {"provider": "self.engines", "source": "NativeEngine.cachedPaths()", "layer": "jni", "note": "cache.configure segue indisponivel"}
-    },
-    "connectors": {
-      "state": {"provider": "self.connectors", "source": "IntegrationSpec.load(ctx): chaves configuradas, sem exibir segredos", "layer": "java"}
-    },
-    "network": {
-      "state": {"provider": "self.network", "source": "ConnectivityManager (Android)", "layer": "java"}
-    },
-    "memory": {
-      "device_available_mib": {"provider": "self.memory", "source": "ActivityManager.MemoryInfo.availMem", "layer": "java"},
-      "process_rss_mib": {"provider": "self.memory", "source": "/proc/self/status VmRSS", "layer": "java"}
-    },
-    "ota": {
-      "channel": {"provider": "self.ota", "source": "canal configurado e manifest.json lido do canal (OtaManifest)", "layer": "java"},
-      "latest_known": {"provider": "self.ota", "source": "OtaManifest.latest.version_name e version_code", "layer": "java"},
-      "last_check_ms": {"provider": "self.ota", "source": "estado do ultimo check", "layer": "java", "note": "a confirmar"}
-    },
-    "integrity": {
-      "module_signature": {"provider": "self.integrity", "source": "validacao da assinatura do modules/signed.json instalado (chave embutida)", "layer": "java", "note": "a confirmar; nunca reportar 'valido' sem verificacao"},
-      "apk_identity": {"provider": "self.integrity", "source": "assinatura do certificado do APK instalado", "layer": "java"}
-    }
+    "app": {"version_name": "self.version", "version_code": "self.version", "core": "self.version (igual ao version_code)"},
+    "modules": {"latest_revision": "self.modules", "active_revision_label": "self.modules", "versions": "self.modules", "reverted": "self.modules"},
+    "engines": {"imported": "self.engines", "available": "self.engines", "active": "self.engines", "cache_slots": "self.engines"},
+    "connectors": {"state": "self.connectors"},
+    "network": {"state": "self.network"},
+    "memory": {"device_available_mib": "self.memory", "process_rss_mib": "self.memory"},
+    "ota": {"channel": "self.ota", "latest_known": "self.ota"},
+    "integrity": {"module_signature": "self.integrity", "apk_identity": "self.integrity"}
   },
   "answer_rules": {
-    "when_asked_about_version": "chamar self.version antes de responder; nunca usar knowledge estatica",
-    "unavailable": "responder que o campo nao pode ser lido agora, com o motivo do provedor",
-    "no_secrets": "nunca expor chaves de conectores, tokens ou caminhos de usuario"
+    "routing": "Perguntas de versao, core, modulos, motores, conectores, rede, memoria, OTA e integridade sao roteadas por AnswerRouter antes do modelo, e respondidas a partir dos provedores.",
+    "unavailable": "Se um provedor falhar, responder que o campo nao pode ser lido agora, com o motivo.",
+    "no_secrets": "Nunca exibir chaves, tokens ou caminhos de usuario."
   },
-  "dependency_analysis": {
-    "existing_java_or_jni_apis": ["NativeEngine.isResident", "NativeEngine.residentCount", "NativeEngine.cachedPaths", "OtaManifest (leitura do manifest)", "ModuleConfig.parse e validacao", "IntegrationSpec.load"],
-    "needs_new_java_code": ["provedores self.version, self.network, self.memory, self.ota, self.integrity", "registro desses provedores no CognitiveInterpreter"],
-    "can_be_declarative_via_ota": ["a lista de campos", "os rotulos e regras de resposta", "quais operacoes o interpretador chama", "limites de tamanho do texto retornado"],
-    "conclusion": "Nao e possivel implementar a capacidade inteiramente por OTA modular. Os provedores leem APIs Android e JNI, que so existem no APK. Requer uma atualizacao nativa/Java unica (core) com os provedores; depois, mudancas de campos e textos viram OTA modular. Nenhuma implementacao feita nesta ordem."
-  }
+  "declarative_part_ota_eligible": ["modelos de frase das respostas", "lista de intencoes e palavras-chave", "rotulos exibidos", "limites de tamanho"],
+  "native_part_requires_apk": ["criar os provedores self.* em Java", "registrar as operacoes no CognitiveBindings", "ligar a intencao no AnswerRouter"],
+  "not_done": ["r25 ou qualquer revisao modular para remover a entrada estatica de versao (proibido nesta ordem)", "implementacao dos provedores", "verificacao da assinatura da r24 (chave nao disponivel)"]
 }
