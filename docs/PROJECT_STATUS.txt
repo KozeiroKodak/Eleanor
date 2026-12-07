@@ -1,30 +1,214 @@
-ELEANOR — REGISTRO VIVO DE ANDAMENTO DO PROJETO
-Atualizado em: 07/12/2026
+ELEANOR — REGISTRO MESTRE VIVO / CONTINUIDADE SEM DEPENDÊNCIA DOS CHATS
+Auditoria integral refeita: 07/12/2026
 Responsável pela consolidação: ChatGPT
-Política: este arquivo é um checkpoint vivo. Deve ser atualizado conforme o projeto avançar. Não substituir evidência histórica; registrar mudanças relevantes também no Supabase eleonor_memory.timeline.
+Escopo auditado: histórico e ramificações de chats Eleonor/Eleanor + GitHub KozeiroKodak/Eleanor + KozeiroKodak/Eleanor-ota + Supabase eleonor_memory.timeline/relatorio.
+Política: este arquivo representa o estado corrente e as decisões permanentes necessárias para continuar o projeto mesmo após exclusão dos chats. O Supabase mantém a trilha histórica append-only/MTP. Atualizar ambos após mudanças relevantes.
 
-=== ESTADO CORRENTE ===
-PUBLICADO / RECUPERAÇÃO
-- Versão publicada confirmada: 0.1.35-alpha
-- Core: 37
-- Conteúdo modular: r24
-- Commit OTA confirmado: KozeiroKodak/Eleanor-ota@0176a8d00d8bc79c4cb1289178099a637dfa24fc
-- Core 37/r24 devem permanecer preservados como instalação estável e recuperação.
+======================================================================
+1. IDENTIDADE, OBJETIVO E REGRAS MESTRAS
+======================================================================
+- Nome de interface: Eleonor. Repositórios mantêm grafia Eleanor.
+- Objetivo: assistente/robô-companheira visual capaz de falar, ouvir, pensar, perceber e futuramente controlar corpo físico.
+- Offline-first. IA local é o cérebro permanente; pesquisa online é auxiliar e opcional.
+- Dispositivo permanente: Moto E20, apelido "Mondongo". Não usar Galaxy A21s nem outro celular como nó auxiliar.
+- Moto Edge 20 5G: desenvolvimento e validação, não substitui o Mondongo como alvo.
+- Hardware já disponível: Arduino Uno R3 e Leonardo. Não comprar novos componentes sem necessidade/autorização.
+- Android 10+.
+- Não exigir root, Termux, serviços pagos, novas contas ou hardware para o funcionamento normal da Eleonor.
+- Não alterar Kodakia, PMobile, BugHunter separado ou outros projetos ao trabalhar na Eleonor.
+- Supabase da Eleonor é exclusivo; não reutilizar banco/chaves da Kodakia.
+- Não mascarar falhas. Sempre distinguir: PROPOSTO -> IMPLEMENTADO -> CI APROVADO -> INTEGRADO -> PUBLICADO -> INSTALADO -> VALIDADO FISICAMENTE.
+- Teste automatizado nunca equivale a validação física.
+- Antes de mudança estrutural consultar este arquivo, GitHub e Supabase.
+- Evitar auditorias repetidas e recompilações desnecessárias.
+- Logs de andamento apresentados ao proprietário: somente "Procurando" e "Pensando".
+- Economia de dados móveis, bateria, RAM e processamento é prioridade.
+- MTP/log INFO permanente: autorização, agente, diagnóstico, decisões/justificativas, alterações, dependências, commits, versões, testes, OTA, rollback, pendências e checkpoint; sem segredos.
+- GitHub + Supabase são a fonte documental permanente. Chats não devem ser requisito de continuidade.
 
-MAIN
-- SHA auditado: 541cd83429c33d3196d748e2301f8aa502a51cdc
-- PR #41: núcleo cognitivo modular — integrada.
-- PR #42 / MTP-063: autoconhecimento determinístico — integrada.
-- MTP-063 conectou system.* ao runtime, adicionou roteamento PT/EN e diferenciação configurado/operacional.
+======================================================================
+2. ESTADO TÉCNICO CORRENTE
+======================================================================
+PUBLICADO/RECUPERAÇÃO:
+- 0.1.35-alpha, core 37.
+- Conteúdo modular assinado: r24.
+- OTA commit confirmado: KozeiroKodak/Eleanor-ota@0176a8d00d8bc79c4cb1289178099a637dfa24fc.
+- Release record registrado: SHA256 4091ee42...933d7; tamanho 136939311 bytes; certificado cd2d0e5e...cb13a36; release 470892689; publicada 06/12/2026 04:17:59Z.
+- A assinatura não deve ser declarada reverificada apenas com fingerprint; preservar essa distinção.
+- Core37/r24 e branches de backup são recuperação estável.
 
-EM PREPARAÇÃO
-- PR #43: Release 0.1.36-alpha / core 38 — MTP-063.
+MAIN:
+- Antes deste documento vivo: 541cd83429c33d3196d748e2301f8aa502a51cdc (merge PR #42/MTP-063).
+- Commit documental anterior: d0fd5ab360607443af731d2716f694a4595921f0.
+- Este arquivo altera apenas documentação, não runtime.
+
+EM PREPARAÇÃO:
+- PR #43: "Release 0.1.36-alpha core 38 — MTP-063".
 - Branch: release/core38-mtp063.
-- Estado auditado: OPEN, DRAFT, mergeable.
-- Core 38 NÃO deve ser considerado publicado/instalado até confirmação da OTA e validação correspondente.
+- Head auditado: 982477a5be8d04d5f4e2e3f8f82762a40ea65ab3.
+- Estado em 07/12: OPEN, DRAFT. Consulta mais recente retornou mergeable=false; investigar gates/ancestralidade antes de integração.
+- Core38 NÃO está publicado nem instalado por essa PR.
 
-AUTOCONHECIMENTO
-Operações somente leitura:
+PRs RECENTES IMPORTANTES:
+- #41: núcleo cognitivo modular — MERGED em 06/12.
+- #42: MTP-063 autoconhecimento runtime — MERGED em 07/12.
+- #40: contrato JNI Whisper — aberta/draft; guard correspondente já foi integrado anteriormente; tratar como trilha histórica/teste.
+- #39: adaptadores MTP GitHub/PostgreSQL — merged.
+- #38: writer append-only/recovery — merged.
+- #37: payloads/reconciliação MTP — merged.
+- #32: 0.1.34-alpha/core36 definitive validation — agora consta CLOSED/MERGED em 06/12; não continuar tratando como draft pendente.
+- #31: preview 0.1.34-preview/core35 — merged histórico.
+- #30: evolução consolidada 0.1.34 — merged histórico.
+- #29/#28: ACBE integridade/aprendizado — merged.
+- #27: avaliação cerebral independente + Speech Lab seguro — merged.
+- #25: hardening de CI/gateway/lifecycle — merged.
+- #24: correção de compilação do inicializador Speech Lab — merged.
+
+======================================================================
+3. LINHA EVOLUTIVA QUE NÃO PODE SE PERDER
+======================================================================
+Fundação:
+- Projeto Java/JNI/C++ Android, Gradle/NDK, llama.cpp fixado em a7a98e0fffed794396b3fbad4dcdbbc184963645.
+- applicationId io.github.kozeirokodak.eleanor.
+- APK universal multi-ABI preservado por decisão do proprietário; split ABI foi sugerido em auditoria, mas não autorizado.
+- Gemma 3 270M Instruct foi base inicial.
+
+0.1.2–0.1.4:
+- Olhos animados, câmera sob demanda, frontal/traseira/ambas quando suportado.
+- Vosk PT importável, TTS Android offline.
+- Roteamento determinístico inicial para cálculo/data/hora/identidade/fatos atuais.
+- Native Camera2/ML Kit/MediaPipe e benchmark.
+
+0.1.5:
+- OTA modular 2.0: módulos declarativos assinados brain/eyes/vision/voice/knowledge.
+- Sem DEX/código executável remoto.
+- Compatibilidade, revisão monotônica, AtomicFile, high-water e rollback.
+
+0.1.6–0.1.8:
+- Qualidade Vosk, confiança/alternativas/níveis.
+- Whisper Tiny/Base/Small via whisper.cpp 1.7.6 fixado a8d002cfd879315632a579e73f0148d06959de36.
+- Qwen2.5-Coder-1.5B-Instruct Q4_K_M adicionado; usuário confirmou funcionamento/tempo aceitável.
+
+0.1.9–0.1.11:
+- Silero VAD, AEC/NS opcionais, conversação por turnos e interrupção experimental.
+- Home simplificada, mas controles de teste do modo robô NÃO devem ser removidos.
+- Configurações agrupam inteligência, voz/importações, visão, atualizações e sistema; Conectores e Plugins separados.
+
+0.1.12:
+- OTA modular 3.0, UI declarativa e limites de runtime.
+
+0.1.13 / r8:
+- Recuperação após regressão cognitiva r6/r7.
+- Memória curta em RAM/TTL; saída gerada não vira fato automaticamente.
+
+0.1.14:
+- Conectores Supabase/GitHub e Supabase exclusivo da Eleonor.
+
+0.1.15–0.1.23:
+- Plugins/pesquisa online, Gemini, Wikipedia, DuckDuckGo, Open-Meteo, You.com/Tavily/Crossref/Stack Exchange conforme evolução.
+- Gemini deixou de ser teste meteorológico e passou a ter papel de pesquisador auxiliar global.
+- Cérebro local deve sintetizar a resposta sempre que possível.
+- Motores remotos precisam ser substituíveis/fallback; não criar dependência obrigatória de serviço pago.
+- Medir latência por etapas; houve caso histórico ~79,6 s total com ~74,2 s na análise local, não tratar como benchmark universal.
+
+0.1.24–0.1.25:
+- Otimização visão/FPS.
+- OTA retomável com Range real, 206/Content-Range, prefixo preservado e SHA completo.
+- Incidente original: download perdeu progresso após queda de rede (~61%). Não aceitar regressão para reinício em 0%.
+
+0.1.26:
+- Multi-brain: roteamento heurístico e residência controlada.
+- Não carregar quatro cérebros simultaneamente no E20.
+- LRU/cache até duas entradas apenas se RAM permitir; normalmente uma no E20.
+- Contexto textual pode ser compartilhado de forma limitada; KV cache não migra entre modelos.
+
+0.1.31–0.1.33:
+- Hardening CI/gateway/lifecycle.
+- Avaliação cerebral independente e Speech Lab.
+- ACBE fases A–E e posterior fail-closed de evidência/memória.
+
+0.1.34:
+- Preview/core35 e definitivo/core36.
+- OTA Express e canais independentes.
+- r23 histórico.
+
+0.1.35/core37:
+- PR #41 integrou núcleo cognitivo modular.
+- r24 publicada/preservada.
+
+MTP-054–063:
+- Evolução do autoconhecimento dinâmico.
+- MTP-061 criou system tools.
+- MTP-062 whitelist/testes/config declarativa.
+- MTP-063 conectou ao runtime, PT/EN e estado configurado versus operacional.
+- PR #42 integrada.
+
+======================================================================
+4. OTA — CONTRATO PERMANENTE
+======================================================================
+- OTA é o caminho padrão para atualizações.
+- APK novo somente quando mudança nativa/core exigir.
+- Preferir módulos para voz/pesquisa/UI/conhecimento/configuração quando tecnicamente seguro.
+- Não atualizar código executável arbitrário por módulo.
+- Dois conceitos de canal: Preview/testes e Official; Legacy alpha foi usado historicamente.
+- Preview pode ser usada para testes quando autorizado; Official somente após gates/aceitação.
+- Preservar assinatura, SHA-256, versionCode monotônico, certificado, compatibilidade e rollback.
+- Promoção deve preferir mesmos bytes validados, sem recompilação silenciosa.
+- Download retomável real é requisito.
+- Não publicar/alterar OTA Express sem necessidade.
+- Canais e ledger devem ser independentes, monotônicos e resistentes a replay.
+- Backups conhecidos a preservar:
+  backup/legacy-r23-051
+  backup/mtp-051-r23-core36
+  backup/main-847eb12-051
+  backup/core37-0.1.35-054
+  backup/r24-published-054
+  backup/core37-src-b3ed923-054
+
+======================================================================
+5. CÉREBRO, MODELOS E ORQUESTRAÇÃO
+======================================================================
+Modelos conhecidos:
+- Gemma 3 270M Instruct.
+- Gemma Q8_0 — importação/teste aprovada pelo usuário.
+- Gemma Q4_K_M — houve falha histórica de importação; não presumir resolvida sem reteste.
+- Qwen2.5-Coder-1.5B-Instruct Q4_K_M — importado e funcional; observar RAM.
+
+Arquitetura:
+- Seleção dinâmica conforme tarefa e recursos.
+- Modelo simples/econômico preferível para voz/consultas simples.
+- Modelo mais capaz sob demanda.
+- Release/cache LRU e guardas de RAM/temperatura/bateria.
+- Não manter todos ativos em RAM.
+- Fallback automático planejado/implementado por camadas conforme versão.
+- Conselho multi-modelo não deve ser presumido ativo se não houver evidência de runtime.
+- MTP-035: sem teto global de 96 tokens; limites por perfil/operação; turnos configuráveis; abstenção/rollback; autonomous=false; no máximo 1 passo/1 chamada; web.search.public como ferramenta declarada.
+- Perguntas sem contexto privado devem permitir abstenção, não invenção.
+- Métricas futuras devem separar fila/prefill/decode; timeout IPC não deve ser confundido com cancelamento real da geração.
+
+Pesquisa:
+- Gemini é auxiliar de internet/evidências, não cérebro soberano.
+- Ordem conceitual: cérebro local detecta necessidade -> ferramenta/pesquisa -> evidências -> cérebro local responde.
+- Clima foi apenas caso de teste.
+- Manter alternativas gratuitas/fallback.
+- Não enviar automaticamente histórico/dados privados.
+- Pesquisa volátil requer evidência atual.
+
+ACBE:
+- Verificação seletiva via pesquisa/Gemini.
+- Autocorreção baseada em evidência.
+- Pesquisa fundamentada.
+- SQLite privado para conhecimento.
+- Aprendizados permite consultar/corrigir/excluir.
+- Exclusão deve usar tombstones/guardas para não ressuscitar conhecimento.
+- Não promover texto apenas por sobreposição lexical.
+- Informação não verificada não vira conhecimento confiável.
+- Sync Supabase foi preparado sem ativação automática em fases iniciais; verificar estado atual antes de mudar.
+
+======================================================================
+6. AUTOCONHECIMENTO DETERMINÍSTICO
+======================================================================
+Operações read-only:
 system.identity
 system.modules
 system.engines
@@ -35,70 +219,210 @@ system.integrations
 system.ota
 system.health
 
-OBJETIVO: respostas sobre o próprio estado devem usar dados determinísticos do runtime, evitando alucinação do LLM.
+Requisitos:
+- Perguntas sobre a própria Eleonor/aparelho devem consultar runtime antes do LLM.
+- Estado CONFIGURED não significa OPERATIONAL.
+- Ferramentas desconhecidas/escrita/shell devem ser rejeitadas.
+- Redigir tokens, chaves, cookies, credenciais e segredos.
+- Roteamento deve ser conservador para evitar falsos positivos.
+- PT/EN de system.* foi integrado no MTP-063; isso NÃO prova poliglotismo conversacional geral.
+- Dados de versão/estado estáticos não devem sobrepor runtime atual.
 
-CÉREBRO
-- Núcleo cognitivo modular integrado.
-- Motores conhecidos: Gemma 3 270M, Gemma Q8_0, Gemma Q4_K_M e Qwen2.5-Coder-1.5B Q4_K_M.
-- Não manter todos residentes simultaneamente no Moto E20.
-- Priorizar roteamento econômico, cache/residência controlados e fallback.
-- Gemini permanece pesquisador auxiliar online; resposta final deve continuar sob controle do cérebro/orquestrador local.
-- ACBE: não persistir informação não fundamentada como conhecimento confiável.
+======================================================================
+7. VOZ / ASR / TTS
+======================================================================
+Motores/recursos:
+- Vosk.
+- Whisper Tiny/Base/Small.
+- Android Recognition local/online conforme disponibilidade real.
+- VAD Silero/energia, redução de ruído e AEC quando suportado.
+- TTS Android; preferência por voz feminina.
+- Escutar enquanto responde/interrupção somente com guardas adequadas.
 
-OTA
-- Prioridade: OTA modular.
-- Novo APK somente quando alteração nativa/core exigir.
-- Preservar rollback, hashes, assinatura e artefatos estáveis.
-- Nunca confundir preparado, CI verde, integrado, publicado, instalado e testado fisicamente.
+Bugs/requisitos históricos ainda relevantes:
+- Não encerrar escuta após "não sei".
+- Melhorar reconhecimento de "Eleonor, está me ouvindo?".
+- Não cortar sequência de números após pausa curta.
+- Google offline foi inoperante em teste; disponibilidade do serviço não prova idioma/modelo offline instalado.
+- Comando "responda somente em inglês" foi transcrito/roteado incorretamente e acionou pesquisa irrelevante.
+- Detectar idioma falado e responder nele, salvo comando explícito para outro idioma.
+- Comando de idioma deve ser processado antes de pesquisa.
+- Reconhecimento precisa continuar durante gravação de tela com áudio do telefone/microfone quando Android/hardware permitirem.
+- SpeechLabActivity teve bug de ciclo de vida/onStop/unlock; houve correções posteriores, mas validar fisicamente.
+- Laboratório deve distinguir falha real, cancelamento e tentativa sem transcrição.
+- Não chamar AEC/VAD de full duplex semântico.
 
-BUGHUNTER
-- eleonor_memory.relatorio: 14 casos BH-001 a BH-014.
-- BH-001: autodiagnóstico/autoconhecimento — MTP-063 fornece correção arquitetural; reteste físico pendente.
-- BH-002: Google/Android offline / idioma indisponível — reteste físico pendente.
-- BH-003: comando de idioma/inglês e pesquisa irrelevante — poliglotismo completo ainda não comprovado.
-- Demais casos devem manter evidência e histórico de reteste.
+======================================================================
+8. VISÃO / OLHOS
+======================================================================
+- Câmera frontal, traseira, ambas quando hardware permitir.
+- Se simultânea não for suportada, alternância/fallback.
+- Seletores de rosto/olhos e Native/ML Kit/MediaPipe devem permanecer acessíveis para teste.
+- Olhos são parte central da interface.
+- Expressividade desejada inspirada em 🥲 😒 😂 🤔 😏 👀 😉 🥺 🫡 🧐.
+- Opção visual "segunda opção" foi escolhida como base em conversa; não aplicar/mudar geometria final sem autorização.
+- Não alterar aparência escolhida dos olhos silenciosamente.
+- Queda de FPS com olhos + face foi observada.
+- Meta histórica: 60 FPS quando viável; 30 FPS fallback econômico.
+- Uma inferência em voo, descarte de frames antigos e processamento adaptativo.
+- Não chamar rastreamento facial de reconhecimento de identidade sem implementação específica.
 
-VALIDAÇÃO FÍSICA AINDA OBRIGATÓRIA
-- Vosk/Whisper/Google Android.
-- Pausas naturais e continuidade da escuta.
-- Escuta após "não sei".
-- PT/EN e troca dinâmica de idioma.
-- TTS feminino/poliglota.
-- Reconhecimento durante gravação de tela.
-- VAD, redução de ruído e cancelamento de eco.
-- Câmeras frontal/traseira/simultâneas.
-- MediaPipe, olhos e FPS.
-- Importação GGUF.
-- RAM, bateria e temperatura.
-- Conversas longas.
-- Troca automática de modelos.
-- Funcionamento offline real.
+======================================================================
+9. UI/UX
+======================================================================
+Home:
+- "Ligar Eleonor" ativa/desativa a experiência/olhos.
+- "Configurações": motores, importações, voz, visão, atualização/sistema.
+- "Conectores": Supabase/GitHub e integrações.
+- "Plugins": motores/serviços online.
+- "Aprendizados": memória persistente, consulta/correção/exclusão.
+- "Modo Work" quando aplicável.
 
-DISPOSITIVOS
-- Alvo permanente: Moto E20 "Mondongo".
-- Moto Edge 20 5G: desenvolvimento/testes.
-- Não introduzir outro celular como nó auxiliar sem decisão explícita.
-- Arduino Uno R3 e Leonardo disponíveis.
+Regra crítica:
+- A simplificação solicitada era da tela inicial. NÃO remover opções/controles necessários das telas de teste/robô.
 
-SUPABASE
-- eleonor_memory.timeline é histórico append-only.
-- eleonor_memory.relatorio guarda BugHunter.
-- No momento desta consolidação, o último MTP registrado estava atrás do GitHub: MTP-062 ainda descrevia integração runtime como pendente, mas PR #42/MTP-063 já estava integrada.
-- Esta divergência deve ser reconciliada por novo registro, sem apagar os registros anteriores.
+Onboarding solicitado:
+- Tela de passos numerados com requisitos mínimos para a Eleonor funcionar: selecionar/configurar motor, voz/importações e demais dependências necessárias.
 
-REGRAS DE CONTINUIDADE
-1. Consultar este arquivo + GitHub + Supabase antes de mudança estrutural.
-2. Não repetir auditorias já concluídas sem evidência nova.
-3. Registrar mudanças relevantes no GitHub e no Supabase.
-4. Preservar autoria e distinguir execução real de proposta.
-5. Nunca declarar teste físico a partir de CI.
-6. Priorizar OTA modular e economia de dados/recursos.
-7. Não expor segredos.
-8. Atualizar este arquivo quando o estado corrente mudar.
-9. Preservar histórico detalhado nos MTPs; este arquivo representa o estado corrente consolidado.
+Check-up de integridade:
+- Comando por voz deve poder verificar conectores, implementos e funcionalidades e informar o que está indisponível.
+- system.health é base para isso, mas validação física permanece necessária.
 
-PRÓXIMO CHECKPOINT
-- Reconciliar MTP-063 no Supabase.
-- Verificar CI/estado da PR #43.
-- Não chamar core38 de publicado antes da OTA.
-- Após release, executar/recolher retestes físicos BH-001 a BH-014 no Mondongo.
+======================================================================
+10. BUGHUNTER E QUALIDADE
+======================================================================
+- Supabase eleonor_memory.relatorio contém 14 casos BH-001–BH-014 da rodada principal.
+- Preservar evidência original; atualizar por reteste, nunca apagar histórico.
+- BH-001: autoconhecimento/check-up falhava; MTP-063 é correção arquitetural, reteste físico pendente.
+- BH-002: Google/Android offline indisponível para idioma; reteste/fallback pendente.
+- BH-003: idioma inglês/comando de idioma roteado incorretamente; correção completa ainda não comprovada.
+- Relatórios posteriores MTP também registraram BH-059-* e riscos de assinatura/autoconhecimento; não confundir com BH-001–014.
+
+Metas históricas de qualidade:
+- testes automatizados: objetivo 100% dos gates aplicáveis;
+- OTA primeira tentativa: meta >=95%;
+- idioma correto: >=95%;
+- solicitação explícita: 100%;
+- latência local p95: <=5 s;
+- online p95: <=10 s;
+- olhos: alvo 60 FPS quando suportado;
+- 100 interações sem travamento;
+- zero aceitação de SHA inválido.
+Estas são metas, NÃO resultados comprovados.
+
+Validação física obrigatória:
+- microfone;
+- Vosk/Whisper/Android;
+- pausas/números;
+- continuidade após "não sei";
+- PT/EN e troca dinâmica;
+- TTS;
+- gravação de tela coexistindo com ASR;
+- câmeras e simultaneidade;
+- MediaPipe/olhos/FPS;
+- importação GGUF;
+- RAM/bateria/temperatura;
+- conversas longas;
+- troca/fallback de modelos;
+- offline real;
+- instalação OTA real no Android.
+
+======================================================================
+11. SEGURANÇA, PRIVACIDADE E SUPPLY CHAIN
+======================================================================
+- Não armazenar/expor segredos em GitHub/MTP/logs.
+- Chaves de serviços online devem permanecer server-side quando aplicável.
+- Android Keystore para sessão/segredos locais.
+- Pin de dependências/Actions e SBOM foram adicionados no hardening.
+- APK/modular OTA precisam validar hash/assinatura/certificado.
+- Não aceitar SHA inválido.
+- RLS do Supabase deve permanecer habilitado; teste entre contas/identidades deve ser feito quando aplicável.
+- Auditoria antiga identificou política de privacidade, limites de gateway, SharedPreferences de laboratório e supply-chain como riscos; parte foi tratada na PR #25, mas não presumir todos encerrados sem evidência.
+- Proteção contra senhas vazadas/desabilitada apareceu em auditoria de outro fechamento; verificar no projeto Eleonor antes de aplicar como fato atual.
+- system.* é somente leitura e deve falhar fechado.
+
+======================================================================
+12. SUPABASE / DOCUMENTAÇÃO
+======================================================================
+Projeto Eleonor:
+- project_id: ilbhnyrcgjcljxzaxuvd.
+- eleonor_memory.timeline: histórico append-only.
+- eleonor_memory.relatorio: BugHunter.
+- A timeline já contém a história desde origem, OTA modular, voz, conectores, pesquisa, visão, multi-brain, ACBE, OTA Express, MTP cognitivo e autoconhecimento.
+- Registro 181 criou a política de PROJECT_STATUS vivo.
+- O gap MTP-062 -> PR #42/MTP-063 precisa ser explicitamente reconciliado no Supabase por esta auditoria.
+- Nunca editar/apagar checkpoints antigos para "corrigir" história; adicionar reconciliação nova.
+
+======================================================================
+13. OTA EXPRESS / AGENTES / PROCESSO
+======================================================================
+OTA Express:
+- Registros 102/103: protocolo econômico Work v2.
+- Checkpoint 106 e Ordem Operacional 02 registro 107.
+- Canais independentes, compatibilidade modular, proteção persistente e ledger monotônico.
+- PR #6 no Eleanor-ota integrada; PR #7 retenção integrada; PR #9 retenção preview integrada.
+- Run 47483095106: dry-run/validate/plan.
+- Run 47547895285 tentativa 4: heredoc corrigido; compilação/assinatura/retenção concluídas.
+- Não repetir erro de heredoc indentado.
+- 403 históricos de Actions/Workflows/PR write foram superados após permissões/reconexão; não assumir bloqueio antigo sem testar estado atual.
+
+Agentes:
+- ChatGPT: integração/orquestração principal quando autorizado.
+- Claude: MTP-033/035/036 e MTP-054–062, núcleo cognitivo/autoconhecimento preparatório.
+- Grok/Grook: reconciliações/CI e MTPs históricos.
+- Modo Work teve consumo alto, resets/travas; usar economicamente e com checkpoints.
+- Não atribuir trabalho de um agente a outro.
+
+======================================================================
+14. DECISÕES TEMPORÁRIAS, SUBSTITUÍDAS OU HISTÓRICAS
+======================================================================
+- A regra "não mudar a OTA" foi temporária durante testes; não é proibição permanente de evoluir OTA.
+- Preview temporária foi autorizada antes da oficial em fase anterior.
+- Core36/PR #32 foi por muito tempo draft; GitHub agora mostra merge em 06/12. Estado antigo não deve prevalecer.
+- MTP-061/062 diziam runtime pendente; PR #42/MTP-063 posteriormente concluiu a integração. Estado antigo é histórico.
+- "Google offline" não deve ser tratado como solução funcional: teste físico falhou.
+- Quatro modelos "ativos em standby" foi refinado para modelos em disco + residência controlada; não manter quatro na RAM.
+- Gemini não é apenas clima; isso foi só teste inicial.
+- ChatGPT como cérebro externo foi conceito inicial; arquitetura atual prioriza cérebro local.
+- Não usar Termux como requisito de usuário para importar modelos; importação deve funcionar pelo app.
+- Não implementar split ABI por enquanto.
+- Não alterar olhos escolhidos sem autorização.
+
+======================================================================
+15. PONTOS CEGOS / RISCOS ATUAIS
+======================================================================
+- PR #43 mudou de mergeable=true em auditoria anterior para mergeable=false na consulta mais recente; precisa diagnóstico antes de qualquer merge.
+- Core38 não publicado.
+- Assinatura da release 0.1.35 não foi criptograficamente reverificada nesta auditoria.
+- Instalação Android da OTA não é comprovada por manifesto/CI.
+- Muitos bugs físicos continuam sem reteste após core37/MTP-063.
+- Poliglotismo system.* PT/EN não equivale a poliglotismo de conversa.
+- Importação Gemma Q4_K_M historicamente falhou.
+- Moto E20 continua sendo o limite real de RAM/thermal; resultados no Edge 20 não bastam.
+- Arquitetura historicamente concentrou muita lógica na MainActivity; refatorar gradualmente, sem reescrita arriscada.
+- Timeout deve cancelar geração de fato, não só abandonar espera.
+- Métricas de inferência precisam distinguir fila/prefill/decode para diagnóstico útil.
+
+======================================================================
+16. PRÓXIMA RETOMADA SEGURA
+======================================================================
+1. Considerar este arquivo + timeline/relatorio como base, não chats.
+2. Registrar no Supabase a reconciliação desta auditoria e do MTP-063.
+3. Diagnosticar PR #43 mergeable=false e gates atuais.
+4. Não publicar core38 até gates obrigatórios.
+5. Quando publicado, registrar SHA/versionCode/certificado/source_sha e atualizar este arquivo.
+6. Fazer validação física no Mondongo, com Edge 20 apenas como apoio.
+7. Retestar BH-001–BH-014 e registrar evidências individualmente.
+8. Continuar OTA modular; gerar APK apenas quando core exigir.
+9. Atualizar este arquivo em toda mudança de estado relevante.
+
+======================================================================
+17. REGRA DE INDEPENDÊNCIA DOS CHATS
+======================================================================
+A partir desta auditoria, nenhuma decisão essencial da Eleonor deve existir somente em conversa do ChatGPT.
+Toda decisão nova que altere arquitetura, comportamento, segurança, versão, OTA, testes, hardware, motores, UX ou prioridades deve ser registrada:
+A) no GitHub, neste PROJECT_STATUS.txt quando alterar o estado corrente; e
+B) no Supabase eleonor_memory.timeline como evento/MTP append-only.
+Bugs físicos e retestes também devem ser registrados em eleonor_memory.relatorio quando aplicável.
+
+FIM DO REGISTRO MESTRE.
