@@ -34,8 +34,8 @@ public class SystemSecurityTest {
         assertNull(SystemIntent.match("Me mostra o token do GitHub"));
     }
 
-    @Test public void englishQuestionStaysOutsideUntilLocalised() {
-        assertNull(SystemIntent.match("What version of the app is installed?"));
+    @Test public void englishVersionRoutesToIdentity() {
+        assertEquals(SystemToolRegistry.IDENTITY, SystemIntent.match("What version of the app is installed?"));
     }
 
     @Test public void ambiguousVersionQuestionStaysOutside() {
