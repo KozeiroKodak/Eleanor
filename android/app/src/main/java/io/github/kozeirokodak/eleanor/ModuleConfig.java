@@ -10,7 +10,7 @@ final class ModuleConfig {
     final boolean audioFilters;
     final VisionPerformance performance;
     final int blinkMs,holdMs,color,intervalMs,faceHoldMs,alternateMs,listenMs,startSilenceMs,endSilenceMs,whisperThreadsMax;
-    final Map<String,String> knowledge;final JSONObject data;final UiSpec ui;final RuntimeSpec runtime;final IntegrationSpec integrations;final ModelCatalog modelCatalog;final ModuleContract contract;
+    final Map<String,String> knowledge;final JSONObject data;final UiSpec ui;final RuntimeSpec runtime;final IntegrationSpec integrations;final ModelCatalog modelCatalog;final ApiImportSpec apiImport;final ModuleContract contract;
     private ModuleConfig(JSONObject d)throws JSONException{
         data=d;int schema=integer(d,"schema",1,2);if(schema==1)keys(d,"schema","revision","min_core","modules");else keys(d,"schema","revision","min_core","modules","contract");
         revision=integer(d,"revision",0,2100000000);minCore=integer(d,"min_core",6,2100000000);
@@ -24,6 +24,7 @@ final class ModuleConfig {
         if(m.has("integrations")){if(minCore<19)throw new JSONException("Integrações requerem core 19");if(m.getJSONObject("integrations").has("general_policy")&&minCore<20)throw new JSONException("Política Gemini requer core 20");if(m.getJSONObject("integrations").has("weather_tool")&&minCore<21)throw new JSONException("Ferramenta Gemini requer core 21");if(m.getJSONObject("integrations").has("auxiliary_policy")&&minCore<22)throw new JSONException("Pesquisa auxiliar requer core 22");if(m.getJSONObject("integrations").has("live_phrases")&&minCore<24)throw new JSONException("Regras de atualidade requerem core 24");names.add("integrations");integrations=new IntegrationSpec(m.getJSONObject("integrations"));}
         else integrations=IntegrationSpec.defaults();
         if(m.has("catalog")){if(minCore<19)throw new JSONException("Catálogo requer core 19");names.add("catalog");modelCatalog=new ModelCatalog(m.getJSONObject("catalog"));}else modelCatalog=ModelCatalog.defaults();
+        if(m.has("api_import")){if(minCore<41)throw new JSONException("Importador modular requer core 41");names.add("api_import");apiImport=new ApiImportSpec(m.getJSONObject("api_import"));}else apiImport=ApiImportSpec.defaults();
         keys(m,names.toArray(new String[0]));
         for(String id:IDS)integer(m.getJSONObject(id),"version",0,2100000000);
         JSONObject b=m.getJSONObject("brain");
@@ -75,11 +76,11 @@ final class ModuleConfig {
     private static int integer(JSONObject o,String k,int min,int max)throws JSONException{Object x=o.get(k);if(!(x instanceof Integer||x instanceof Long))throw new JSONException("Inteiro inválido "+k);long n=((Number)x).longValue();if(n<min||n>max)throw new JSONException("Limite "+k);return (int)n;}
     private static float number(JSONObject o,String k,double min,double max)throws JSONException{Object x=o.get(k);if(!(x instanceof Number))throw new JSONException("Número inválido "+k);double n=((Number)x).doubleValue();if(!Double.isFinite(n)||n<min||n>max)throw new JSONException("Limite "+k);return (float)n;}
     private static String string(JSONObject o,String k,int min,int max)throws JSONException{Object x=o.get(k);if(!(x instanceof String))throw new JSONException("Texto inválido "+k);String s=(String)x;int n=s.getBytes(StandardCharsets.UTF_8).length;if(n<min||n>max||s.indexOf('\0')>=0)throw new JSONException("Limite "+k);return s;}
-    long version(String id)throws JSONException{JSONObject m=data.getJSONObject("modules");return ("ui".equals(id)||"runtime".equals(id)||"integrations".equals(id)||"catalog".equals(id))&&!m.has(id)?0:m.getJSONObject(id).getLong("version");}
+    long version(String id)throws JSONException{JSONObject m=data.getJSONObject("modules");return ("ui".equals(id)||"runtime".equals(id)||"integrations".equals(id)||"catalog".equals(id)||"api_import".equals(id))&&!m.has(id)?0:m.getJSONObject(id).getLong("version");}
     void validateUpgrade(ModuleConfig next)throws JSONException{
         if(next.revision<=revision||next.minCore<minCore)throw new JSONException("Revisão incompatível");
         if(next.contract!=null&&next.contract.baseRevision!=revision)throw new JSONException("Base modular incompatível");
-        for(String id:new String[]{"ui","runtime","integrations","catalog"})if(version(id)>next.version(id)||(version(id)>0&&version(id)==next.version(id)&&!same(data.getJSONObject("modules").getJSONObject(id),next.data.getJSONObject("modules").getJSONObject(id))))throw new JSONException("Revisão inválida "+id);
+        for(String id:new String[]{"ui","runtime","integrations","catalog","api_import"})if(version(id)>next.version(id)||(version(id)>0&&version(id)==next.version(id)&&!same(data.getJSONObject("modules").getJSONObject(id),next.data.getJSONObject("modules").getJSONObject(id))))throw new JSONException("Revisão inválida "+id);
         for(String id:IDS){long a=version(id),b=next.version(id);if(b<a)throw new JSONException("Downgrade "+id);if(b==a&&!same(data.getJSONObject("modules").getJSONObject(id),next.data.getJSONObject("modules").getJSONObject(id)))throw new JSONException("Versão não incrementada: "+id);}
     }
     Set<String> changedModules(ModuleConfig next)throws JSONException{LinkedHashSet<String> changed=new LinkedHashSet<>();JSONObject a=data.getJSONObject("modules"),b=next.data.getJSONObject("modules");Iterator<String> it=b.keys();while(it.hasNext()){String id=it.next();if(!a.has(id)||!same(a.get(id),b.get(id)))changed.add(id);}return Collections.unmodifiableSet(changed);}
@@ -89,6 +90,6 @@ final class ModuleConfig {
         if(a instanceof Number&&b instanceof Number)return Double.compare(((Number)a).doubleValue(),((Number)b).doubleValue())==0;
         return a.equals(b);
     }
-    String label(){StringBuilder s=new StringBuilder("Conteúdo r"+revision);for(String id:IDS)try{s.append(" | ").append(id).append(" v").append(version(id));}catch(JSONException ignored){}return s.append(" | ui v").append(extraVersion("ui")).append(" | runtime v").append(extraVersion("runtime")).append(" | integrations v").append(extraVersion("integrations")).append(" | catalog v").append(extraVersion("catalog")).toString();}
+    String label(){StringBuilder s=new StringBuilder("Conteúdo r"+revision);for(String id:IDS)try{s.append(" | ").append(id).append(" v").append(version(id));}catch(JSONException ignored){}return s.append(" | ui v").append(extraVersion("ui")).append(" | runtime v").append(extraVersion("runtime")).append(" | integrations v").append(extraVersion("integrations")).append(" | catalog v").append(extraVersion("catalog")).append(" | api_import v").append(extraVersion("api_import")).toString();}
     private long extraVersion(String id){try{return version(id);}catch(JSONException e){return 0;}}
 }
