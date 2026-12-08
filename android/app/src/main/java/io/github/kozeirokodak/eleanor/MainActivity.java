@@ -50,6 +50,7 @@ public final class MainActivity extends Activity {
     private String eyePerformance="",visionPerformance="",voiceState="idle";
     private boolean visionLimited,visionCritical;
     private volatile boolean localResearchAnalysis;
+    private String onlineFailureNotice="";
     private void performance(boolean sample){
         if(!robotOn||eyes==null)return;
         if(sample){
@@ -529,7 +530,10 @@ public final class MainActivity extends Activity {
     }
     private void infer(){String msg=prompt.getText().toString().trim();turnLanguage=LanguagePolicy.output(msg,LanguagePolicy.input(msg,"",LanguagePolicy.AUTO,LanguagePolicy.DEFAULT));inferMessage(msg,false); }
     private void inferMessage(String msg,boolean spoken){inferMessage(msg,spoken,false);}
+    private static String prefixNote(String note,String text){return note==null||note.isEmpty()?text:note+"\n\n"+text;}
     private void inferMessage(String msg,boolean spoken,boolean remoteAlreadyTried){
+        final String onlineNote=onlineFailureNotice==null?"":onlineFailureNotice;
+        onlineFailureNotice="";
         if(busy)return;
         final int turn=robotGeneration;
         if(msg.isEmpty()||msg.getBytes(StandardCharsets.UTF_8).length>4096){result.setText("Digite uma mensagem de até 4096 bytes.");if(spoken)robotStatus.setText("Mensagem inválida");return;}
@@ -620,22 +624,22 @@ public final class MainActivity extends Activity {
             researchTrace.record(ResearchTrace.Status.LOCAL);
             cognition.remember(original,local.source.equals("Limite de informação")||local.source.equals("Limite de visão")?null:local.text,routedStart,modelKey,cfg.revision,remember);
             sessionContext.remember(original,local.text,responseLanguage,spoken,true,routedStart,remember);
-            result.setText("Resposta: LOCAL\nMotor final: runtime local\nPesquisa/API: nenhuma nesta etapa\nFonte: "+local.source+" | "+(android.os.SystemClock.elapsedRealtime()-routedStart)+" ms\n\n"+local.text);
+            result.setText(prefixNote(onlineNote,"Resposta: LOCAL\nMotor final: runtime local\nPesquisa/API: nenhuma nesta etapa\nFonte: "+local.source+" | "+(android.os.SystemClock.elapsedRealtime()-routedStart)+" ms\n\n"+local.text));
             if(spoken&&robotOn&&turn==robotGeneration){robotAnswer.setText(local.text);if(voice!=null)voice.speak(local.text);}
             return;
         }
         if(!Models.file(dir,selected).isFile()&&!remoteAlreadyTried&&OnlineResearch.auto(pluginPrefs)&&OnlineResearch.generalAllowed(pluginPrefs,cfg.integrations,original)){researchTurn(original,spoken,turn,null,true,false);return;}
-        if(!Models.file(dir,selected).isFile()){String missing="Importe "+selected.label+" em Configurações > Inteligência.";result.setText(missing);if(spoken){eyes.state("idle");robotStatus.setText(missing);}return;}
+        if(!Models.file(dir,selected).isFile()){String missing=prefixNote(onlineNote,"Importe "+selected.label+" em Configurações > Inteligência.");result.setText(missing);if(spoken){eyes.state("idle");robotStatus.setText(missing);}return;}
         final DeviceProfile p=profile();
         if(!p.allowed&&!remoteAlreadyTried&&OnlineResearch.auto(pluginPrefs)&&OnlineResearch.generalAllowed(pluginPrefs,cfg.integrations,original)){researchTurn(original,spoken,turn,null,true,false);return;}
-        if(!p.allowed){String blocked=selected.qwen()?"Qwen requer processo 64-bit, RAM total >= 3072 MiB e livre >= "+p.minMiB+" MiB, sem pressão crítica de RAM/temperatura. Selecione Gemma para aparelhos menores.":"RAM ou temperatura fora do limite. Feche outros aplicativos ou aguarde esfriar. Selecione Gemma Q4 se disponível.";result.setText(blocked);if(spoken){eyes.state("idle");robotStatus.setText(blocked);}return;}
+        if(!p.allowed){String blocked=prefixNote(onlineNote,selected.qwen()?"Qwen requer processo 64-bit, RAM total >= 3072 MiB e livre >= "+p.minMiB+" MiB, sem pressão crítica de RAM/temperatura. Selecione Gemma para aparelhos menores.":"RAM ou temperatura fora do limite. Feche outros aplicativos ou aguarde esfriar. Selecione Gemma Q4 se disponível.");result.setText(blocked);if(spoken){eyes.state("idle");robotStatus.setText(blocked);}return;}
         final Models.Quant chosen=selected;
         final boolean needsVerification=VerificationPolicy.requiresEvidence(original)||VerificationPolicy.requiresEvidence(routingInput);
         final File model=Models.file(dir,chosen); final String before=ram();
         ActivityManager.MemoryInfo initial=new ActivityManager.MemoryInfo();((ActivityManager)getSystemService(ACTIVITY_SERVICE)).getMemoryInfo(initial);
         peakPss=Debug.getPss()/1024;lowestRam=initial.availMem/1048576;
-        if(spoken){eyes.state("thinking");robotStatus.setText("Pensando...");robotAnswer.setText("");}
-        busy=true; inference=true; cancelRequested=false; refresh(); result.setText("Carregando modelo e gerando resposta..."); handler.removeCallbacks(idleRelease); beginSampling();
+        if(spoken){eyes.state("thinking");robotStatus.setText(onlineNote.isEmpty()?"Pensando...":onlineNote);robotAnswer.setText("");}
+        busy=true; inference=true; cancelRequested=false; refresh(); result.setText(prefixNote(onlineNote,"Carregando modelo e gerando resposta...")); handler.removeCallbacks(idleRelease); beginSampling();
         WORK.execute(()->{
             String out;
             try{
@@ -686,7 +690,7 @@ public final class MainActivity extends Activity {
                 return;
             }
             if(cancelRequested||destroyed||!foreground){try{NativeEngine.release();}catch(LinkageError ignored){}}
-            runOnUiThread(()->{if(destroyed)return; inference=false; endSampling(); busy=false; if(foreground&&!cancelRequested&&!answer.startsWith("Falha de inferência:")&&(!spoken||robotOn&&turn==robotGeneration)){researchTrace.record(ResearchTrace.Status.LOCAL);cognition.rememberDialogue(original,null,android.os.SystemClock.elapsedRealtime(),modelKey,cfg.revision,remember);sessionContext.remember(original,"",responseLanguage,spoken,false,android.os.SystemClock.elapsedRealtime(),remember);} result.setText("Resposta: LOCAL\nMotor final: "+chosen.label+"\nPesquisa/API: nenhuma\nFonte: "+chosen.label+" local — resposta não verificada\n"+answer+"\n\n"+p.label()+"\nPSS máximo amostrado: "+peakPss+" MiB | RAM mínima: "+lowestRam+" MiB\nAntes: "+before+"\nDepois: "+ram());refresh();if(spoken&&robotOn&&turn==robotGeneration){if(answer.startsWith("Falha de inferência:")){eyes.state("idle");robotStatus.setText(answer);hear.setEnabled(true);}else{int split=answer.indexOf("\n\n");String said=split>=0?answer.substring(split+2):answer;robotAnswer.setText(said);if(voice!=null)voice.speak(said);}}if(p.keep&&foreground)scheduleBrainRelease();});
+            runOnUiThread(()->{if(destroyed)return; inference=false; endSampling(); busy=false; if(foreground&&!cancelRequested&&!answer.startsWith("Falha de inferência:")&&(!spoken||robotOn&&turn==robotGeneration)){researchTrace.record(ResearchTrace.Status.LOCAL);cognition.rememberDialogue(original,null,android.os.SystemClock.elapsedRealtime(),modelKey,cfg.revision,remember);sessionContext.remember(original,"",responseLanguage,spoken,false,android.os.SystemClock.elapsedRealtime(),remember);} result.setText(prefixNote(onlineNote,"Resposta: LOCAL\nMotor final: "+chosen.label+"\nPesquisa/API: nenhuma\nFonte: "+chosen.label+" local — resposta não verificada\n"+answer+"\n\n"+p.label()+"\nPSS máximo amostrado: "+peakPss+" MiB | RAM mínima: "+lowestRam+" MiB\nAntes: "+before+"\nDepois: "+ram()));refresh();if(spoken&&robotOn&&turn==robotGeneration){if(answer.startsWith("Falha de inferência:")){eyes.state("idle");robotStatus.setText(answer);hear.setEnabled(true);}else{int split=answer.indexOf("\n\n");String said=split>=0?answer.substring(split+2):answer;robotAnswer.setText(said);if(voice!=null)voice.speak(said);}}if(p.keep&&foreground)scheduleBrainRelease();});
         });
     }
     private void onlineTurn(String question,boolean spoken,int turn,String language){
@@ -699,7 +703,13 @@ public final class MainActivity extends Activity {
             runOnUiThread(()->{
                 if(destroyed)return;busy=false;inference=false;researchActive=false;refresh();
                 if(cancelRequested||!foreground||(spoken&&(!robotOn||turn!=robotGeneration)))return;
-                if(hit==null||!OnlineEngine.enabled(OnlineResearch.prefs(this))){inferMessage(question,spoken,true);return;}
+                if(hit==null||!hit.ok||!OnlineEngine.enabled(OnlineResearch.prefs(this))){
+                    String why=hit!=null&&!hit.ok?hit.text:OnlineMode.describe(OnlineMode.lastError());
+                    onlineFailureNotice="Online indisponível: "+why+" Seguindo no motor local.";
+                    result.setText(onlineFailureNotice);
+                    if(spoken&&robotOn){robotStatus.setText(onlineFailureNotice);}
+                    inferMessage(question,spoken,true);return;
+                }
                 researchTrace.record(ResearchTrace.Status.REMOTE_TEXT);
                 // Remote text never enters trusted memory or ACBE. Keep only the local dialogue boundary.
                 long now=android.os.SystemClock.elapsedRealtime();
