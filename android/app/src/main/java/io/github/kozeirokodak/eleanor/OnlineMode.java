@@ -33,6 +33,10 @@ final class OnlineMode {
         if(DISABLED.equals(code))return "motor online desligado.";
         return code==null||code.isEmpty()?"motivo não classificado.":code;
     }
+    static String fallbackNotice(String reason){
+        String why=reason==null||reason.trim().isEmpty()?describe(lastError()):reason.trim();
+        return "Fallback explícito: o motor online não respondeu.\nMotivo: "+why+"\nA resposta a seguir vem do motor local e não foi verificada online.";
+    }
     static String provider(String value){return Arrays.asList(PROVIDERS).contains(value)?value:"auto";}
     static <T> T attempt(BooleanSupplier enabled,BooleanSupplier ready,BooleanSupplier cancelled,Callable<T> remote){
         if(cancelled.getAsBoolean()){lastError=CANCELLED;return null;}
