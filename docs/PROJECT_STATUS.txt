@@ -423,4 +423,17 @@ OTA Express:
 - Não foi automatizada publicação OTA irrestrita: assinatura/publicação continuam nos workflows Eleanor-ota existentes e seus gates, evitando que um merge isolado publique APK sem planejamento/validação de release.
 - R38 continua sendo o único candidato APK desta rodada: core40 / 0.1.38-alpha.
 
+======================================================================
+17. AUTOMAÇÃO MAIN -> OTA — 08/12/2026
+======================================================================
+- Eleanor-ota recebeu o workflow .github/workflows/auto-release-request.yml.
+- A cada 5 minutos (e por dispatch manual), o workflow resolve o SHA exato da main de Eleanor.
+- Se o source já estiver em publication-state.json, não faz nada.
+- Se não estiver publicado, exige CI exato verde via scripts/source-gate.sh ci: Update + Brain evaluation/compare no SHA da main.
+- Só depois lê versionName/versionCode diretamente do source SHA validado e grava release-request.json com attempt=1.
+- O commit automático em release-request.json dispara o workflow existente Build signed OTA.
+- O Build signed OTA já valida source/CI, executa regressões, build/lint/testes, assina com chave persistente, verifica APK/certificado, cria/edita release, atualiza manifest/publication-state e publica no canal.
+- Nenhum gate de segurança foi removido; a automação apenas elimina a etapa manual entre main verde e release-request.
+- Commit da automação no Eleanor-ota: 601fd50a71321cb9afd4298a4d0810f1708c4aa7.
+
 FIM DO REGISTRO MESTRE.
