@@ -10,11 +10,11 @@ final class UiSpec {
     final Map<String,List<String>> order=new HashMap<>();
     final Map<String,Set<String>> hidden=new HashMap<>();
     final Map<String,String> labels=new HashMap<>();
-    final int padding,sectionSp,robotPct;
+    final int padding,sectionSp,robotPct; final UiTheme theme;
     static UiSpec defaults(){try{return new UiSpec(new JSONObject("{\"version\":0,\"order\":{\"home\":[\"title\",\"power\",\"settings\",\"summary\",\"ota_status\",\"prompt\",\"run\",\"cancel\",\"response_title\",\"response\"],\"settings\":[\"brain_title\",\"brain_select\",\"gemma4\",\"gemma8\",\"qwen\",\"voice_title\",\"speech_select\",\"vosk\",\"whisper\",\"voice_help\",\"review\",\"filters\",\"barge\",\"barge_help\",\"vision_title\",\"camera_select\",\"face_select\",\"points\",\"ota_title\",\"ota_check\",\"revert\",\"restore\",\"system_title\",\"system_info\"],\"robot\":[\"robot_status\",\"camera_status\",\"face_status\",\"face_metrics\",\"robot_answer\",\"transcript\",\"camera\",\"face\",\"points\",\"speech\",\"hear\",\"automatic\",\"filters\",\"barge\",\"ota_status\",\"power_off\"]},\"hidden\":{\"home\":[],\"settings\":[],\"robot\":[]},\"labels\":{},\"padding_dp\":16,\"section_sp\":19,\"robot_controls_pct\":70}"));}catch(JSONException e){throw new IllegalStateException(e);}}
     UiSpec(JSONObject o)throws JSONException{
-        keys(o,"version","order","hidden","labels","padding_dp","section_sp","robot_controls_pct");
-        int version=integer(o,"version",0,2100000000);padding=integer(o,"padding_dp",8,24);sectionSp=integer(o,"section_sp",16,24);robotPct=integer(o,"robot_controls_pct",45,80);
+        if(!o.has("theme"))o.put("theme",new JSONObject()); keys(o,"version","order","hidden","labels","padding_dp","section_sp","robot_controls_pct","theme");
+        int version=integer(o,"version",0,2100000000);padding=integer(o,"padding_dp",8,24);sectionSp=integer(o,"section_sp",16,24);robotPct=integer(o,"robot_controls_pct",45,80);theme=new UiTheme(o.getJSONObject("theme"));
         JSONObject orders=o.getJSONObject("order"),hide=o.getJSONObject("hidden"),names=o.getJSONObject("labels");
         keys(orders,SCREENS);keys(hide,SCREENS);
         for(int i=0;i<SCREENS.length;i++){
