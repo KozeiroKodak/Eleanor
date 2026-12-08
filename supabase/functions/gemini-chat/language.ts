@@ -9,9 +9,23 @@ export function languageRule(value:string):string{
  if(!tag)throw Error("INVALID_LANGUAGE");
  return "Idioma obrigatório da resposta: "+tag+". Escreva o texto da resposta nesse idioma; preserve nomes, fontes e chaves JSON.";
 }
+export function normalized(q:string):string{
+ return q.normalize("NFD").replace(/\p{M}/gu,"").toLowerCase();
+}
+export function informativeQuestion(q:string):boolean{
+ const s=normalized(q);
+ return /\b(?:como|how to|how do i|how can i|tutorial|passo a passo|passos|guia|o que e|what is|qual e|explique|explain|instructions|instrucoes|para que serve)\b/.test(s);
+}
+export function executionCommand(q:string):boolean{
+ const s=normalized(q);
+ if(/\b(?:neste aparelho|no meu celular|no meu dispositivo|on this device|on my phone|instale agora|execute agora|apague agora|run this|instale isso)\b/.test(s))return true;
+ const imperative=/^(?:(?:por favor|please)[, ]+)?(?:instale|instalar|install|execute|executar|apague|delete|publique|publish|envie|enviar|send|rode|run|borrar|ejecutar)\b/.test(s);
+ if(informativeQuestion(q)&&!imperative)return false;
+ return imperative||/\b(?:install|instalar|instale|execute|executar|delete|apague|publish|publique|publicar|send|envie|enviar|ejecutar|borrar)\b/.test(s);
+}
 export function multilingualPrivate(q:string):boolean{
- const s=q.normalize("NFD").replace(/\p{M}/gu,"").toLowerCase();
- return /\b(?:my|our|password|passcode|secret|credential|credentials|private key|phone number|home address|access key|reminder|schedule|send|install|execute|delete|publish|mi|mis|nuestro|nuestra|contrasena|secreto|credenciales|clave privada|direccion personal|recordatorio|agenda|enviar|instalar|ejecutar|borrar|publicar)\b/u.test(s);
+ const s=normalized(q);
+ return /\b(?:my|our|password|passcode|secret|credential|credentials|private key|phone number|home address|access key|reminder|schedule|mi|mis|nuestro|nuestra|contrasena|secreto|credenciales|clave privada|direccion personal|recordatorio|agenda)\b/u.test(s)||executionCommand(q);
 }
 export function multilingualCurrent(q:string):boolean{
  const s=q.normalize("NFD").replace(/\p{M}/gu,"").toLowerCase();

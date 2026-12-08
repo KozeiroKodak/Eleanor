@@ -13,6 +13,13 @@ public class OnlineModeTest {
         assertEquals("remote",OnlineMode.attempt(()->true,()->true,()->false,()->"remote"));
         assertNull(OnlineMode.attempt(()->true,()->false,()->false,()->{throw new AssertionError("no network/session");}));
         assertNull(OnlineMode.attempt(()->true,()->true,()->false,()->{throw new IOException("timeout/429/503");}));
+        assertEquals(OnlineMode.CONNECTIVITY,OnlineMode.lastError());
+        assertNull(OnlineMode.attempt(()->true,()->true,()->false,()->{throw new IOException("HTTP 401 SESSION_INVALID");}));
+        assertEquals(OnlineMode.AUTH,OnlineMode.lastError());
+        assertNull(OnlineMode.attempt(()->true,()->true,()->false,()->{throw new IOException("HTTP 503 ONLINE_UNAVAILABLE");}));
+        assertEquals(OnlineMode.UPSTREAM,OnlineMode.lastError());
+        assertNull(OnlineMode.attempt(()->true,()->false,()->false,()->"should-not-run"));
+        assertEquals(OnlineMode.CONNECTIVITY,OnlineMode.lastError());
         assertNull(OnlineMode.attempt(()->true,()->true,()->true,()->{throw new AssertionError("cancelled");}));
     }
     @Test public void disablingDiscardsInFlightOutput(){

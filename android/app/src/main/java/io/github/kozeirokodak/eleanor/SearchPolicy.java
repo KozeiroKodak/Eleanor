@@ -4,9 +4,21 @@ final class SearchPolicy {
     private static String clean(String q){return CognitiveTurn.clean(q).replaceFirst("(?iu)^(?:eleanor|eleonor|e leon[oa]r)[,!: ]+(?=(?:pesquise|pesquisa|procure|busque|consulte|pesquisar|buscar)\\b)","").trim();}
     private static String norm(String q){return AnswerRouter.normalize(clean(q));}
     static boolean explicit(String q){return norm(q).matches("^(?:(?:por favor|please)[, ]+)?(?:pesquise|pesquisa|procure|busque|consulte na internet|pesquisar|buscar|search|look up|research|investigate|busca|investiga)\\b.*");}
-    static boolean sensitive(String q){
+    static boolean sensitive(String q){return privacy(q)||executionCommand(q);}
+    static boolean informative(String q){
         String s=norm(q);
-        return s.length()>320||s.matches("(?s).*\\b(?:my|our|password|passcode|secret|credential|credentials|private key|phone number|home address|reminder|schedule|send|install|execute|delete|publish|mi|mis|nuestro|nuestra|contrasena|secreto|credenciales|clave privada|direccion personal|recordatorio|agenda|enviar|instalar|ejecutar|borrar|meu|minha|meus|minhas|nosso|nossa|nossos|nossas|senha|segredo|token|credencial|cpf|cnpj|rg|pix|cartao|chave privada|api key|apikey|access key|endereco residencial|email|e-mail|telefone|me lembrar|lembrete|agende|execute|apague|instale)\\b.*")
+        return s.matches("(?s).*\\b(?:como|how to|how do i|how can i|tutorial|passo a passo|passos|guia|o que e|what is|qual e|explique|explain|instructions|instrucoes|para que serve)\\b.*");
+    }
+    static boolean executionCommand(String q){
+        String s=norm(q);
+        if(s.matches("(?s).*\\b(?:neste aparelho|no meu celular|no meu dispositivo|on this device|on my phone|instale agora|execute agora|apague agora|run this|instale isso)\\b.*"))return true;
+        boolean imperative=s.matches("^(?:(?:por favor|please)[, ]+)?(?:instale|instalar|install|execute|executar|apague|delete|publique|publish|envie|enviar|send|rode|run|borrar|ejecutar)\\b.*");
+        if(informative(q)&&!imperative)return false;
+        return imperative||s.matches("(?s).*\\b(?:install|instalar|instale|execute|executar|delete|apague|publish|publique|publicar|send|envie|enviar|ejecutar|borrar)\\b.*");
+    }
+    static boolean privacy(String q){
+        String s=norm(q);
+        return s.length()>320||s.matches("(?s).*\\b(?:my|our|password|passcode|secret|credential|credentials|private key|phone number|home address|reminder|schedule|mi|mis|nuestro|nuestra|contrasena|secreto|credenciales|clave privada|direccion personal|recordatorio|agenda|meu|minha|meus|minhas|nosso|nossa|nossos|nossas|senha|segredo|token|credencial|cpf|cnpj|rg|pix|cartao|chave privada|api key|apikey|access key|endereco residencial|email|e-mail|telefone|me lembrar|lembrete|agende)\\b.*")
             ||s.contains("@")||s.contains("://")||s.matches("(?s).*\\d{6,}.*")||s.matches("(?s).*(?:sk-|sb_secret_|ghp_|aiza|eyj)[A-Za-z0-9_-]{8,}.*");
     }
     static boolean weather(String q){
@@ -39,7 +51,7 @@ final class SearchPolicy {
     static boolean generalRemote(String q){
         String s=norm(q);
         return !sensitive(q)&&s.length()>=3&&!explicit(q)&&!live(q)&&!CognitiveTurn.followup(q)
-            &&!s.matches("(?s).*\\b(?:ontem|esta semana|preco|quanto custa|quanto vale|presidente|governador|prefeito|clima|temperatura|chuva|chover|chovendo|umidade|vento|sol|frio|calor|executar|envie|enviar|publique|publicar|compre|comprar|altere|alterar|ligue|desligue|acesse|acessar|abra|abrir|cancele|delete|deletar|remova|remover|access key)\\b.*");
+            &&(informative(q)||!s.matches("(?s).*\\b(?:ontem|esta semana|preco|quanto custa|quanto vale|presidente|governador|prefeito|clima|temperatura|chuva|chover|chovendo|umidade|vento|sol|frio|calor|executar|envie|enviar|publique|publicar|compre|comprar|altere|alterar|ligue|desligue|acesse|acessar|abra|abrir|cancele|delete|deletar|remova|remover|access key)\\b.*"));
     }
     static String topic(String q){
         String x=query(q).replaceFirst("(?iu)^(?:o que (?:é|e|são|sao)|quem (?:é|e|foi)|defina|explique|qual (?:é|e) (?:a|o))\\s+","").replaceAll("[?!.]+$","").trim();
