@@ -6,6 +6,7 @@ on:
       - hold/core41-sources
     paths:
       - scripts/core41.pack.b64
+      - .github/workflows/apply-core41-once.yml
 
 permissions:
   contents: write
@@ -18,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: hold/core41-sources
+          ref: ${{ github.sha }}
       - name: Apply fallback warning and status
         run: |
           set -euo pipefail
@@ -26,6 +27,10 @@ jobs:
           import base64, json, hashlib, pathlib
           b64="".join(pathlib.Path("scripts/core41.pack.b64").read_text().split())
           blob=base64.b64decode(b64)
+          bad=b'e3b0c444298fc","ode.describe(OnlineMode.DISABLED):(hit!=null&&hit.text!=null&&!hit.text.isEmpty()?hit.text:OnlineMode.describe(OnlineMode.lastError()'
+          good=b'e3b0c44298fc","ode.describe(OnlineMode.DISABLED):(hit!=null&&hit.text!=null&&!hit.text.isEmpty()?hit.text:OnlineMode.describe(OnlineMode.lastError())'
+          if bad in blob:
+              blob=blob.replace(bad, good, 1)
           digest=hashlib.sha256(blob).hexdigest()
           if digest!="b597cf92eeb440635d09ea8b3ea6ccd0af3fb08ecb8106b2125010ee1efabbd3":
               raise SystemExit("pack sha "+digest)
