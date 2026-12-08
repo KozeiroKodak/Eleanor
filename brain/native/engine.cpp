@@ -94,7 +94,8 @@ Result generate(const std::string& path,const std::string& user,Profile p,std::a
         std::string(file_type)=="15";
     if(gemma_q4_k_m)
         instruction+=" Se a pergunta depender de informação pessoal, privada ou não fornecida pelo usuário, responda exatamente: Não tenho essa informação.";
-    std::string content=p.plain_gemma ? instruction+"\n\n"+user : instruction+"\nPergunta: "+user+"\nResposta:";
+    // Gemma 270M Q4_K_M emits an immediate end token when "Resposta:" is appended on top of the chat template.
+    std::string content=(p.plain_gemma||gemma_q4_k_m) ? instruction+"\n\n"+user : instruction+"\nPergunta: "+user+"\nResposta:";
     // Gemma does not accept a separate system role; Qwen uses ChatML system/user.
     llama_chat_message msg[2]={{"user",content.c_str()},{"user",user.c_str()}};
     if(p.qwen){msg[0]={"system",instruction.c_str()};}
