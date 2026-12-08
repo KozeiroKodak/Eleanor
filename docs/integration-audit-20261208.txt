@@ -1,0 +1,212 @@
+ELEONOR — AUDITORIA ESTÁTICA DE test.rar / MTP-067
+Data de fechamento documental: 08/12/2026
+
+RESULTADO
+O arquivo contém uma extração do aplicativo Perplexity Android 2.103.0,
+versionCode 260673, pacote ai.perplexity.app.android. Não contém o código
+fonte da Eleanor. A análise ampliou o levantamento anterior, que se baseava
+somente no CSV. Foram encontrados contratos internos REST/SSE, GraphQL,
+serviços de autenticação, multimodal nativo e dois destinos WebSocket
+públicos para voz: Gemini Live e Soniox STT.
+
+Os motores de geração textual utilizáveis pela Eleonor online já estão
+integrados no core39: OpenRouter, Gemini, Groq e Perplexity Agent API pública
+com opt-in de custos. Não foi identificado neste arquivo outro contrato
+direto de geração textual pública que exija um novo adaptador. Não houve
+alteração de runtime, versão, r24, ACBE, memória, voz ou visão nesta rodada.
+
+Gemini Live e Soniox STT foram identificados e documentados, mas NÃO foram
+implementados como novos transportes de áudio. São integrações de voz,
+distintas do envio de uma pergunta textual isolada já autorizado pelo
+recurso Eleonor online. Exigem credenciais próprias, consentimento de áudio,
+controle de sessão e novos adaptadores Android. O recurso atual não passa
+a enviar microfone/câmera só porque essas rotas foram encontradas.
+
+COBERTURA E PROVENIÊNCIA
+- Anexo recuperado da referência da conversa: o caminho /mnt/data/test.rar
+  não existe neste host Windows. Uma cópia foi preservada em work/test.rar.
+- RAR: 216.735.853 bytes; SHA256:
+  fe061a9932d1d9fd6d40254e7079adadd467a5aabd7b40df6c253cda37f608a7
+- Extração: 40.505 arquivos, 625.117.308 bytes; 1.374 diretórios no RAR.
+- Inclui input/original.apk (156.922.061 bytes), framework/1.apk,
+  decoded/{manifesto,assets,recursos,cinco árvores smali,bibliotecas nativas},
+  api-finder/{apis.csv,apis.json}, session.log e session.properties.
+- Todos os arquivos foram lidos e receberam SHA256. Também foram abertos
+  como dados 2.643 membros de ZIP/APK internos. Zero erros de leitura.
+- 11.460 ocorrências de URL/rota candidata; 372 URLs sanitizadas distintas
+  e 237 rotas candidatas no primeiro detector. São candidatos, não 372 APIs
+  operacionais. Bibliotecas incluem exemplos, documentação e strings
+  concatenadas; caminhos de arquivos também podem parecer rotas.
+- O exame separado de smali registrou 330 ocorrências de caminhos, 62 de
+  hosts, 220 de nomes de cabeçalhos e 220 declarações de rotas em anotações.
+- O inventário e os catálogos CSV/JSON acompanham este relatório.
+- Esta é análise estática de todos os bytes disponíveis e revisão dirigida
+  de rede/autenticação; não é prova de todos os fluxos executáveis. Código
+  ofuscado, configuração remota e strings montadas em runtime limitam a
+  reconstrução. Não foi executado o aplicativo nem sondado serviço interno.
+
+HOSTS E CONFIGURAÇÃO INTERNA
+decoded/smali/no2.smali fornece www.perplexity.ai, attest.perplexity.ai,
+suggest.perplexity.ai e construção de URL HTTPS. oo2.smali e lv5.smali
+também referenciam enterprise, experimental, inhouse, sandbox, staging,
+testing e beta.perplexity.ai. Há reconhecimento do sufixo
+.preview.i.perplexity.ai. Esses nomes são evidência do cliente; não provam
+que cada ambiente esteja ativo, acessível ou autorizado para a Eleanor.
+r2cdn.perplexity.ai hospeda ícones de marcas, não credenciais nem contratos
+de geração dos fornecedores representados por esses ícones.
+
+ROTAS REST E GRAPHQL
+As 220 declarações anotadas têm classe, arquivo, linha e tipo em
+annotation-evidence.csv. O despachante decoded/smali/kla.smali confirma:
+Lrf9;=GET (86), Lnvf;=POST (105), Lovf;=PUT (7), Livf;=PATCH (8),
+Lho6;=DELETE (14). Não se inferiu o verbo apenas pelo nome da rota.
+
+Famílias encontradas:
+- /rest/models/config/v2 e /rest/models/modes: configuração do catálogo.
+- rest/sse/perplexity_ask, reconnect, audio/perplexity_ask,
+  audio/text_to_speech e audio/voice_over: resposta e áudio em streaming.
+- /rest/realtime/v2/session, /rest/realtime/create-entry e execute-tools:
+  sessão e ferramentas. Classe aii.smali recebe Authorization/Content-Type.
+- /rest/realtime/v1/transcription/{gemini,soniox}-api-key:
+  interface s6q.smali. São rotas do backend Perplexity que distribuem
+  autorização do próprio serviço; não são uma fonte de chaves para Eleanor.
+- /rest/auth/exchange, rest/auth/exchange_perplexity_jwt e
+  /rest/auth/refresh_perplexity_jwt: troca/renovação, interface pw1.smali.
+- /api/auth/signin-email, signin-otp, callback/email, phone-verification/*,
+  totp/status, enroll, verify, disable e mobile-challenge-verify:
+  gw1, rsf, lv5, idg, x4q e c4q.smali.
+- /api/v1/google/nonce e verify (ns1.smali), além de SSO enterprise.
+- /api/graphql/MobileAutomationsDashboardList/{hash},
+  /api/graphql/MobileTeammates/{hash} e
+  api/graphql/sse/MobileThreadContext/{hash}: operações persistidas;
+  os hashes identificam consultas, não autorização.
+- /rest/computer/tasks/*/display/{session,status,webrtc/offer,control/*}:
+  sessão de exibição e controle; não integrar sem autorização desse serviço.
+- /rest/{assets,uploads,file-repository,collections,spaces,thread,memories,
+  automations,plugins,skills,connections,connectors,connector-service,
+  sources,billing,pricing-plans,notifications,discover,metrics}:
+  operações do produto, compartilhamento, cobrança e telemetria.
+- /assistant/{ask,cancel,launch,update,audio,speech,speech-opus,open_app,
+  installed_apps,account/status,media_control}: comandos/transportes do app;
+  presença de rota não autoriza executar ações nem reutilizar sua sessão.
+
+TRANSPORTES, CLASSES E BIBLIOTECAS
+- m3o.smali, método a: une base e caminho, aceita Authorization e define
+  Accept:text/event-stream quando ausente; cliente SSE assíncrono.
+- su0.smali contém os caminhos de perguntas SSE; th3/o3o os caminhos TTS.
+- no2/oo2: seleção de hosts; no2 também registra X-App-Version,
+  X-Client-Version e X-Client-Name. Não foram copiados cabeçalhos para
+  imitar a identidade do app no gateway Eleanor.
+- OkHttp, Retrofit ofuscado, primitivas java.net/javax.net/android.net,
+  Kotlin coroutines e serialização JSON presentes.
+- UniFFI multimodal: FfiVoiceSessionInterface, FfiAuthTokenProvider,
+  FfiVoiceSessionError, FfiSpeechRecognitionError e FfiSpeechSynthesisError;
+  existem erros específicos de autenticação/rede e eventos incrementais.
+- libmultimodal_uniffi.so (arm64-v8a): transporte multimodal Rust, bindings
+  e rotas adicionais. libjingle_peerconnection_so.so e classes org.webrtc:
+  WebRTC, SDP/ICE e mídia. Isso não demonstra um servidor WebRTC público.
+- libaic.so/ai-coustics: áudio; ONNX Runtime e modelos hey_perplexity:
+  inferência/wake word local. Não são credenciais de LLM.
+- Firebase (instalações, notificações, Remote Config, métricas/Crashlytics),
+  Google/OAuth, RevenueCat (assinaturas), Mapbox (mapas), Singular
+  (atribuição), Eppo (configuração/experimentos), Spotify Auth e Decagon
+  (suporte) aparecem. Não foram confundidos com motores de raciocínio.
+- Não foram confirmados stubs gRPC pelos detectores usados; isso não prova
+  ausência universal desse protocolo.
+- network_security_config.xml limita as exceções de tráfego claro listadas
+  a hosts de certificados/CRL; não foi transplantada essa configuração.
+
+ACHADOS NATIVOS QUE O CSV NÃO ESGOTA
+libmultimodal_uniffi.so contém literalmente:
+1) wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContent
+   offset decimal 1.230.833: Gemini Live, contrato público de áudio/vídeo/texto.
+2) wss://stt-rt.soniox.com/transcribe-websocket
+   offset 1.208.650; também tsn.smali:350, PCM s16le/16 kHz e modelo stt-rt-v4.
+   É transcrição, não geração textual de respostas. O modelo embutido não
+   deve ser tomado como recomendação atual do fornecedor.
+3) /rest/multimodal/relay/v1/session, /rest/multimodal/sdk/config,
+   /rest/multimodal/vision/context/v1/process,
+   /rest/multimodal/openai/live/v1/session, /rest/realtime/v4/session,
+   /rest/realtime/v2/gemini/ephemeral-key e
+   /rest/realtime/v1/ai-coustics/token: referências internas do cliente.
+   Algumas strings nativas são contíguas sem delimitador; native-evidence.csv
+   preserva candidatos e offsets. Rotas adjacentes foram separadas aqui por
+   marcadores literais; não se declarou um payload/contrato completo.
+
+AUTENTICAÇÃO E SEGREDOS
+Há Authorization/Bearer, Cookie/Set-Cookie, campos access_token,
+refresh_token/id_token, OAuth/SSO, OTP/TOTP, JWT exchange/refresh e attestation.
+As contagens automáticas são de marcadores, não de credenciais válidas.
+Nenhuma credencial extraída foi exibida, testada, instalada ou reutilizada.
+URLs exportadas não incluem userinfo, valores de query nem fragmentos;
+material de caminho de alta entropia é redigido no catálogo principal.
+Não se desativou autenticação, validação de sessão, RLS ou attestation.
+Não se tentou extrair chaves através das rotas de emissão internas.
+
+DECISÃO DE IMPLEMENTAÇÃO NA ELEANOR
+O delta sincronizado de GitHub/Supabase já contém a PR45/core39, gateway v15
+ACTIVE com verify_jwt=true e os adaptadores públicos necessários para texto:
+- OpenRouter: /api/v1/chat/completions, chave própria no servidor, habilitação
+  explícita e modelos gratuitos restritos.
+- Gemini: generateContent do Google, chave própria no servidor.
+- Groq: /openai/v1/chat/completions, chave própria e habilitação no servidor.
+- Perplexity: POST https://api.perplexity.ai/v1/agent, chave/modelo próprios,
+  flag explícita de custos; fora da seleção automática. A documentação
+  pública confirmou o contrato; não usa os endpoints internos deste RAR.
+Automático: OpenRouter -> Gemini -> Groq -> local. Escolha manual: fornecedor
+selecionado -> local. Sessão ausente, erro, quota ou indisponibilidade mantêm
+o fallback existente. Configuração de sessão não comprova geração bem-sucedida.
+
+Não adicionar um segundo adaptador Gemini só por encontrar o transporte
+Live. Não transformar Soniox STT/ai-coustics em LLMs. Não reimplementar os
+serviços Perplexity de sessão, cobrança, memória, ferramentas ou controle
+remoto. Os novos transportes de voz permanecem DOCUMENTADOS, NÃO IMPLEMENTADOS;
+não há alegação de cobertura funcional desses transportes na Eleanor.
+Não era necessário novo módulo OTA nem APK para documentar esses resultados.
+
+OFF continua local para geração, pesquisa, audição remota e polling OTA
+automático. Operações manuais de conectores/OTA são ações explícitas
+independentes do modo de conversa, conforme contrato existente; OFF não
+equivale a desligar a interface de rede do Android. ON não autoriza exportar
+memória aprendida, histórico, câmera ou microfone para um LLM. As proteções
+de evidência/ACBE e o pipeline de voz/visão não foram alterados.
+
+VALIDAÇÃO DESTA RODADA
+- 88 testes host passaram no PC. A primeira execução sofreu diferença de
+  encoding/CRLF do checkout Windows; UTF-8 e bytes originais da fixture r24
+  restauraram a execução, sem alteração do conteúdo versionado.
+- Nenhum build APK foi necessário por ausência de alteração de runtime.
+- Gates do source bd9ec5e foram consultados: foundation/classify/compare
+  success; android-pr é skipped no push, distinto dos gates PR45 anteriores.
+- Release v0.1.37-alpha não draft e asset uploaded; manifesto available;
+  publication-state aponta bd9ec5e1ec11a918a6c8e3501cd51cbf5c53d200.
+- APK da publicação anterior, já recuperado no PC, revalidado: 136.955.695
+  bytes, SHA256 8b394cabbd6312712ea9253b181edfa3a05a3bf08069ce669c61a0e55dc18d82;
+  confere com digest atual do release e manifesto. Assinatura v3 válida,
+  certificado cd2d0e5e5583a364d34d5450bfa86a4bd954a5a9122604c1876005b81cb13a36.
+- Isso confirma a publicação existente; não houve nova publicação nesta
+  rodada. Não houve login de proprietário, geração real autenticada,
+  instalação ou teste físico. Não foram solicitadas nem recuperadas
+  credenciais de terceiros para simular esse resultado.
+
+REFERÊNCIAS PÚBLICAS CONSULTADAS
+https://docs.perplexity.ai/docs/agent-api/openai-compatibility
+https://docs.perplexity.ai/docs/agent-api/migrate-from-sonar/overview
+https://aistudio.google.com/docs/live-api
+https://docs.soniox.com/api-reference/stt/websocket-api
+https://docs.soniox.com/authentication/websocket-authentication
+https://supabase.com/docs/guides/functions/auth-headers
+https://github.com/KozeiroKodak/Eleanor/pull/45
+https://github.com/KozeiroKodak/Eleanor-ota/releases/tag/v0.1.37-alpha
+
+ARQUIVOS DE EVIDÊNCIA
+archive-inventory.json: lista completa e hashes, inclusive membros internos.
+audit-summary.json: contagens, hash do RAR e cobertura de detectores.
+integration-findings.csv: ocorrências sanitizadas com origem/linha.
+endpoint-index.csv: URLs candidatas únicas, incluindo exemplos/ruído.
+annotation-evidence.csv: contratos REST anotados com localização e tipo.
+route-evidence.csv: caminhos candidatos; inclui caminhos locais, não só APIs.
+host-evidence.csv: literais candidatos a host; inclui serviços e identificadores.
+header-evidence.csv: nomes de cabeçalhos, sem valores.
+native-evidence.csv: literais/candidatos nativos com offset.
+sdk-evidence.json: arquivos de evidência por família de biblioteca.
