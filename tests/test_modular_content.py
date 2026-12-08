@@ -20,7 +20,7 @@ class ContentTests(unittest.TestCase):
         with self.assertRaises(ValueError):m["upgrade"](self.data,d)
         d["modules"]["eyes"]["version"]+=1;m["upgrade"](self.data,d)
     def contracted(self):
-        d=copy.deepcopy(self.data);d["schema"]=2;d["revision"]+=1;d["min_core"]=36;d["modules"]["brain"]["version"]+=1;d["modules"]["brain"]["prompt"]+=" Seja segura."
+        d=copy.deepcopy(self.data);d["schema"]=2;d["revision"]+=1;d["min_core"]=max(36,d["min_core"]);d["modules"]["brain"]["version"]+=1;d["modules"]["brain"]["prompt"]+=" Seja segura."
         entries={name:{"sha256":m["module_hash"](value),"depends":{}} for name,value in d["modules"].items()}
         d["contract"]={"issued_at_epoch":1700000000000,"expires_at_epoch":1700000060000,"base_revision":self.data["revision"],"modules":entries};return d
     def test_declarative_contract_hash_dependency_and_base(self):
@@ -79,7 +79,7 @@ class ContentTests(unittest.TestCase):
     def test_speech_lab_ui_requires_core_31(self):
         d=copy.deepcopy(self.data);d["min_core"]=30
         with self.assertRaises(ValueError):m["validate"](d)
-        old=copy.deepcopy(self.data);old["modules"]["ui"]["version"]=4;old["modules"]["ui"]["order"]["settings"].remove("speech_lab");old["modules"]["ui"]["order"]["settings"].remove("learnings");old["modules"]["ui"]["labels"].pop("learnings",None);old["min_core"]=30
+        old=copy.deepcopy(self.data);old["modules"]["ui"]["version"]=4;old["modules"]["ui"]["order"]["settings"].remove("speech_lab");old["modules"]["ui"]["order"]["settings"].remove("learnings");old["modules"]["ui"]["labels"].pop("learnings",None);old["min_core"]=30;old["modules"]["ui"].pop("groups");old["modules"]["ui"].pop("theme")
         m["validate"](old)
 
     def test_runtime_safety(self):
@@ -92,6 +92,7 @@ class ContentTests(unittest.TestCase):
     def test_brain_rollback_monotonic(self):
         d=copy.deepcopy(self.data);d["revision"]=6;d["min_core"]=13;d["modules"]["ui"]["version"]=1;d["modules"]["ui"]["order"]["settings"].remove("connectors");d["modules"]["ui"]["order"]["settings"].remove("plugins");d["modules"]["ui"]["order"]["settings"].remove("model_import");d["modules"]["ui"]["order"]["settings"].remove("speech_lab");d["modules"]["ui"]["order"]["settings"].remove("learnings");d["modules"]["ui"]["labels"].pop("learnings",None);d["modules"].pop("integrations");d["modules"].pop("catalog")
         d["modules"]["brain"]={"version":3,"prompt":"Responda em português brasileiro, com clareza e naturalidade. Entenda a intenção mesmo em fala informal. Use seu conhecimento para responder; explique ou dê um exemplo quando útil. Se faltar um detalhe, responda o que puder e peça apenas o necessário. Quando não houver base, diga o limite. Não invente fatos ou acesso à internet. Só se apresente se perguntarem."}
+        d["modules"]["ui"].pop("groups");d["modules"]["ui"].pop("theme")
         self.legacy_vision(d)
         m["upgrade"](d,self.data)
         self.assertGreaterEqual(self.data["min_core"],d["min_core"])
@@ -108,6 +109,7 @@ class ContentTests(unittest.TestCase):
 
     def test_connectors_ui_compatibility(self):
         old=copy.deepcopy(self.data);old["revision"]=8;old["min_core"]=14;old["modules"]["ui"]["version"]=1;old["modules"]["ui"]["order"]["settings"].remove("connectors");old["modules"]["ui"]["order"]["settings"].remove("plugins");old["modules"]["ui"]["order"]["settings"].remove("model_import");old["modules"]["ui"]["order"]["settings"].remove("speech_lab");old["modules"]["ui"]["order"]["settings"].remove("learnings");old["modules"]["ui"]["labels"].pop("learnings",None);old["modules"].pop("integrations");old["modules"].pop("catalog")
+        old["modules"]["ui"].pop("groups");old["modules"]["ui"].pop("theme")
         self.legacy_vision(old)
         m["upgrade"](old,self.data)
         d=copy.deepcopy(self.data);d["min_core"]=14
@@ -187,3 +189,15 @@ class ContentTests(unittest.TestCase):
         with self.assertRaises(ValueError):m["validate"](d)
         d["min_core"]=27;d["modules"]["runtime"]["session"]["reserve_mib"]=0
         with self.assertRaises(ValueError):m["validate"](d)
+
+    def test_grouped_ui_requires_core_and_complete_unique_controls(self):
+        d=copy.deepcopy(self.data);d["min_core"]=41
+        with self.assertRaises(ValueError):m["validate"](d)
+        for mode in ("missing","duplicate","unknown"):
+            d=copy.deepcopy(self.data);ids=d["modules"]["ui"]["groups"][0]["ids"]
+            if mode=="missing":ids.pop()
+            elif mode=="duplicate":ids.append(ids[0])
+            else:ids[0]="execute"
+            with self.assertRaises(ValueError):m["validate"](d)
+        d=copy.deepcopy(self.data);d["revision"]+=1;d["modules"]["ui"]["version"]+=1
+        d["modules"]["ui"]["groups"].reverse();m["upgrade"](self.data,d)

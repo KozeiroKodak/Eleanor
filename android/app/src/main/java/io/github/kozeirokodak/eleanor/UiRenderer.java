@@ -20,6 +20,10 @@ final class UiRenderer {
     }
     void apply(UiSpec spec){
         if(views.isEmpty())return;
+        if("settings".equals(screen)){
+        parent.removeAllViews();
+        for(View v:views.values()){if(v.getParent() instanceof android.view.ViewGroup)((android.view.ViewGroup)v.getParent()).removeView(v);parent.addView(v);}
+        }
         List<String> order=spec.order.get(screen);
         for(int i=0;i<order.size();i++){
             View v=views.get(order.get(i));
@@ -35,6 +39,18 @@ final class UiRenderer {
             int pad=Math.round(spec.padding*parent.getResources().getDisplayMetrics().density);
             parent.setPadding(pad,"settings".equals(screen)?0:pad,pad,pad);
             for(String id:views.keySet())if(id.endsWith("_title")&&views.get(id) instanceof TextView)((TextView)views.get(id)).setTextSize(spec.sectionSp);
+        }
+        if("settings".equals(screen)&&!spec.groups.isEmpty())renderGroups(spec);
+    }
+    private void renderGroups(UiSpec spec){
+        parent.removeAllViews();
+        for(UiSpec.Group group:spec.groups){
+            LinearLayout panel=new LinearLayout(parent.getContext());panel.setOrientation(LinearLayout.VERTICAL);
+            Button card=new Button(parent.getContext());card.setAllCaps(false);card.setText(group.title+"  ›\\n"+group.description);card.setTextSize(16);card.setGravity(android.view.Gravity.CENTER_VERTICAL|android.view.Gravity.START);card.setPadding(20,12,20,12);card.setMinHeight(Math.round(72*parent.getResources().getDisplayMetrics().density));
+            parent.addView(card,new LinearLayout.LayoutParams(-1,-2));parent.addView(panel,new LinearLayout.LayoutParams(-1,-2));
+            for(String id:group.ids){View v=views.get(id);panel.addView(v);}
+            panel.setVisibility(View.GONE);card.setOnClickListener(v->panel.setVisibility(panel.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE));
+            UiTheme.applyTree(card,spec.theme);
         }
     }
 }

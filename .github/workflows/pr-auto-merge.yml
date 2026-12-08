@@ -6,7 +6,7 @@ on:
     types: [completed]
 
 permissions:
-  contents: read
+  contents: write
   pull-requests: write
   actions: read
 
@@ -40,7 +40,8 @@ jobs:
           [[ "$current" == "$SOURCE_SHA" ]] || { echo "Stale workflow result; head moved"; exit 0; }
 
           gh api "repos/$GH_REPO/commits/$SOURCE_SHA/check-runs?per_page=100" > /tmp/checks.json
-          python3 - <<'PY'
+          status=0
+          python3 - <<'PY' || status=$?
           import json,sys
           checks=json.load(open('/tmp/checks.json'))['check_runs']
           by={}
@@ -50,18 +51,17 @@ jobs:
           required=('foundation','android-pr','classify')
           for name in required:
               rows=by.get(name,[])
-              if not rows or not any(r.get('status')=='completed' and r.get('conclusion')=='success' for r in rows):
+              if not rows or not all(r.get('status')=='completed' and r.get('conclusion')=='success' for r in rows):
                   print(f'WAIT {name}')
                   sys.exit(2)
 
           compare=by.get('compare',[])
-          if compare and not any(r.get('status')=='completed' and r.get('conclusion') in ('success','skipped') for r in compare):
+          if not compare or not all(r.get('status')=='completed' and r.get('conclusion') in ('success','skipped') for r in compare):
               print('WAIT compare')
               sys.exit(2)
           PY
-          status=$?
           [[ "$status" -eq 0 ]] || { [[ "$status" -eq 2 ]] && exit 0; exit "$status"; }
 
           # Auto-merge never bypasses branch protection or required checks.
-          gh pr merge "$pr" --repo "$GH_REPO" --auto --squash
+          gh pr merge "$pr" --repo "$GH_REPO" --auto --squash --match-head-commit "$SOURCE_SHA"
           echo "Auto-merge armed for PR #$pr at $SOURCE_SHA"

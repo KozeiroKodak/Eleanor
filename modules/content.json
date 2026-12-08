@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "revision": 24,
-  "min_core": 34,
+  "revision": 25,
+  "min_core": 42,
   "modules": {
     "brain": {
       "version": 7,
@@ -103,7 +103,7 @@
       ]
     },
     "ui": {
-      "version": 6,
+      "version": 7,
       "order": {
         "home": [
           "title",
@@ -178,7 +178,97 @@
       },
       "padding_dp": 16,
       "section_sp": 19,
-      "robot_controls_pct": 70
+      "robot_controls_pct": 70,
+      "theme": {
+        "background": "#101113",
+        "surface": "#202226",
+        "text": "#F2F2F2",
+        "muted": "#BDBDBD",
+        "accent": "#DDDDDD",
+        "button_text": "#FFFFFF",
+        "radius_dp": 16,
+        "button_height_dp": 56,
+        "gap_dp": 10
+      },
+      "groups": [
+        {
+          "title": "Motores de IA",
+          "description": "Modelos locais e desempenho",
+          "ids": [
+            "brain_title",
+            "brain_select",
+            "gemma4",
+            "gemma8",
+            "qwen",
+            "model_import"
+          ]
+        },
+        {
+          "title": "Plugins e pesquisa",
+          "description": "Provedores online e APIs",
+          "ids": [
+            "plugins"
+          ]
+        },
+        {
+          "title": "Memória e aprendizado",
+          "description": "Conhecimento e registros",
+          "ids": [
+            "learnings"
+          ]
+        },
+        {
+          "title": "Voz e audição",
+          "description": "Reconhecimento, síntese e filtros",
+          "ids": [
+            "voice_title",
+            "speech_select",
+            "vosk",
+            "whisper",
+            "speech_lab",
+            "voice_help",
+            "review",
+            "filters",
+            "barge",
+            "barge_help"
+          ]
+        },
+        {
+          "title": "Visão e expressões",
+          "description": "Câmeras, olhos e sensores",
+          "ids": [
+            "vision_title",
+            "camera_select",
+            "face_select",
+            "points"
+          ]
+        },
+        {
+          "title": "Integrações",
+          "description": "Conectores e serviços",
+          "ids": [
+            "connectors"
+          ]
+        },
+        {
+          "title": "Atualizações OTA",
+          "description": "Versões e recuperação",
+          "ids": [
+            "ota_title",
+            "ota_check",
+            "revert",
+            "restore"
+          ]
+        },
+        {
+          "title": "Informações do sistema",
+          "description": "Diagnóstico e segurança",
+          "ids": [
+            "system_title",
+            "system_info"
+          ]
+        }
+      ]
     },
     "runtime": {
       "version": 2,
