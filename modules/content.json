@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "revision": 26,
-  "min_core": 42,
+  "min_core": 43,
   "modules": {
     "brain": {
       "version": 7,
