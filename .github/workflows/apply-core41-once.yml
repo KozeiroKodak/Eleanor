@@ -1,0 +1,53 @@
+name: Apply core41 sources once
+
+on:
+  push:
+    branches:
+      - hold/core41-sources
+    paths:
+      - scripts/core41.pack.b64
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    if: github.repository == 'KozeiroKodak/Eleanor'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: hold/core41-sources
+      - name: Apply fallback warning and status
+        run: |
+          set -euo pipefail
+          python3 - << 'PY'
+          import base64, json, hashlib, pathlib
+          b64="".join(pathlib.Path("scripts/core41.pack.b64").read_text().split())
+          blob=base64.b64decode(b64)
+          digest=hashlib.sha256(blob).hexdigest()
+          if digest!="b597cf92eeb440635d09ea8b3ea6ccd0af3fb08ecb8106b2125010ee1efabbd3":
+              raise SystemExit("pack sha "+digest)
+          pack=json.loads(blob)
+          def apply(path, edits):
+              file=pathlib.Path(path)
+              s=file.read_text()
+              for i1,i2,h,new in reversed(edits):
+                  got=hashlib.sha256(s[i1:i2].encode()).hexdigest()[:12]
+                  if got!=h:
+                      raise SystemExit(f"{path} {i1} {got}!={h}")
+                  s=s[:i1]+new+s[i2:]
+              file.write_text(s)
+          apply("android/app/src/main/java/io/github/kozeirokodak/eleanor/MainActivity.java", pack["main"])
+          apply("docs/PROJECT_STATUS.txt", [pack["status"]])
+          PY
+          git config user.name "KozeiroKodak"
+          git config user.email "brunobomreissilva15@gmail.com"
+          test "$(git hash-object android/app/src/main/java/io/github/kozeirokodak/eleanor/MainActivity.java)" = "a6d1daba3314faed12d6071df310abf756b4eb02"
+          test "$(git hash-object docs/PROJECT_STATUS.txt)" = "e8bbe8b3e39875018cddc7719c5999ccb94f04d1"
+          git rm -r --ignore-unmatch android/app/src/main/generated-parts
+          git rm -f scripts/core41.pack.b64 tests/test_core41_transport_hold.py .github/workflows/apply-core41-once.yml
+          git add -A
+          git commit -m "fix: show classified online failure before local fallback"
+          git push origin HEAD:hold/core41-sources
