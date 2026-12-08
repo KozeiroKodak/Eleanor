@@ -408,6 +408,6 @@ OTA Express:
 - Sem delta de runtime, APK, módulos/r24, ACBE ou memória. OFF preserva bloqueio de geração/pesquisa/audição remotas e polling automático; operações manuais de conectores/OTA continuam explícitas conforme contrato existente.
 - 88 testes host passaram no PC com UTF-8 e fixture r24 nos bytes Git originais; nenhuma recompilação necessária para documentação. Publicação existente core39 reconsultada: release não draft, manifesto available, publication-state bd9ec5e, APK com tamanho/SHA256/certificado compatíveis e assinatura v3 revalidada. Não houve publicação nova, geração real autenticada, instalação ou teste físico.
 - Relatório integral: docs/integration-audit-20261208.txt. Rotas com origem/linha: docs/integration-audit-20261208-routes.csv. Inventário completo e demais catálogos sanitizados entregues com o relatório.
-- Checkpoint documental em branch/PR: gates e integração em andamento. Persistir resultado final MTP-067 em timeline append-only; não modificar checkpoints anteriores.
+- PR #46 INTEGRADA em 6cb83bdb4897b0c2971b69cd009645fb017fefae. Head 19123e0: foundation/android-pr/classify SUCCESS; compare SKIPPED por documentação sem mudança cerebral. Supabase MTP-067 persistido em timeline id189, leitura de retorno conferida. Checkpoint final documental; nenhuma publicação nova ou validação física alegada.
 
 FIM DO REGISTRO MESTRE.
