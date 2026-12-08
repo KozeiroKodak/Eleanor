@@ -111,13 +111,27 @@ def validate_catalog(c):
                 require(x["family"] in ("gemma3","qwen2"),"unsupported family");integer(x,"max_bytes",1000000,1200000000 if x["family"]=="qwen2" else 350000000)
             else:
                 integer(x,"max_mib",1,210);integer(x,"min_ram_mib",950,2048)
+def validate_api_import(a):
+    keys(a,"version","max_entries","schemas");integer(a,"version",1,2100000000);integer(a,"max_entries",1,2000)
+    require(type(a["schemas"]) is list and 1<=len(a["schemas"])<=24,"invalid api_import schemas")
+    ids=set()
+    for s in a["schemas"]:
+        keys(s,"id","required","name_column","endpoint_column","method_column","format","auth","auth_header","response_path","append_host","skip_invalid")
+        for k,lo,hi in (("id",1,40),("name_column",1,64),("endpoint_column",1,64),("format",1,32),("auth",1,32),("auth_header",1,64),("response_path",1,128)): string(s,k,lo,hi)
+        require(re.fullmatch("[a-z][a-z0-9_]{0,39}",s["id"]) and s["id"] not in ids,"invalid api_import id");ids.add(s["id"])
+        require(type(s["method_column"]) is str and len(s["method_column"])<=64,"invalid method_column")
+        require(type(s["append_host"]) is bool and type(s["skip_invalid"]) is bool,"invalid api_import flags")
+        r=s["required"];require(type(r) is list and 2<=len(r)<=12 and all(type(x) is str and x.strip()==x and x for x in r) and len(set(r))==len(r),"invalid required headers")
+        require(s["endpoint_column"].lower() in {x.lower() for x in r},"endpoint column must be required")
+        require(not any(x.lower() in {"key","api_key","token","password","secret","senha"} for x in r),"credentials forbidden in api_import")
+
 def validate(d):
     require(type(d) is dict and d.get("schema") in (1,2),"invalid schema")
     keys(d,"schema","revision","min_core","modules",*(("contract",) if d["schema"]==2 else ()))
     integer(d,"schema",1,2);integer(d,"revision",1,2100000000);integer(d,"min_core",6,2100000000)
     if d["schema"]==2:require(d["min_core"]>=36,"contract needs core 36")
     m=d["modules"]
-    extra=[k for k in ("ui","runtime","integrations","catalog") if k in m]
+    extra=[k for k in ("ui","runtime","integrations","catalog","api_import") if k in m]
     keys(m,*IDS,*extra)
     if extra: require(d["min_core"]>=13,"extra modules need core 13")
     if "ui" in m: validate_ui(m["ui"],d["min_core"])
@@ -132,6 +146,8 @@ def validate(d):
         if "live_phrases" in m["integrations"]: require(d["min_core"]>=24,"live phrases need core 24")
     if "catalog" in m:
         require(d["min_core"]>=19,"catalog needs core 19");validate_catalog(m["catalog"])
+    if "api_import" in m:
+        require(d["min_core"]>=41,"api_import needs core 41");validate_api_import(m["api_import"])
     for k in IDS: integer(m[k],"version",1,2100000000)
     b=m["brain"]
     cognitive=any(k in b for k in ("plain_gemma","retry","memory_turns"))
@@ -184,7 +200,7 @@ def upgrade(old,new):
     validate(old);validate(new);require(new["revision"]>old["revision"],"revision must increase")
     require(new["min_core"]>=old["min_core"],"core floor cannot decrease")
     if new["schema"]==2:require(new["contract"]["base_revision"]==old["revision"],"contract base mismatch")
-    for k in ("ui","runtime","integrations","catalog"):
+    for k in ("ui","runtime","integrations","catalog","api_import"):
         if k in old["modules"]:
             require(k in new["modules"],"module downgrade "+k)
             a,b=old["modules"][k],new["modules"][k]
