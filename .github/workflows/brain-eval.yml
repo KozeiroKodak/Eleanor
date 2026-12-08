@@ -2,6 +2,8 @@ name: Brain evaluation (no APK)
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'docs/PROJECT_STATUS.txt'
   pull_request:
 permissions:
   contents: read
