@@ -431,7 +431,7 @@ OTA Express:
 ======================================================================
 - Automação adicionada no mesmo ciclo R38/PR #47 sem alterar o protocolo OTA.
 - Update e Brain evaluation agora usam concurrency por PR/ref: execuções antigas de PR são canceladas quando o head avança; runs de main não são cancelados.
-- Novo PR Auto-merge Guard: após conclusão dos workflows Update/Brain, confere PR aberta, não-draft, SHA exato e checks foundation/android-pr/classify; compare, quando presente, também deve estar success/skipped. Só então arma gh pr merge --auto --squash. Branch protection/gates continuam soberânos; não há bypass.
+- Novo PR Auto-merge Guard: após conclusão dos workflows Update/Brain, confere PR aberta, não-draft, SHA exato e checks foundation/android-pr/classify; compare, quando presente, também deve estar success/skipped. Só então arma gh pr merge --auto --squash. Branch protection/gates continuam soberanos; não há bypass.
 - Novo PR Autopilot validate: pushes em work/**, feature/**, fix/** e chore/** recebem validação rápida read-only (host tests + validação de módulos), com cancelamento de validações obsoletas.
 - Novo PR Autopilot: somente após validator do default branch concluído com success e SHA ainda atual, cria PR draft se necessário e marca Ready; full Update/Brain continuam obrigatórios.
 - Novo Post-merge branch cleanup: exclui somente branches locais já mergeadas com prefixos work/, feature/, fix/ ou chore/. main e outros nomes ficam preservados.
