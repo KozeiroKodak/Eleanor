@@ -39,4 +39,12 @@ public class OnlineModeTest {
         assertTrue(OnlineEngine.eligible("Escreva um poema sobre estrelas",true,false));
         assertEquals("auto",OnlineMode.provider("https://private.example"));
     }
+    @Test public void fallbackNoticeNamesTheFailure(){
+        assertTrue(OnlineMode.fallbackNotice(OnlineMode.describe(OnlineMode.AUTH)).contains("autenticação"));
+        assertTrue(OnlineMode.fallbackNotice(OnlineMode.describe(OnlineMode.CONNECTIVITY)).contains("Wi-Fi ou dados móveis"));
+        assertTrue(OnlineMode.fallbackNotice(OnlineMode.describe(OnlineMode.ROUTING)).contains("roteamento"));
+        assertTrue(OnlineMode.fallbackNotice(OnlineMode.describe(OnlineMode.UPSTREAM)).contains("provedor"));
+        assertTrue(OnlineMode.fallbackNotice(OnlineMode.describe(OnlineMode.INVALID)).contains("inválida"));
+        assertTrue(OnlineMode.fallbackNotice("").startsWith("Fallback explícito"));
+    }
 }
