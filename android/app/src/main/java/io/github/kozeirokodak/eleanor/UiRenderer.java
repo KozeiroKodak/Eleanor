@@ -42,15 +42,33 @@ final class UiRenderer {
         }
         if("settings".equals(screen)&&!spec.groups.isEmpty())renderGroups(spec);
     }
+    private int dp(int n){return Math.round(n*parent.getResources().getDisplayMetrics().density);}
+    private TextView text(String value,int size,int color,boolean bold){
+        TextView t=new TextView(parent.getContext());t.setText(value);t.setTextSize(size);t.setTextColor(color);
+        if(bold)t.setTypeface(android.graphics.Typeface.DEFAULT,android.graphics.Typeface.BOLD);return t;
+    }
+    private android.graphics.drawable.GradientDrawable background(UiTheme t){
+        android.graphics.drawable.GradientDrawable g=new android.graphics.drawable.GradientDrawable();g.setColor(t.surface);g.setCornerRadius(dp(t.radiusDp));return g;
+    }
     private void renderGroups(UiSpec spec){
         parent.removeAllViews();
+        UiTheme t=spec.theme;
+        LinearLayout identity=new LinearLayout(parent.getContext());identity.setOrientation(LinearLayout.VERTICAL);identity.setPadding(dp(16),dp(16),dp(16),dp(16));identity.setBackground(background(t));
+        identity.addView(text("Eleonor",22,t.text,true));
+        identity.addView(text(BuildConfig.VERSION_NAME+" · Core "+BuildConfig.VERSION_CODE,14,t.muted,false));
+        parent.addView(identity,new LinearLayout.LayoutParams(-1,-2));
+        String[] icons={"◉","◎","▤","≋","⌖","▦","↓","◇"};
+        int index=0;
         for(UiSpec.Group group:spec.groups){
+            if(index==0||index==3||index==5){TextView section=text(index==0?"INTELIGÊNCIA":index==3?"INTERAÇÃO":"SISTEMA",12,t.muted,false);section.setPadding(0,dp(20),0,dp(8));parent.addView(section);}
             LinearLayout panel=new LinearLayout(parent.getContext());panel.setOrientation(LinearLayout.VERTICAL);
-            Button card=new Button(parent.getContext());card.setAllCaps(false);card.setText(group.title+"  ›\\n"+group.description);card.setTextSize(16);card.setGravity(android.view.Gravity.CENTER_VERTICAL|android.view.Gravity.START);card.setPadding(20,12,20,12);card.setMinHeight(Math.round(72*parent.getResources().getDisplayMetrics().density));
-            parent.addView(card,new LinearLayout.LayoutParams(-1,-2));parent.addView(panel,new LinearLayout.LayoutParams(-1,-2));
+            LinearLayout card=new LinearLayout(parent.getContext());card.setGravity(android.view.Gravity.CENTER_VERTICAL);card.setPadding(dp(16),dp(12),dp(16),dp(12));card.setMinimumHeight(dp(72));card.setBackground(background(t));card.setFocusable(true);
+            TextView icon=text(icons[index%icons.length],24,t.text,false);card.addView(icon,new LinearLayout.LayoutParams(dp(36),-2));
+            LinearLayout labels=new LinearLayout(parent.getContext());labels.setOrientation(LinearLayout.VERTICAL);labels.addView(text(group.title,16,t.text,true));labels.addView(text(group.description,13,t.muted,false));card.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
+            TextView arrow=text("›",24,t.muted,false);card.addView(arrow);
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(t.gapDp);parent.addView(card,lp);parent.addView(panel,new LinearLayout.LayoutParams(-1,-2));
             for(String id:group.ids){View v=views.get(id);panel.addView(v);}
-            panel.setVisibility(View.GONE);card.setOnClickListener(v->panel.setVisibility(panel.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE));
-            UiTheme.applyTree(card,spec.theme);
+            panel.setVisibility(View.GONE);card.setOnClickListener(v->{boolean open=panel.getVisibility()!=View.VISIBLE;panel.setVisibility(open?View.VISIBLE:View.GONE);arrow.setText(open?"⌄":"›");});index++;
         }
     }
 }
