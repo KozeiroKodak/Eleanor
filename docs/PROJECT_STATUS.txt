@@ -44,7 +44,9 @@ INTEGRADO ANTERIOR / OTA NÃO COMPROVADO:
 
 MAIN / IMPLEMENTAÇÃO ATUAL:
 - bd9ec5e1ec11a918a6c8e3501cd51cbf5c53d200 (PR #45 integrada: Eleonor online, 0.1.37-alpha/core39).
-- Gates no head b4270a5: foundation/android-pr/classify/compare SUCCESS. Compilação, testes e lint Android aprovados. CI push da main e deploy do gateway em andamento; OTA core39 ainda não publicada.
+- Gates no head b4270a5: foundation/android-pr/classify/compare SUCCESS. Compilação, testes e lint Android aprovados. CI push Update + Brain/compare de bd9ec5e também SUCCESS.
+- OTA core39 solicitada: Eleanor-ota@7c5ebe0089ce4704fdfa91d2a6821c7b1a98a4fd, 0.1.37-alpha, attempt 1. Build signed OTA run 47954775821 em andamento; ainda não publicada.
+- Gateway gemini-chat v15 ACTIVE, verify_jwt=true, publicado via conexão Supabase após workflow registrar credencial GitHub ausente. Readback 14/14 arquivos idênticos ao source bd9ec5e; chamada sem sessão rejeitada 401. Bundle SHA256 0b1e20eeb13d054324c411c32da229a67cd9a5f80d1602cac659f46163b71475.
 - 314d863: integração anterior PR #43/core38.
 - Documental anterior: ca9d454 (auditoria mestre).
 
@@ -383,6 +385,7 @@ OTA Express:
 - Detalhes, configuração sem segredos, origem das APIs, limites, testes e validação: docs/online-mode.md.
 - Testes: 88 host e 44 Deno aprovados localmente; quatro gates PR45 aprovados no head b4270a5 (compilação/testes/lint Android e compare cerebral incluídos). MTP-066 IMPLEMENTED persistido e conferido na timeline id 184; próximo checkpoint integrado/publicação pendente.
 - Preferência operacional explícita do proprietário: deixar esta rodada de builds terminar no GitHub; nas próximas alterações usar primeiro a build local do PC, mantendo gates do GitHub antes de integrar/publicar. Gradle 8.7 e NDK 28.2.13676358 já confirmados no PC.
-- Checkpoint: CI push da main/deploy do gateway/OTA assinada core39 em acompanhamento. Não declarado publicado, instalado ou validado fisicamente.
+- MTP-066: id184 IMPLEMENTED, id185 INTEGRATED, id186 OTA_REQUESTED; readbacks conferidos. Provedores reais ainda dependem da sessão autorizada no aparelho e chaves/flags server-side; não alegada geração real com fornecedor.
+- Checkpoint: gates e gateway concluídos; OTA assinada core39 em acompanhamento no run 47954775821. Não declarado publicado, instalado ou validado fisicamente.
 
 FIM DO REGISTRO MESTRE.
