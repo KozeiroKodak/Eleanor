@@ -18,6 +18,7 @@ public final class PluginsActivity extends Activity {
         // Consent and cost warning stay native and cannot be hidden or changed by content.
         label("Pesquisa online é opcional. Consultas públicas serão enviadas aos provedores habilitados. Não compartilhe dados pessoais, credenciais ou conteúdo privado. O Gemini pode gerar custos.",14);
         label(spec.label("plugins_intro","Configure somente os provedores que deseja utilizar."),14);
+        button("IMPORTAR APIS .CSV",()->startActivity(new Intent(this,ApiImportActivity.class)));
         toggle("Eleonor online",OnlineMode.KEY,false);
         label("OFF: motores locais, sem geração, pesquisa ou audição online. ON: envia apenas perguntas públicas isoladas ao motor escolhido; sem histórico, memória, áudio ou imagens. Se falhar, usa o motor local. Chaves ficam no servidor.",14);
         button("Motor online: "+OnlineEngine.provider(prefs),()->{
@@ -49,6 +50,7 @@ public final class PluginsActivity extends Activity {
             }
             toggle("Habilitar "+name,"enabled."+id,false);
         }
+        button("DIAGNÓSTICO DOS MOTORES ONLINE",this::onlineDiagnostics);
         label(spec.label("diagnostic_help","Testes Gemini independentes: geração de texto não exige outros plugins. Pesquisa Google exige acesso ao recurso."),14);
     }
     private void editText(String title,String name,String fallback,boolean model){
@@ -77,6 +79,7 @@ public final class PluginsActivity extends Activity {
             return DiagnosticResult.format(j)+"\nTempo no aparelho: "+(android.os.SystemClock.elapsedRealtime()-start)+" ms"+(timing.isEmpty()?"":"\n"+timing);
         });
     }
+    private void onlineDiagnostics(){runAuth(()->{org.json.JSONObject j=SupabaseSession.call(prefs,new org.json.JSONObject().put("mode","online_status"),()->closed||!OnlineEngine.enabled(prefs));return j.optString("summary",j.toString());});}
     private interface AuthAction{String run()throws Exception;}
     private void runAuth(AuthAction action){
         if(authBusy||closed)return;
