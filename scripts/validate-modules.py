@@ -48,7 +48,11 @@ def validate_ui(u,min_core):
         groups=u["groups"];require(type(groups) is list and 1<=len(groups)<=12,"invalid groups")
         used=[]
         for g in groups:
-            keys(g,"title","description","ids");string(g,"title",1,80);string(g,"description",1,160)
+            keys(g,"title","description","ids",*(k for k in ("section","icon") if k in g));string(g,"title",1,80);string(g,"description",1,160)
+            for k,limit in (("section",40),("icon",8)):
+                if k in g:
+                    require(u["version"]>=8 and min_core>=43,"visual metadata needs core 43")
+                    v=g[k];require(type(v) is str and len(v.encode("utf-16-le"))//2<=limit and not any(ord(c)<32 or 127<=ord(c)<=159 for c in v),"invalid group "+k)
             require(type(g["ids"]) is list and len(g["ids"])>0 and all(type(x) is str for x in g["ids"]),"invalid group controls")
             used.extend(g["ids"])
         require(sorted(used)==sorted(UI_IDS["settings"]),"invalid grouped control coverage")

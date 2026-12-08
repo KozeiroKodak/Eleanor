@@ -1,0 +1,9 @@
+======================================================================
+19. RECUPERAÇÃO DOCUMENTAL / UI MODULAR — 08/12/2026
+======================================================================
+- Restaurado o registro mestre a partir da main (blob ffe99ce4d3be8a583f952934190ab8f5dd15d845), após constatar que a branch continha apenas uma expressão literal de shell.
+- Checkpoint recebido relata commits 65552324, a25f7cd7 e 08b46be6, metadados section/icon em UiSpec/UiRenderer e content revision 26/UI 8. Implementação e MTP-072 ainda exigem conferência independente.
+- Reutilização do ID points para Aparência requer revisão semântica; não considerar cobertura de IDs prova de equivalência funcional.
+- Alteração Java exige bootstrap core compatível; OTA modular posterior deve preservar assinatura, gates e fallback. Motores/importador fora do escopo.
+- PR, CI, publicação e validação física não comprovados nesta recuperação documental.
+- Nota de merge: o bloco acima foi movido de docs/PROJECT_STATUS.txt para este arquivo para resolver conflito com a main, sem alterar o registro mestre.
