@@ -8,6 +8,9 @@ import java.util.function.BooleanSupplier;
 final class OnlineMode {
     static final String KEY="eleonor.online", PROVIDER="eleonor.provider";
     static final String[] PROVIDERS={"auto","openrouter","gemini","groq","perplexity"};
+    private static volatile String lastError="";
+    static String lastError(){return lastError;}
+    static void clearError(){lastError="";}
     static String provider(String value){return Arrays.asList(PROVIDERS).contains(value)?value:"auto";}
     static <T> T attempt(BooleanSupplier enabled,BooleanSupplier ready,BooleanSupplier cancelled,Callable<T> remote){
         if(cancelled.getAsBoolean()||!enabled.getAsBoolean())return null;
@@ -15,6 +18,6 @@ final class OnlineMode {
             if(!ready.getAsBoolean()||cancelled.getAsBoolean()||!enabled.getAsBoolean())return null;
             T value=remote.call();
             return cancelled.getAsBoolean()||!enabled.getAsBoolean()?null:value;
-        }catch(Exception unavailable){return null;}
+        }catch(Exception unavailable){lastError=unavailable.getClass().getSimpleName();return null;}
     }
 }

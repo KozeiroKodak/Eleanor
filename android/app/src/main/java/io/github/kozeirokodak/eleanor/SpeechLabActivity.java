@@ -53,6 +53,7 @@ public final class SpeechLabActivity extends Activity {
         status=text(page,"Pronto para medir.",15);result=text(page,"",14);result.setTextIsSelectable(true);
         text(page,"Histórico comparativo",18);history=text(page,"",13);history.setTextIsSelectable(true);
         clear=button(page,"Apagar histórico local",v->new AlertDialog.Builder(this).setTitle("Apagar métricas?").setMessage("Remove somente textos e métricas do Laboratório de fala neste aparelho.").setPositiveButton("Apagar",(d,w)->clearHistory()).setNegativeButton("Cancelar",null).show());
+        UiTheme.applyTree(page,UiSpec.load(this).theme);
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.addView(page);setContentView(scroll);loadPhrase();renderHistory();
     }
 

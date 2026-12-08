@@ -1,0 +1,67 @@
+name: PR Auto-merge Guard
+
+on:
+  workflow_run:
+    workflows: ['Update', 'Brain evaluation (no APK)']
+    types: [completed]
+
+permissions:
+  contents: read
+  pull-requests: write
+  actions: read
+
+concurrency:
+  group: pr-automerge-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: true
+
+jobs:
+  arm:
+    if: github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - name: Arm auto-merge only for the current fully-green PR head
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+
+          pr="$(gh api "repos/$GH_REPO/commits/$SOURCE_SHA/pulls" --jq 'map(select(.state=="open"))[0].number // empty')"
+          [[ -n "$pr" ]] || { echo "No open PR for $SOURCE_SHA"; exit 0; }
+
+          draft="$(gh pr view "$pr" --repo "$GH_REPO" --json isDraft --jq .isDraft)"
+          [[ "$draft" == false ]] || { echo "PR #$pr is Draft"; exit 0; }
+
+          current="$(gh pr view "$pr" --repo "$GH_REPO" --json headRefOid --jq .headRefOid)"
+          [[ "$current" == "$SOURCE_SHA" ]] || { echo "Stale workflow result; head moved"; exit 0; }
+
+          gh api "repos/$GH_REPO/commits/$SOURCE_SHA/check-runs?per_page=100" > /tmp/checks.json
+          python3 - <<'PY'
+          import json,sys
+          checks=json.load(open('/tmp/checks.json'))['check_runs']
+          by={}
+          for c in checks:
+              by.setdefault(c['name'],[]).append(c)
+
+          required=('foundation','android-pr','classify')
+          for name in required:
+              rows=by.get(name,[])
+              if not rows or not any(r.get('status')=='completed' and r.get('conclusion')=='success' for r in rows):
+                  print(f'WAIT {name}')
+                  sys.exit(2)
+
+          compare=by.get('compare',[])
+          if compare and not any(r.get('status')=='completed' and r.get('conclusion') in ('success','skipped') for r in compare):
+              print('WAIT compare')
+              sys.exit(2)
+          PY
+          status=$?
+          [[ "$status" -eq 0 ]] || { [[ "$status" -eq 2 ]] && exit 0; exit "$status"; }
+
+          # Auto-merge never bypasses branch protection or required checks.
+          gh pr merge "$pr" --repo "$GH_REPO" --auto --squash
+          echo "Auto-merge armed for PR #$pr at $SOURCE_SHA"

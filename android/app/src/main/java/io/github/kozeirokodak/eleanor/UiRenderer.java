@@ -30,6 +30,7 @@ final class UiRenderer {
             View v=views.get(id);
             if(v instanceof TextView&&original.containsKey(id))((TextView)v).setText(spec.labels.containsKey(id)?spec.labels.get(id):original.get(id));
         }
+        spec.theme.apply(parent,views);
         if(!"robot".equals(screen)){
             int pad=Math.round(spec.padding*parent.getResources().getDisplayMetrics().density);
             parent.setPadding(pad,"settings".equals(screen)?0:pad,pad,pad);

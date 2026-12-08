@@ -22,7 +22,7 @@ public final class VoiceSettingsActivity extends Activity{
         list=new ListView(this);page.addView(list,new LinearLayout.LayoutParams(-1,0,1f));
         Button automatic=new Button(this);automatic.setText("Usar melhor voz automaticamente");automatic.setOnClickListener(v->{getSharedPreferences(PREFS,0).edit().remove(KEY).apply();status.setText("Seleção automática restaurada.");});page.addView(automatic);
         Button system=new Button(this);system.setText("Abrir configurações de síntese");system.setOnClickListener(v->{try{startActivity(new Intent("com.android.settings.TTS_SETTINGS"));}catch(Exception e){startActivity(new Intent(Settings.ACTION_SETTINGS));}});page.addView(system);
-        Button back=new Button(this);back.setText("Voltar");back.setOnClickListener(v->finish());page.addView(back);setContentView(page);
+        Button back=new Button(this);back.setText("Voltar");back.setOnClickListener(v->finish());page.addView(back);UiTheme.applyTree(page,UiSpec.load(this).theme);setContentView(page);
         tts=new TextToSpeech(this,result->{if(result==TextToSpeech.SUCCESS)runOnUiThread(this::load);else runOnUiThread(()->status.setText("Serviço de síntese indisponível."));});
     }
     private void load(){

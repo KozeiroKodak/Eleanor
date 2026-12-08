@@ -1,0 +1,31 @@
+name: Post-merge branch cleanup
+
+on:
+  pull_request:
+    types: [closed]
+
+permissions:
+  contents: write
+
+jobs:
+  delete:
+    if: github.event.pull_request.merged == true && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      BRANCH: ${{ github.event.pull_request.head.ref }}
+    steps:
+      - name: Delete merged working branch only
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$BRANCH" in work/*|feature/*|fix/*|chore/*) ;; *) echo "Protected/non-working branch; keeping $BRANCH"; exit 0 ;; esac
+          encoded="$(python3 -c 'import os,urllib.parse;print(urllib.parse.quote(os.environ["BRANCH"],safe=""))')"
+          if gh api "repos/$GH_REPO/branches/$encoded" >/dev/null 2>&1; then
+            gh api --method DELETE "repos/$GH_REPO/git/refs/heads/$encoded"
+            echo "Deleted merged branch $BRANCH"
+          else
+            echo "Branch already absent"
+          fi
