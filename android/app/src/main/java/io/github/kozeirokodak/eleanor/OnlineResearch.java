@@ -17,7 +17,7 @@ final class OnlineResearch {
     static String pluginName(IntegrationSpec spec,String id){int i=Arrays.asList(IDS).indexOf(id);if(i<0)throw new IllegalArgumentException("Adaptador");return spec.label(id+"_name",NAMES[i]);}
     static SharedPreferences prefs(Context c){return c.getSharedPreferences("plugins",Context.MODE_PRIVATE);}
     static boolean enabled(SharedPreferences p,String id){return p.getBoolean("enabled."+id,false);}
-    static boolean allowed(SharedPreferences p){return p.getBoolean("online",false);}
+    static boolean allowed(SharedPreferences p){return OnlineEngine.enabled(p)&&p.getBoolean("online",false);}
     static boolean auto(SharedPreferences p){return allowed(p)&&p.getBoolean("auto",false);}
     static boolean generalAllowed(SharedPreferences p,IntegrationSpec spec,String q){
         return spec.generalEnabled&&allowed(p)&&enabled(p,"gemini")&&SupabaseSession.present(p)&&SearchPolicy.generalRemote(q)&&!SearchPolicy.live(q,spec.livePhrases);

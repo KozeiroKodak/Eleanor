@@ -6,7 +6,7 @@ class SettingsLayoutTests(unittest.TestCase):
     def test_home_and_settings_separation(self):
         home,options=SOURCE.split("LinearLayout options=page();",1)
         home=home.split("LinearLayout main=page();",1)[1]
-        for label in ("Ligar Eleonor","Configurações","Executar inferência offline","Cancelar inferência"):
+        for label in ("Ligar Eleonor","Configurações","Enviar mensagem","Cancelar inferência"):
             self.assertIn('button(main,"'+label+'"',home)
         for label in ("Importar Gemma Q4_K_M","Importar Gemma Q8_0","Importar Qwen2.5-Coder 1.5B Q4_K_M","Selecionar motor de audição","Laboratório de fala","Verificar atualização OTA","Reverter conteúdo OTA","Restaurar conteúdo OTA"):
             self.assertIn('button(options,"'+label+'"',options)
@@ -43,7 +43,7 @@ class SettingsLayoutTests(unittest.TestCase):
         self.assertIn("applyUi();refresh();",SOURCE)
         self.assertIn("config().ui.robotPct/100f",SOURCE)
     def test_ota_checks_while_robot_active_and_defers_apply(self):
-        self.assertIn("if(!autoOtaInFlight&&!otaDownloading&&!busy&&!researchActive)checkOtaQuietly()",SOURCE)
+        self.assertIn("if(OnlineEngine.enabled(OnlineResearch.prefs(MainActivity.this))&&!autoOtaInFlight&&!otaDownloading&&!busy&&!researchActive)checkOtaQuietly()",SOURCE)
         self.assertIn("if(envelope!=null)pendingContent=envelope",SOURCE)
         self.assertIn("if(release!=null&&(pendingApk==null||release.code>=pendingApk.code))pendingApk=release",SOURCE)
         self.assertIn("if(manual){manualOta=true;lastOtaNotice=0;}",SOURCE)

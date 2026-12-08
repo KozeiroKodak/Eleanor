@@ -96,6 +96,7 @@ final class LocalVoice {
     @SuppressLint("MissingPermission")
     void listen(SpeechModels.Choice choice){
         stop();final int e=epoch;
+        if(choice.network()&&!OnlineEngine.enabled(OnlineResearch.prefs(context))){listener.failed(SpeechFailure.UNAVAILABLE,"Eleonor online desativada. Selecione audição offline.");return;}
         if(choice.system()){listenSystem(choice,e);return;}
         if(choice.whisper()){listenWhisper(choice,e,inputLanguage);return;}
         if(!LanguagePolicy.supportsVosk(inputLanguage)){listener.failed(SpeechFailure.UNAVAILABLE,"Vosk importado é português. Selecione Whisper ou Google para este idioma.");return;}
