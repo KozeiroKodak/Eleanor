@@ -608,11 +608,11 @@ public final class MainActivity extends Activity {
         if(!remoteAlreadyTried&&!direct&&local==null&&routingInput.equals(original)&&VerificationPolicy.requiresEvidence(original)&&OnlineResearch.auto(pluginPrefs)&&!SearchPolicy.sensitive(original)&&!SessionContext.unsafe(original)&&OnlineResearch.network(this,pluginPrefs)){
             researchTurn(original,spoken,turn,null);return;
         }
-        if(!remoteAlreadyTried&&OnlineEngine.enabled(pluginPrefs)&&!trustedLocal&&OnlineEngine.eligible(original,routingInput.equals(original),fresh)){
+        if(!remoteAlreadyTried&&!direct&&OnlineEngine.enabled(pluginPrefs)&&!trustedLocal&&OnlineEngine.eligible(original,routingInput.equals(original),fresh)){
             onlineTurn(original,spoken,turn,responseLanguage);return;
         }
         if(!remoteAlreadyTried&&local==null&&SearchPolicy.generalRemote(original)&&(direct||(!robotOn&&OnlineResearch.auto(pluginPrefs)&&pluginPrefs.getBoolean("gemini.first",false)))&&OnlineResearch.generalAllowed(pluginPrefs,cfg.integrations,original)){
-            researchTurn(original,spoken,turn,null,true,!direct);return;
+            researchTurn(original,spoken,turn,null,true,true);return;
         }
         // Explicit Gemini requests also fall back to the local engine when online is unavailable.
         if(local!=null){
