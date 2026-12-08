@@ -29,7 +29,15 @@ Política: este arquivo representa o estado corrente e as decisões permanentes 
 ======================================================================
 2. ESTADO TÉCNICO CORRENTE
 ======================================================================
-PUBLICADO/RECUPERAÇÃO:
+PUBLICADO ATUAL (MTP-066, 07/12/2026):
+- 0.1.37-alpha / core39 + r24. Source: bd9ec5e1ec11a918a6c8e3501cd51cbf5c53d200 (PR45).
+- Release v0.1.37-alpha publicado; manifesto available; publication-state aponta bd9ec5e. Eleanor-ota@260a21b8537e5b4e6de8d58eff7382eb7fd52a51.
+- Build signed OTA run 47954775821 SUCCESS. APK público baixado e validado: 136955695 bytes; SHA256 8b394cabbd6312712ea9253b181edfa3a05a3bf08069ce669c61a0e55dc18d82.
+- Assinatura v3 verificada localmente; certificado persistente cd2d0e5e5583a364d34d5450bfa86a4bd954a5a9122604c1876005b81cb13a36. Package/versionCode39/versionName/min29/target34/quatro ABIs e alinhamento ELF conferidos.
+- Toggle Eleonor online OFF por padrão; motores/configuração em Plugins. ON usa APIs públicas e fallback local; nenhuma rota privada do APK extraído reutilizada.
+- Não instalado nem validado fisicamente nesta intervenção; geração real autenticada em fornecedor depende de sessão/chaves server-side e não foi alegada.
+
+RECUPERAÇÃO PRESERVADA:
 - 0.1.35-alpha, core 37 + r24 (rollback estável).
 - OTA confirmado: Eleanor-ota@0176a8d.
 - Core37/r24 preservado como recuperação.
@@ -45,7 +53,7 @@ INTEGRADO ANTERIOR / OTA NÃO COMPROVADO:
 MAIN / IMPLEMENTAÇÃO ATUAL:
 - bd9ec5e1ec11a918a6c8e3501cd51cbf5c53d200 (PR #45 integrada: Eleonor online, 0.1.37-alpha/core39).
 - Gates no head b4270a5: foundation/android-pr/classify/compare SUCCESS. Compilação, testes e lint Android aprovados. CI push Update + Brain/compare de bd9ec5e também SUCCESS.
-- OTA core39 solicitada: Eleanor-ota@7c5ebe0089ce4704fdfa91d2a6821c7b1a98a4fd, 0.1.37-alpha, attempt 1. Build signed OTA run 47954775821 em andamento; ainda não publicada.
+- OTA core39 solicitada: Eleanor-ota@7c5ebe0089ce4704fdfa91d2a6821c7b1a98a4fd, 0.1.37-alpha, attempt 1. Build signed OTA run 47954775821 SUCCESS; publicação e APK público conferidos.
 - Gateway gemini-chat v15 ACTIVE, verify_jwt=true, publicado via conexão Supabase após workflow registrar credencial GitHub ausente. Readback 14/14 arquivos idênticos ao source bd9ec5e; chamada sem sessão rejeitada 401. Bundle SHA256 0b1e20eeb13d054324c411c32da229a67cd9a5f80d1602cac659f46163b71475.
 - 314d863: integração anterior PR #43/core38.
 - Documental anterior: ca9d454 (auditoria mestre).
@@ -379,13 +387,13 @@ OTA Express:
 - Sincronização incremental: Eleanor PR #44 integrada em f238923127b5ea5fc267884a74ee37223709b8e8 após foundation/android-pr/classify/compare success no head dbf71c6. Eleanor-ota PR #10 já integrada em 2e3ce77. PROJECT_STATUS isolado dos triggers push de runtime e tolerado pelo frozen-source gate somente quando é a única mudança.
 - Supabase: timeline lida desde id 181 até id 183/MTP-065; relatorio sem mudança posterior identificada em 07/12. Nenhum bug histórico apagado ou encerrado sem reteste físico.
 - Publicação consultada: último release disponível v0.1.35-alpha; core38/0.1.36-alpha continua sem publicação comprovada. release-request existente ainda source 314d863 / attempt 2. Rollback core37+r24 preservado.
-- INTEGRADO pela PR #45 (bd9ec5e), ainda não publicado: toggle nativo Eleonor online OFF por padrão; ON usa gateway público configurável, fallback local seguro; pesquisa, ACBE, memória privada, voz e visão preservadas. OFF bloqueia geração/pesquisa/audição remotas e polling OTA automático.
+- PUBLICADO no core39 pela PR #45 (bd9ec5e): toggle nativo Eleonor online OFF por padrão; ON usa gateway público configurável, fallback local seguro; pesquisa, ACBE, memória privada, voz e visão preservadas. OFF bloqueia geração/pesquisa/audição remotas e polling OTA automático.
 - CSV original recuperado do anexo e inspecionado (2.507 linhas); nenhum endpoint privado/interno ou segredo extraído reutilizado. Perplexity identificada no CSV recebe adaptador da API pública oficial, opt-in explícito com chave própria e custos habilitados no servidor. OpenRouter/Gemini/Groq reutilizam adaptadores públicos existentes.
 - Core39 / 0.1.37-alpha necessário por mudança Java/UI/roteamento; não é implementável apenas como módulo declarativo. r24 e fixture publicada sem alteração.
 - Detalhes, configuração sem segredos, origem das APIs, limites, testes e validação: docs/online-mode.md.
 - Testes: 88 host e 44 Deno aprovados localmente; quatro gates PR45 aprovados no head b4270a5 (compilação/testes/lint Android e compare cerebral incluídos). MTP-066 IMPLEMENTED persistido e conferido na timeline id 184; próximo checkpoint integrado/publicação pendente.
 - Preferência operacional explícita do proprietário: deixar esta rodada de builds terminar no GitHub; nas próximas alterações usar primeiro a build local do PC, mantendo gates do GitHub antes de integrar/publicar. Gradle 8.7 e NDK 28.2.13676358 já confirmados no PC.
-- MTP-066: id184 IMPLEMENTED, id185 INTEGRATED, id186 OTA_REQUESTED; readbacks conferidos. Provedores reais ainda dependem da sessão autorizada no aparelho e chaves/flags server-side; não alegada geração real com fornecedor.
-- Checkpoint: gates e gateway concluídos; OTA assinada core39 em acompanhamento no run 47954775821. Não declarado publicado, instalado ou validado fisicamente.
+- MTP-066: id184 IMPLEMENTED, id185 INTEGRATED, id186 OTA_REQUESTED, id187 OTA_PUBLISHED; readbacks conferidos. Provedores reais ainda dependem da sessão autorizada no aparelho e chaves/flags server-side; não alegada geração real com fornecedor.
+- Checkpoint final: gates PR/main e pipeline OTA SUCCESS; gateway v15 conferido; release v0.1.37-alpha/core39, manifesto, publication-state, tamanho, SHA256, assinatura e quatro ABIs validados. r24 intacta. Instalação e testes físicos no Mondongo/BH-001–014 pendentes. Nas próximas alterações, build local PC primeiro, conforme proprietário.
 
 FIM DO REGISTRO MESTRE.
