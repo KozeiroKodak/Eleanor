@@ -28,7 +28,7 @@ final class OnlineResearch {
     static Result general(Context c,String q,IntegrationSpec spec,BooleanSupplier cancel,String language){
         SharedPreferences p=prefs(c);
         if(!generalAllowed(p,spec,q))return Result.fail("Gemini","Geração direta indisponível: verifique o plugin, sessão e se a pergunta é pública e não exige pesquisa.");
-        if(!network(c,p))return Result.fail("Gemini","Sem internet validada ou fora do Wi-Fi autorizado.");
+        if(!network(c,p))return Result.fail("Gemini",networkDenied(p));
         BooleanSupplier stopped=()->cancel.getAsBoolean()||!generalAllowed(p,spec,q)||!network(c,p);
         try{
             if(stopped.getAsBoolean())return Result.fail("Gemini","Geração cancelada.");
@@ -45,11 +45,15 @@ final class OnlineResearch {
         if(!"general".equals(j.optString("answer_kind"))||answer.isEmpty()||answer.length()>4000||!researchModelId(model,"")||model.isEmpty()||j.has("sources")||j.has("suggestions"))return Result.fail("Gemini","Resposta geral inválida.");
         return new Result("Inteligência auxiliar ("+model+") — geração sem pesquisa",answer,"","",true);
     }
+    /** Wi-Fi and mobile data are allowed unless the user explicitly stored wifi=true. The old missing-key default was true and blocked 4G. */
+    static boolean wifiOnly(boolean preferencePresent, boolean preferenceValue){return preferencePresent&&preferenceValue;}
+    static boolean wifiOnly(SharedPreferences p){return wifiOnly(p.contains("wifi"),p.getBoolean("wifi",false));}
+    static String networkDenied(SharedPreferences p){return wifiOnly(p)?"Sem internet validada ou bloqueado pelo modo somente Wi-Fi.":"Sem internet validada (Wi-Fi ou dados móveis).";}
     static boolean network(Context c,SharedPreferences p){
         ConnectivityManager cm=(ConnectivityManager)c.getSystemService(Context.CONNECTIVITY_SERVICE);
         android.net.Network n=cm==null?null:cm.getActiveNetwork();
         NetworkCapabilities caps=n==null?null:cm.getNetworkCapabilities(n);
-        return caps!=null&&caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)&&caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)&&(!p.getBoolean("wifi",true)||caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI));
+        return caps!=null&&caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)&&caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)&&(!wifiOnly(p)||caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI));
     }
     static final class Result{
         final String provider,text,sources,suggestions;final boolean ok;
@@ -122,7 +126,7 @@ final class OnlineResearch {
     static Result lookup(Context c,String question,IntegrationSpec spec,BooleanSupplier cancel,String language){
         SharedPreferences p=prefs(c);
         if(!allowed(p)||SearchPolicy.sensitive(question)||SearchPolicy.query(question).trim().length()<3)return Result.fail("Pesquisa","Pesquisa não autorizada ou consulta possivelmente privada. Reformule apenas com o assunto público.");
-        if(!network(c,p))return Result.fail("Pesquisa","Sem internet validada ou fora do Wi-Fi autorizado.");
+        if(!network(c,p))return Result.fail("Pesquisa",networkDenied(p));
         BooleanSupplier stopped=()->cancel.getAsBoolean()||!allowed(p)||!network(c,p);
         String q=SearchPolicy.query(question);
         if(SearchPolicy.weather(question)){

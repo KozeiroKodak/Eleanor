@@ -9,7 +9,7 @@ import {auxiliaryResearch,tavilySearch} from "./auxiliary.ts";
 import {webSearch,configuredSearchIds} from "./web_providers.ts";
 import {remoteGenerate,remoteStatus} from "./remote_models.ts";
 import {multiResearch} from "./multi_research.ts";
-import {responseLanguage,languageRule,multilingualPrivate} from "./language.ts";
+import {responseLanguage,languageRule,multilingualPrivate,informativeQuestion,executionCommand} from "./language.ts";
 import {boundedLimit,RequestBudget} from "./limits.ts";
 import {onlineAnswer,ONLINE_PROVIDERS} from "./online.ts";
 const router=new ModelRouter();
@@ -27,7 +27,8 @@ async function boundedJson(res:Request|Response,max:number):Promise<any>{
 }
 function publicQuery(q:string):boolean{
   const s=q.normalize("NFD").replace(/\p{M}/gu,"").toLowerCase();
-  return q.trim().length>=3&&q.length<=320&&!multilingualPrivate(q)&&!/\b(?:meu|minha|meus|minhas|nosso|nossa|senha|segredo|token|credencial|cpf|cnpj|rg|pix|cartao|chave privada|api key|apikey|email|e-mail|telefone|supabase|github|eleonor|eleanor|lembrete|agende|execute|apague)\b/u.test(s)&&!/@|:\/\/|\d{6,}|(?:sk-|sb_secret_|ghp_|aiza|eyj)[a-z0-9_-]{8,}/i.test(s);
+  const action=/\b(?:execute|apague)\b/u.test(s)&&!(informativeQuestion(q)&&!executionCommand(q));
+  return q.trim().length>=3&&q.length<=320&&!multilingualPrivate(q)&&!/\b(?:meu|minha|meus|minhas|nosso|nossa|senha|segredo|token|credencial|cpf|cnpj|rg|pix|cartao|chave privada|api key|apikey|email|e-mail|telefone|supabase|github|eleonor|eleanor|lembrete|agende)\b/u.test(s)&&!action&&!/@|:\/\/|\d{6,}|(?:sk-|sb_secret_|ghp_|aiza|eyj)[a-z0-9_-]{8,}/i.test(s);
 }
 Deno.serve(async(req:Request)=>{
   if(req.method!=="POST")return error(405,"POST_REQUIRED");

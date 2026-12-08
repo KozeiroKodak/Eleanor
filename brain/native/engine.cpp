@@ -94,6 +94,8 @@ Result generate(const std::string& path,const std::string& user,Profile p,std::a
         std::string(file_type)=="15";
     if(gemma_q4_k_m)
         instruction+=" Se a pergunta depender de informação pessoal, privada ou não fornecida pelo usuário, responda exatamente: Não tenho essa informação.";
+    // Keep the two Gemma prompt formats independent: the alternate is a recovery path,
+    // not an alias of the primary format. Some Q4 prompts terminate immediately in plain format.
     std::string content=p.plain_gemma ? instruction+"\n\n"+user : instruction+"\nPergunta: "+user+"\nResposta:";
     // Gemma does not accept a separate system role; Qwen uses ChatML system/user.
     llama_chat_message msg[2]={{"user",content.c_str()},{"user",user.c_str()}};

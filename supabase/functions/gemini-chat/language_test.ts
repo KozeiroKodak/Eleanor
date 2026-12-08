@@ -1,4 +1,4 @@
-import {responseLanguage,languageRule,multilingualPrivate,multilingualCurrent} from "./language.ts";
+import {responseLanguage,languageRule,multilingualPrivate,multilingualCurrent,executionCommand} from "./language.ts";
 import {generalQuery,generalPrompt} from "./general.ts";
 import {decide,parseDecision} from "./intent.ts";
 import {multiResearch} from "./multi_research.ts";
@@ -13,6 +13,10 @@ Deno.test("language metadata is bounded and legacy clients stay Portuguese",()=>
 });
 Deno.test("English and Spanish privacy and live questions",()=>{
  for(const q of ["What is my password?","Mi direccion personal","Send my credentials"])check(multilingualPrivate(q)&&!generalQuery(q));
+ check(!multilingualPrivate("Como instalar o Windows 11?")&&generalQuery("Como instalar o Windows 11?"));
+ check(!multilingualPrivate("How to install Windows 11?")&&generalQuery("How to install Windows 11?"));
+ check(multilingualPrivate("Instale isso neste aparelho")&&!generalQuery("Instale isso neste aparelho"));
+ check(executionCommand("Execute este comando agora"));
  for(const q of ["How is the game?","Who won the match?","Latest weather forecast","Como va el partido?"])check(multilingualCurrent(q)&&!generalQuery(q));
  check(generalQuery("Explain photosynthesis"));
  check(parseDecision(JSON.stringify({action:"answer",answer:"I don't have access to current data."}),"test").action==="web_search");
