@@ -29,34 +29,30 @@ Política: este arquivo representa o estado corrente e as decisões permanentes 
 ======================================================================
 2. ESTADO TÉCNICO CORRENTE
 ======================================================================
-PUBLICADO ATUAL (MTP-066, 07/12/2026):
-- 0.1.37-alpha / core39 + r24. Source: bd9ec5e1ec11a918a6c8e3501cd51cbf5c53d200 (PR45).
-- Release v0.1.37-alpha publicado; manifesto available; publication-state aponta bd9ec5e. Eleanor-ota@260a21b8537e5b4e6de8d58eff7382eb7fd52a51.
-- Build signed OTA run 47954775821 SUCCESS. APK público baixado e validado: 136955695 bytes; SHA256 8b394cabbd6312712ea9253b181edfa3a05a3bf08069ce669c61a0e55dc18d82.
-- Assinatura v3 verificada localmente; certificado persistente cd2d0e5e5583a364d34d5450bfa86a4bd954a5a9122604c1876005b81cb13a36. Package/versionCode39/versionName/min29/target34/quatro ABIs e alinhamento ELF conferidos.
-- Toggle Eleonor online OFF por padrão; motores/configuração em Plugins. ON usa APIs públicas e fallback local; nenhuma rota privada do APK extraído reutilizada.
-- Não instalado nem validado fisicamente nesta intervenção; geração real autenticada em fornecedor depende de sessão/chaves server-side e não foi alegada.
+PUBLICADO CONFIRMADO PELO MANIFESTO (não pelo texto antigo deste arquivo):
+- 0.1.38-alpha / core 40. source_sha 7791934c5a72d4c7ca71eb68783be4a1ec9f80c1 (PR #47).
+- Eleanor-ota@35dbfb20152e817775f61932029ea799c78deb52. Release v0.1.38-alpha publicada 2026-12-08T13:00:55Z.
+- SHA-256 8c676b4ac4c6be21477bfa5129fda164b640808e55fee46bfda9db394a2ab928. Tamanho 136972079 bytes.
+- Certificado cd2d0e5e5583a364d34d5450bfa86a4bd954a5a9122604c1876005b81cb13a36 (persistente).
+- Canal alpha, status available. URL de release v0.1.38-alpha/eleanor.apk.
+- Main posterior ao APK publicado: 4463a2e16676b32b04a2920a9a2d4ae6f08a5c0a (CSV api-finder tipo/valor). Esse commit não está dentro do APK 0.1.38.
+- 0.1.37-alpha/core39 permanece release anterior, não é o latest do manifesto.
+- Sem instalação e sem validação física.
 
 RECUPERAÇÃO PRESERVADA:
-- 0.1.35-alpha, core 37 + r24 (rollback estável).
-- OTA confirmado: Eleanor-ota@0176a8d.
-- Core37/r24 preservado como recuperação.
+- 0.1.38-alpha/core40 é o rollback imediato.
+- 0.1.35-alpha/core37 + r24 (Eleanor-ota@0176a8d) permanece recuperação anterior.
+- r24 não foi alterado por este core.
 
-INTEGRADO ANTERIOR / OTA NÃO COMPROVADO:
-- 0.1.36-alpha, core 38 (PR #43 merged).
-- Main: 314d863a1b5b1873e45f42f950cba7f4462fcf7b (Merge PR #43).
-- Gates PR #43: 4/4 success (foundation, android-pr, classify, compare).
-- OTA request: Eleanor-ota@7c8216f (release-request.json source_sha=314d863, version=0.1.36-alpha).
-- Publicação efetiva do APK/manifesto pendente de conclusão do workflow github-actions (não declarar publicado até evidência de release).
-- r24 não alterado. Nenhuma mudança modular.
-
-MAIN / IMPLEMENTAÇÃO ATUAL:
-- bd9ec5e1ec11a918a6c8e3501cd51cbf5c53d200 (PR #45 integrada: Eleonor online, 0.1.37-alpha/core39).
-- Gates no head b4270a5: foundation/android-pr/classify/compare SUCCESS. Compilação, testes e lint Android aprovados. CI push Update + Brain/compare de bd9ec5e também SUCCESS.
-- OTA core39 solicitada: Eleanor-ota@7c5ebe0089ce4704fdfa91d2a6821c7b1a98a4fd, 0.1.37-alpha, attempt 1. Build signed OTA run 47954775821 SUCCESS; publicação e APK público conferidos.
-- Gateway gemini-chat v15 ACTIVE, verify_jwt=true, publicado via conexão Supabase após workflow registrar credencial GitHub ausente. Readback 14/14 arquivos idênticos ao source bd9ec5e; chamada sem sessão rejeitada 401. Bundle SHA256 0b1e20eeb13d054324c411c32da229a67cd9a5f80d1602cac659f46163b71475.
-- 314d863: integração anterior PR #43/core38.
-- Documental anterior: ca9d454 (auditoria mestre).
+CORE 41 / 0.1.39-alpha (esta mudança, ainda não publicada até o OTA concluir):
+- Retoma hold/online-routing-core41@6de3704 e o restante da branch, já baseada em main 4463a2e (CSV preservado).
+- Wi-Fi e dados móveis por padrão. Somente Wi-Fi continua opt-in: a chave ausente não herda o antigo default wifi=true.
+- SearchPolicy separa pergunta informativa ("Como instalar o Windows 11?") de comando de execução. Privacidade, credenciais e SessionContext.unsafe permanecem bloqueados.
+- Gateway gemini-chat (language/general/index) alinhado à mesma distinção.
+- Fallback online deixa de ser silencioso: autenticação, conectividade, roteamento, provedor e resposta inválida são nomeados antes do motor local.
+- Gemma 270M Q4_K_M não recebe o sufixo "Resposta:" (engine.cpp), causa histórica de "Model produced no text". Se o vazio persistir, a UI nomeia a falha.
+- Fatias generated-parts de transporte do MainActivity não entram nesta publicação.
+- Versionamento monotônico: versionCode 41 / 0.1.39-alpha. Core 40 não é republicado.
 
 PRs RECENTES IMPORTANTES:
 - #43: Release 0.1.36-alpha core 38 — MERGED em 07/12 (head 982477a).
