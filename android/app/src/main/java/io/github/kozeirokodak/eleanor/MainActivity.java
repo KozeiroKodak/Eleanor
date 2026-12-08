@@ -545,7 +545,8 @@ public final class MainActivity extends Activity {
             result.setText("Fonte: estado da audição — transcrição recebida\n\n"+heard);robotAnswer.setText(heard);
             if(voice!=null)voice.speak(heard);return;
         }
-        if(!direct){AndroidActionRouter.Result action=AndroidActionRouter.tryRun(this,original);if(action.matched){researchTrace.record(ResearchTrace.Status.LOCAL);result.setText("Resposta: AÇÃO LOCAL\\nFerramenta: Relógio/Despertador Android\\nAPI externa: nenhuma\\n\\n"+action.message);if(spoken&&robotOn&&turn==robotGeneration){robotAnswer.setText(action.message);if(voice!=null)voice.speak(action.message);}return;}}\n        if(ResearchTrace.asks(original)){
+        if(!direct){AndroidActionRouter.Result action=AndroidActionRouter.tryRun(this,original);if(action.matched){researchTrace.record(ResearchTrace.Status.LOCAL);result.setText("Resposta: AÇÃO LOCAL\\nFerramenta: Relógio/Despertador Android\\nAPI externa: nenhuma\\n\\n"+action.message);if(spoken&&robotOn&&turn==robotGeneration){robotAnswer.setText(action.message);if(voice!=null)voice.speak(action.message);}return;}}
+        if(ResearchTrace.asks(original)){
             String m=researchTrace.answer();result.setText("Fonte: histórico local de operações\n\n"+m);if(spoken&&robotOn){robotAnswer.setText(m);if(voice!=null)voice.speak(m);}return;
         }
         researchTrace.clear();
@@ -793,7 +794,8 @@ public final class MainActivity extends Activity {
                 if(promoted)answer+="\n\nReferência documental salva localmente.";else if(hit.ok&&!evidenceAssessment.promotable())answer+="\n\nNão armazenado como aprendizado: "+evidenceAssessment.reason;
                 String elapsed="Consulta: "+(networkDone-researchStart)+" ms | Análise local: "+(analysisDone-networkDone)+" ms | Total: "+(android.os.SystemClock.elapsedRealtime()-researchStart)+" ms";
                 String detailedTiming=hit.timing.isEmpty()?remoteTiming:hit.timing;
-                String chain=hit.provider.contains(" local + ")?"Resposta: LOCAL (síntese)\nCadeia: "+hit.provider.replace(" local + "," → pesquisa via ") : "Resposta: ONLINE/PESQUISA\nPesquisa/API: "+hit.provider;\n                result.setText(chain+"\nFonte: "+hit.provider+"\n"+elapsed+(detailedTiming.isEmpty()?"":"\n"+detailedTiming)+"\n\n"+answer);refresh();
+                String chain=hit.provider.contains(" local + ")?"Resposta: LOCAL (síntese)\nCadeia: "+hit.provider.replace(" local + "," → pesquisa via ") : "Resposta: ONLINE/PESQUISA\nPesquisa/API: "+hit.provider;
+                result.setText(chain+"\nFonte: "+hit.provider+"\n"+elapsed+(detailedTiming.isEmpty()?"":"\n"+detailedTiming)+"\n\n"+answer);refresh();
                 if(spoken&&robotOn){robotAnswer.setText(answer);if(voice!=null)voice.speak(verifyRequired?answer:hit.ok?"Pesquisa auxiliar. "+hit.text:"Não consegui consultar online. "+hit.text);}
                 if(hit.ok&&!hit.suggestions.isEmpty())showSearchSuggestions(hit.suggestions);
                 scheduleBrainRelease();
