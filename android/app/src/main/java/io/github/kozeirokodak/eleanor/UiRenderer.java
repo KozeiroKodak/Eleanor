@@ -55,20 +55,25 @@ final class UiRenderer {
         UiTheme t=spec.theme;
         LinearLayout identity=new LinearLayout(parent.getContext());identity.setOrientation(LinearLayout.VERTICAL);identity.setPadding(dp(16),dp(16),dp(16),dp(16));identity.setBackground(background(t));
         identity.addView(text("Eleonor",22,t.text,true));
-        identity.addView(text(BuildConfig.VERSION_NAME+" · Core "+BuildConfig.VERSION_CODE,14,t.muted,false));
+        identity.addView(text(BuildConfig.VERSION_NAME+" \u00b7 Core "+BuildConfig.VERSION_CODE,14,t.muted,false));
         parent.addView(identity,new LinearLayout.LayoutParams(-1,-2));
-        String[] icons={"◉","◎","▤","≋","⌖","▦","↓","◇"};
+        String[] defaultIcons={"\u25c9","\u25ce","\u25a4","\u224b","\u2316","\u25a6","\u2193","\u25c7"};
+        String currentSection="";
         int index=0;
         for(UiSpec.Group group:spec.groups){
-            if(index==0||index==3||index==5){TextView section=text(index==0?"INTELIGÊNCIA":index==3?"INTERAÇÃO":"SISTEMA",12,t.muted,false);section.setPadding(0,dp(20),0,dp(8));parent.addView(section);}
+            if(group.section!=null&&!group.section.isEmpty()&&!group.section.equals(currentSection)){
+                TextView section=text(group.section,12,t.muted,false);section.setPadding(0,dp(20),0,dp(8));parent.addView(section);
+                currentSection=group.section;
+            }
             LinearLayout panel=new LinearLayout(parent.getContext());panel.setOrientation(LinearLayout.VERTICAL);
             LinearLayout card=new LinearLayout(parent.getContext());card.setGravity(android.view.Gravity.CENTER_VERTICAL);card.setPadding(dp(16),dp(12),dp(16),dp(12));card.setMinimumHeight(dp(72));card.setBackground(background(t));card.setFocusable(true);
-            TextView icon=text(icons[index%icons.length],24,t.text,false);card.addView(icon,new LinearLayout.LayoutParams(dp(36),-2));
+            String iconStr=(group.icon!=null&&!group.icon.isEmpty())?group.icon:defaultIcons[index%defaultIcons.length];
+            TextView icon=text(iconStr,24,t.text,false);card.addView(icon,new LinearLayout.LayoutParams(dp(36),-2));
             LinearLayout labels=new LinearLayout(parent.getContext());labels.setOrientation(LinearLayout.VERTICAL);labels.addView(text(group.title,16,t.text,true));labels.addView(text(group.description,13,t.muted,false));card.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
-            TextView arrow=text("›",24,t.muted,false);card.addView(arrow);
+            TextView arrow=text("\u203a",24,t.muted,false);card.addView(arrow);
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(t.gapDp);parent.addView(card,lp);parent.addView(panel,new LinearLayout.LayoutParams(-1,-2));
-            for(String id:group.ids){View v=views.get(id);panel.addView(v);}
-            panel.setVisibility(View.GONE);card.setOnClickListener(v->{boolean open=panel.getVisibility()!=View.VISIBLE;panel.setVisibility(open?View.VISIBLE:View.GONE);arrow.setText(open?"⌄":"›");});index++;
+            for(String id:group.ids){View v=views.get(id);if(v!=null)panel.addView(v);}
+            panel.setVisibility(View.GONE);card.setOnClickListener(v->{boolean open=panel.getVisibility()!=View.VISIBLE;panel.setVisibility(open?View.VISIBLE:View.GONE);arrow.setText(open?"\u2304":"\u203a");});index++;
         }
     }
 }
