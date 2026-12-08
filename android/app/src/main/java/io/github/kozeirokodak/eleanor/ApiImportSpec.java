@@ -12,6 +12,7 @@ final class ApiImportSpec{
    JSONArray a=o.getJSONArray("required");if(a.length()<2||a.length()>12)throw new JSONException("required inválido");
    LinkedHashSet<String> r=new LinkedHashSet<>();for(int i=0;i<a.length();i++){String x=a.getString(i).trim().toLowerCase(Locale.ROOT);if(x.isEmpty()||!r.add(x))throw new JSONException("required duplicado");}required=Collections.unmodifiableSet(r);
    if(!required.contains(endpointColumn.toLowerCase(Locale.ROOT)))throw new JSONException("endpoint_column ausente de required");
+   for(String x:required)if(Arrays.asList("key","api_key","token","password","secret","senha").contains(x))throw new JSONException("Credenciais não são permitidas no esquema");
   }
  }
  final int version,maxEntries;final List<Schema> schemas;
