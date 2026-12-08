@@ -18,6 +18,6 @@ final class OnlineMode {
             if(!ready.getAsBoolean()||cancelled.getAsBoolean()||!enabled.getAsBoolean())return null;
             T value=remote.call();
             return cancelled.getAsBoolean()||!enabled.getAsBoolean()?null:value;
-        }catch(Exception unavailable){lastError=SupabaseSession.describe(unavailable);return null;}
+        }catch(Exception unavailable){lastError=unavailable.getClass().getSimpleName();return null;}
     }
 }
