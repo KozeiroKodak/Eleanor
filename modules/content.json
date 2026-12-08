@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "revision": 24,
-  "min_core": 34,
+  "revision": 25,
+  "min_core": 41,
   "modules": {
     "brain": {
       "version": 7,
@@ -299,6 +299,44 @@
       "version": 1,
       "gguf": [],
       "whisper": []
+    },
+    "api_import": {
+      "version": 1,
+      "max_entries": 500,
+      "schemas": [
+        {
+          "id": "provider",
+          "required": [
+            "name",
+            "endpoint"
+          ],
+          "name_column": "name",
+          "endpoint_column": "endpoint",
+          "method_column": "method",
+          "format": "custom",
+          "auth": "bearer",
+          "auth_header": "Authorization",
+          "response_path": "choices.0.message.content",
+          "append_host": false,
+          "skip_invalid": false
+        },
+        {
+          "id": "finder",
+          "required": [
+            "tipo",
+            "valor"
+          ],
+          "name_column": "tipo",
+          "endpoint_column": "valor",
+          "method_column": "metodo",
+          "format": "custom",
+          "auth": "bearer",
+          "auth_header": "Authorization",
+          "response_path": "choices.0.message.content",
+          "append_host": true,
+          "skip_invalid": true
+        }
+      ]
     }
   }
 }
