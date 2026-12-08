@@ -51,7 +51,7 @@ public final class PluginsActivity extends Activity {
             toggle("Habilitar "+name,"enabled."+id,false);
         }
         button("DIAGNÓSTICO DOS MOTORES ONLINE",this::onlineDiagnostics);
-        label(spec.label("diagnostic_help","Testes Gemini independentes: geração de texto não exige outros plugins. Pesquisa Google exige acesso ao recurso."),14);
+        label(spec.label("diagnostic_help","Testes Gemini independentes: geração de texto não exige outros plugins. Pesquisa Google exige acesso ao recurso."),14); UiTheme.applyTree(page,UiSpec.load(this).theme);
     }
     private void editText(String title,String name,String fallback,boolean model){
         EditText x=new EditText(this);x.setSingleLine(true);x.setText(prefs.getString(name,fallback));
