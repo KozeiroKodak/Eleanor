@@ -38,7 +38,7 @@ public final class ConnectorsActivity extends Activity {
         boolean others=false;for(ConnectorCatalog.Adapter a:ConnectorCatalog.available(spec))if(!enabled(a.id())){others=true;row(a,false);}
         if(!others)title(list,spec.label("all_added","Todos os conectores disponíveis foram adicionados."),14);
         title(list,spec.label("future_title","Novas integrações"),19);
-        title(list,spec.label("future_help","Outros conectores poderão ser disponibilizados em atualizações compatíveis."),14);
+        title(list,spec.label("future_help","Outros conectores poderão ser disponibilizados em atualizações compatíveis."),14); UiTheme.applyTree((View)list.getParent().getParent(),UiSpec.load(this).theme);
     }
     private void row(ConnectorCatalog.Adapter a,boolean active){
         String name=spec.label(a.id()+"_name",a.name());title(list,name,18);title(list,a.target(),14);title(list,spec.label(a.id()+"_help",a.description()),14);
