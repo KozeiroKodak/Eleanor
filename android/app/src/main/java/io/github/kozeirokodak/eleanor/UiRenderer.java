@@ -20,8 +20,10 @@ final class UiRenderer {
     }
     void apply(UiSpec spec){
         if(views.isEmpty())return;
+        if("settings".equals(screen)){
         parent.removeAllViews();
         for(View v:views.values()){if(v.getParent() instanceof android.view.ViewGroup)((android.view.ViewGroup)v.getParent()).removeView(v);parent.addView(v);}
+        }
         List<String> order=spec.order.get(screen);
         for(int i=0;i<order.size();i++){
             View v=views.get(order.get(i));
