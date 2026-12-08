@@ -11,11 +11,13 @@ final class UiSpec {
     final Map<String,List<String>> order=new HashMap<>();
     final Map<String,Set<String>> hidden=new HashMap<>();
     final Map<String,String> labels=new HashMap<>();
+    static final class Group { final String title,description; final List<String> ids; Group(String t,String d,List<String> i){title=t;description=d;ids=i;} }
+    final List<Group> groups=new ArrayList<>();
     final int padding,sectionSp,robotPct; final UiTheme theme;
     static UiSpec defaults(){try{return new UiSpec(new JSONObject("{\"version\":0,\"order\":{\"home\":[\"title\",\"power\",\"settings\",\"summary\",\"ota_status\",\"prompt\",\"run\",\"cancel\",\"response_title\",\"response\"],\"settings\":[\"brain_title\",\"brain_select\",\"gemma4\",\"gemma8\",\"qwen\",\"voice_title\",\"speech_select\",\"vosk\",\"whisper\",\"voice_help\",\"review\",\"filters\",\"barge\",\"barge_help\",\"vision_title\",\"camera_select\",\"face_select\",\"points\",\"ota_title\",\"ota_check\",\"revert\",\"restore\",\"system_title\",\"system_info\"],\"robot\":[\"robot_status\",\"camera_status\",\"face_status\",\"face_metrics\",\"robot_answer\",\"transcript\",\"camera\",\"face\",\"points\",\"speech\",\"hear\",\"automatic\",\"filters\",\"barge\",\"ota_status\",\"power_off\"]},\"hidden\":{\"home\":[],\"settings\":[],\"robot\":[]},\"labels\":{},\"padding_dp\":16,\"section_sp\":19,\"robot_controls_pct\":70}"));}catch(JSONException e){throw new IllegalStateException(e);}}
     static UiSpec load(Context context){try{return new ModuleStore(context).config().ui;}catch(Exception e){return defaults();}}
     UiSpec(JSONObject o)throws JSONException{
-        if(!o.has("theme"))o.put("theme",new JSONObject()); keys(o,"version","order","hidden","labels","padding_dp","section_sp","robot_controls_pct","theme");
+        if(!o.has("groups"))o.put("groups",new JSONArray()); if(!o.has("theme"))o.put("theme",new JSONObject()); keys(o,"version","order","hidden","labels","padding_dp","section_sp","robot_controls_pct","theme","groups");
         int version=integer(o,"version",0,2100000000);padding=integer(o,"padding_dp",8,24);sectionSp=integer(o,"section_sp",16,24);robotPct=integer(o,"robot_controls_pct",45,80);theme=new UiTheme(o.getJSONObject("theme"));
         JSONObject orders=o.getJSONObject("order"),hide=o.getJSONObject("hidden"),names=o.getJSONObject("labels");
         keys(orders,SCREENS);keys(hide,SCREENS);
@@ -43,6 +45,10 @@ final class UiSpec {
             order.put(screen,Collections.unmodifiableList(items));
             hidden.put(screen,Collections.unmodifiableSet(new HashSet<>(list(hide.getJSONArray(screen),OPTIONAL[i]))));
         }
+        JSONArray gs=o.getJSONArray("groups"); Set<String> used=new HashSet<>();
+        if(gs.length()>12)throw new JSONException("Too many UI groups");
+        for(int g=0;g<gs.length();g++){JSONObject item=gs.getJSONObject(g);keys(item,"title","description","ids");String title=item.getString("title"),desc=item.getString("description");if(title.trim().isEmpty()||title.length()>80||desc.length()>160)throw new JSONException("Invalid UI group");List<String> ids=list(item.getJSONArray("ids"),IDS[1]);if(ids.isEmpty())throw new JSONException("Empty UI group");for(String id:ids)if(!used.add(id))throw new JSONException("Duplicate UI group control");groups.add(new Group(title,desc,ids));}
+        if(!groups.isEmpty()&&used.size()!=IDS[1].length)throw new JSONException("Missing grouped controls");
         Iterator<String> it=names.keys();while(it.hasNext()){
             String id=it.next();Object raw=names.get(id);
             if(("connectors".equals(id)&&version<2)||(("plugins".equals(id)||"model_import".equals(id))&&version<3)||("speech_lab".equals(id)&&version<5)||("learnings".equals(id)&&version<6)||!Arrays.asList(LABELS).contains(id)||!(raw instanceof String))throw new JSONException("Rótulo UI desconhecido");
