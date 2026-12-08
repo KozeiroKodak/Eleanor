@@ -29,7 +29,23 @@ Política: este arquivo representa o estado corrente e as decisões permanentes 
 ======================================================================
 2. ESTADO TÉCNICO CORRENTE
 ======================================================================
-PUBLICADO ATUAL (MTP-066, 07/12/2026):
+PUBLICADO CONFIRMADO NO MANIFESTO (08/12/2026, antes desta correção):
+- 0.1.38-alpha / core40 + r24. source_sha 7791934c5a72d4c7ca71eb68783be4a1ec9f80c1.
+- Eleanor-ota manifesto available; APK v0.1.38-alpha; SHA256 8c676b4ac4c6be21477bfa5129fda164b640808e55fee46bfda9db394a2ab928; 136972079 bytes; certificado cd2d0e5e5583a364d34d5450bfa86a4bd954a5a9122604c1876005b81cb13a36.
+- Commit posterior no main, 4463a2e (CSV api-finder tipo/valor), ainda não estava no APK publicado. Esta entrega o inclui no mesmo core, sem OTA intermediária.
+
+EM INTEGRAÇÃO (não publicado, não instalado, não validado fisicamente):
+- 0.1.39-alpha / core41. Head de preparação 211e4ed8ea03edf8e62593b796d73062270369b7 em hold/online-routing-core41, com MainActivity.java já materializado (SHA256 b1f9a2ccbf4e7425b9b6993a20f33cb24753cee2a8a8da41bdb07f856e1b5b9f, 99252 bytes). A publicação segue por fix/core41-connectivity, criada a partir desse head. A branch vazia fix/online-routing-core41 permanece em 4463a2e e não recebe este trabalho.
+- O motivo da falha online é prefixado na resposta local e no estado de geração. Não fica só num aviso apagado pelo texto seguinte. Resultado ok=false não é exibido como resposta online.
+- Wi-Fi e dados móveis liberados por padrão; somente Wi-Fi permanece opt-in. Preferência ausente não herda o antigo default true. wifi=true gravado continua somente Wi-Fi.
+- SearchPolicy separa pergunta informativa de comando de execução. Caso "Como instalar o Windows 11?" deixa de ser sensível. Privacidade, credenciais, URLs e segredos continuam bloqueados.
+- Gateway gemini-chat (language.ts, general.ts e index.ts) alinhado só na fonte deste head. A função live permanece no deploy anterior até deploy-supabase.yml depois do merge no main.
+- Fallback online deixa de ser silencioso: autenticação, conectividade, roteamento, provedor e resposta inválida são nomeados antes do motor local.
+- Gemma 270M Q4_K_M: "Model produced no text" vinha de EOG imediato quando o sufixo "Resposta:" conflitava com o chat template. Q4 (file_type 15) passa a usar o layout plain. Sem validação física. Pin do llama.cpp e os pesos não mudaram.
+- O commit 4463a2e (CSV api-finder) entra neste mesmo core, sem OTA intermediária.
+- Rollback permanece 0.1.38-alpha/core40 (source 7791934) e, abaixo dele, 0.1.35-alpha/core37 + r24. r24 não foi alterado.
+
+PUBLICADO ANTERIOR (MTP-066, 07/12/2026):
 - 0.1.37-alpha / core39 + r24. Source: bd9ec5e1ec11a918a6c8e3501cd51cbf5c53d200 (PR45).
 - Release v0.1.37-alpha publicado; manifesto available; publication-state aponta bd9ec5e. Eleanor-ota@260a21b8537e5b4e6de8d58eff7382eb7fd52a51.
 - Build signed OTA run 47954775821 SUCCESS. APK público baixado e validado: 136955695 bytes; SHA256 8b394cabbd6312712ea9253b181edfa3a05a3bf08069ce669c61a0e55dc18d82.
