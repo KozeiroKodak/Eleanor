@@ -685,7 +685,7 @@ public final class MainActivity extends Activity {
                 return;
             }
             if(cancelRequested||destroyed||!foreground){try{NativeEngine.release();}catch(LinkageError ignored){}}
-            runOnUiThread(()->{if(destroyed)return; inference=false; endSampling(); busy=false; if(foreground&&!cancelRequested&&!answer.startsWith("Falha de inferência:")&&(!spoken||robotOn&&turn==robotGeneration)){researchTrace.record(ResearchTrace.Status.LOCAL);cognition.rememberDialogue(original,null,android.os.SystemClock.elapsedRealtime(),modelKey,cfg.revision,remember);sessionContext.remember(original,"",responseLanguage,spoken,false,android.os.SystemClock.elapsedRealtime(),remember);} result.setText("Fonte: "+chosen.label+" local — resposta não verificada\n"+answer+"\n\n"+p.label()+"\nPSS máximo amostrado: "+peakPss+" MiB | RAM mínima: "+lowestRam+" MiB\nAntes: "+before+"\nDepois: "+ram());refresh();if(spoken&&robotOn&&turn==robotGeneration){if(answer.startsWith("Falha de inferência:")){eyes.state("idle");robotStatus.setText(answer);hear.setEnabled(true);}else{int split=answer.indexOf("\n\n");String said=split>=0?answer.substring(split+2):answer;robotAnswer.setText(said);if(voice!=null)voice.speak(said);}}if(p.keep&&foreground)scheduleBrainRelease();});
+            runOnUiThread(()->{if(destroyed)return; inference=false; endSampling(); busy=false; if(foreground&&!cancelRequested&&!answer.startsWith("Falha de inferência:")&&(!spoken||robotOn&&turn==robotGeneration)){researchTrace.record(ResearchTrace.Status.LOCAL);cognition.rememberDialogue(original,null,android.os.SystemClock.elapsedRealtime(),modelKey,cfg.revision,remember);sessionContext.remember(original,"",responseLanguage,spoken,false,android.os.SystemClock.elapsedRealtime(),remember);} result.setText("Origem: LOCAL | API: nenhuma | Modelo: "+chosen.label+"\nFonte: "+chosen.label+" local — resposta não verificada\n"+answer+"\n\n"+p.label()+"\nPSS máximo amostrado: "+peakPss+" MiB | RAM mínima: "+lowestRam+" MiB\nAntes: "+before+"\nDepois: "+ram());refresh();if(spoken&&robotOn&&turn==robotGeneration){if(answer.startsWith("Falha de inferência:")){eyes.state("idle");robotStatus.setText(answer);hear.setEnabled(true);}else{int split=answer.indexOf("\n\n");String said=split>=0?answer.substring(split+2):answer;robotAnswer.setText(said);if(voice!=null)voice.speak(said);}}if(p.keep&&foreground)scheduleBrainRelease();});
         });
     }
     private void onlineTurn(String question,boolean spoken,int turn,String language){
@@ -704,7 +704,7 @@ public final class MainActivity extends Activity {
                 long now=android.os.SystemClock.elapsedRealtime();
                 cognition.rememberDialogue(question,null,now,"eleonor-session",config().revision,config().memoryTurns>0);
                 sessionContext.remember(question,"",language,spoken,false,now,config().memoryTurns>0);
-                result.setText("Fonte: "+hit.provider+"\n\n"+hit.text);
+                result.setText("Origem: ONLINE | API: "+hit.provider+"\nFonte: "+hit.provider+"\n\n"+hit.text);
                 if(spoken&&robotOn){robotAnswer.setText(hit.text);if(voice!=null)voice.speak(hit.text);}scheduleBrainRelease();
             });
         });
@@ -793,7 +793,7 @@ public final class MainActivity extends Activity {
                 if(promoted)answer+="\n\nReferência documental salva localmente.";else if(hit.ok&&!evidenceAssessment.promotable())answer+="\n\nNão armazenado como aprendizado: "+evidenceAssessment.reason;
                 String elapsed="Consulta: "+(networkDone-researchStart)+" ms | Análise local: "+(analysisDone-networkDone)+" ms | Total: "+(android.os.SystemClock.elapsedRealtime()-researchStart)+" ms";
                 String detailedTiming=hit.timing.isEmpty()?remoteTiming:hit.timing;
-                result.setText("Fonte: "+hit.provider+"\n"+elapsed+(detailedTiming.isEmpty()?"":"\n"+detailedTiming)+"\n\n"+answer);refresh();
+                result.setText("Origem: ONLINE/PESQUISA | API: "+hit.provider+"\nFonte: "+hit.provider+"\n"+elapsed+(detailedTiming.isEmpty()?"":"\n"+detailedTiming)+"\n\n"+answer);refresh();
                 if(spoken&&robotOn){robotAnswer.setText(answer);if(voice!=null)voice.speak(verifyRequired?answer:hit.ok?"Pesquisa auxiliar. "+hit.text:"Não consegui consultar online. "+hit.text);}
                 if(hit.ok&&!hit.suggestions.isEmpty())showSearchSuggestions(hit.suggestions);
                 scheduleBrainRelease();
