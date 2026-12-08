@@ -18,21 +18,34 @@ final class ApiCatalog {
         String header=br.readLine();if(header==null)throw new IOException("CSV vazio");
         List<String> cols=parse(header);Map<String,Integer> map=new HashMap<>();
         for(int i=0;i<cols.size();i++)map.put(cols.get(i).trim().toLowerCase(Locale.ROOT),i);
-        String[] required={"name","endpoint"};for(String x:required)if(!map.containsKey(x))throw new IOException("Coluna obrigatória: "+x);
+        boolean providerSchema=map.containsKey("name")&&map.containsKey("endpoint");
+        boolean finderSchema=map.containsKey("tipo")&&map.containsKey("valor");
+        if(!providerSchema&&!finderSchema)throw new IOException("CSV incompatível: use name+endpoint ou tipo+valor");
         JSONArray out=new JSONArray();String line;int count=0;
         while((line=br.readLine())!=null){if(line.trim().isEmpty())continue;List<String> v=parse(line);
-            String name=get(v,map,"name"),endpoint=get(v,map,"endpoint");
-            if(name.isEmpty()||name.length()>80)throw new IOException("Nome inválido na linha "+(count+2));
+            String name=providerSchema?get(v,map,"name"):get(v,map,"tipo");
+            String endpoint=providerSchema?get(v,map,"endpoint"):get(v,map,"valor");
+            if(!providerSchema){
+                android.net.Uri candidate=android.net.Uri.parse(endpoint);
+                if(!"https".equalsIgnoreCase(candidate.getScheme())||candidate.getHost()==null)continue;
+                String host=candidate.getHost();
+                name=(name.isEmpty()?"API":name)+" — "+host;
+            }
+            if(name.isEmpty())name="API "+(count+1);
+            if(name.length()>80)name=name.substring(0,80);
             android.net.Uri u=android.net.Uri.parse(endpoint);
-            if(!"https".equalsIgnoreCase(u.getScheme())||u.getHost()==null)throw new IOException("Endpoint HTTPS inválido: "+name);
+            if(!"https".equalsIgnoreCase(u.getScheme())||u.getHost()==null){
+                if(providerSchema)throw new IOException("Endpoint HTTPS inválido: "+name);
+                continue;
+            }
             JSONObject j=new JSONObject().put("name",name).put("endpoint",endpoint)
-                .put("method",def(get(v,map,"method"),"POST").toUpperCase(Locale.ROOT))
+                .put("method",def(providerSchema?get(v,map,"method"):get(v,map,"metodo"),"POST").toUpperCase(Locale.ROOT))
                 .put("auth",def(get(v,map,"auth"),"bearer"))
                 .put("auth_header",def(get(v,map,"auth_header"),"Authorization"))
                 .put("model",get(v,map,"model")).put("format",def(get(v,map,"format"),"custom"))
                 .put("response_path",def(get(v,map,"response_path"),"choices.0.message.content"));
             // Never import secrets/tokens from CSV, even if a source file happens to contain them.
-            out.put(j);if(++count>500)throw new IOException("Máximo de 500 APIs por catálogo");
+            out.put(j);if(++count>=500)break;
         }
         try(FileOutputStream f=c.openFileOutput(FILE,Context.MODE_PRIVATE)){f.write(out.toString().getBytes(StandardCharsets.UTF_8));}
         return load(c);
