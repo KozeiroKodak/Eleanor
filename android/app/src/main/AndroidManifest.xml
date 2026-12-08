@@ -12,6 +12,7 @@
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/ota_paths"/>
         </provider>
         <activity android:name=".PluginsActivity" android:exported="false"/>
+        <activity android:name=".ApiImportActivity" android:exported="false"/>
         <activity android:name=".ConnectorsActivity" android:exported="false"/>
         <activity android:name=".SpeechLabActivity" android:exported="false"/>
         <activity android:name=".VoiceSettingsActivity" android:exported="false"/>
