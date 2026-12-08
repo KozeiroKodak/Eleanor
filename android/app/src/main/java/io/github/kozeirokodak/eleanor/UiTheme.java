@@ -1,5 +1,5 @@
 package io.github.kozeirokodak.eleanor;
-import android.graphics.Color;import android.graphics.drawable.GradientDrawable;import android.view.View;import android.widget.*;import org.json.*;
+import android.graphics.drawable.GradientDrawable;import android.view.View;import android.widget.*;import org.json.*;
 /** OTA-driven visual tokens. Existing views remain native; appearance can change without a new APK. */
 final class UiTheme{
  final int background,surface,text,muted,accent,buttonText,radiusDp,buttonHeightDp,gapDp;
@@ -17,6 +17,11 @@ final class UiTheme{
   }
  }
  static void applyTree(View root,UiTheme t){if(root==null)return;if(root instanceof TextView)((TextView)root).setTextColor(t.text);if(root instanceof Button){Button b=(Button)root;b.setTextColor(t.buttonText);GradientDrawable g=new GradientDrawable();g.setColor(t.surface);g.setCornerRadius(t.radiusDp*root.getResources().getDisplayMetrics().density);b.setBackground(g);}if(root instanceof android.view.ViewGroup){android.view.ViewGroup g=(android.view.ViewGroup)root;for(int i=0;i<g.getChildCount();i++)applyTree(g.getChildAt(i),t);}}
- private static int color(String s)throws JSONException{try{return Color.parseColor(s);}catch(Exception e){throw new JSONException("Cor UI inválida");}}
+ private static int color(String s)throws JSONException{
+  if(s==null||!s.matches("#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})"))throw new JSONException("Cor UI inválida");
+  long v=Long.parseLong(s.substring(1),16);
+  if(s.length()==7)v|=0xff000000L;
+  return (int)v;
+ }
  private static int range(int n,int a,int b,String k)throws JSONException{if(n<a||n>b)throw new JSONException("Limite UI: "+k);return n;}
 }
