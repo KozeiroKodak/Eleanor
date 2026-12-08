@@ -1,0 +1,21 @@
+package io.github.kozeirokodak.eleanor;
+import android.graphics.Color;import android.graphics.drawable.GradientDrawable;import android.view.View;import android.widget.*;import org.json.*;
+/** OTA-driven visual tokens. Existing views remain native; appearance can change without a new APK. */
+final class UiTheme{
+ final int background,surface,text,muted,accent,buttonText,radiusDp,buttonHeightDp,gapDp;
+ UiTheme(JSONObject o)throws JSONException{
+  background=color(o.optString("background","#303030"));surface=color(o.optString("surface","#666666"));text=color(o.optString("text","#F2F2F2"));muted=color(o.optString("muted","#BDBDBD"));accent=color(o.optString("accent","#80CBC4"));buttonText=color(o.optString("button_text","#FFFFFF"));
+  radiusDp=range(o.optInt("radius_dp",2),0,40,"radius_dp");buttonHeightDp=range(o.optInt("button_height_dp",48),36,80,"button_height_dp");gapDp=range(o.optInt("gap_dp",8),0,32,"gap_dp");
+ }
+ static UiTheme defaults(){try{return new UiTheme(new JSONObject());}catch(Exception e){throw new IllegalStateException(e);}}
+ void apply(LinearLayout parent,java.util.Map<String,View> views){
+  parent.setBackgroundColor(background);float d=parent.getResources().getDisplayMetrics().density;
+  for(java.util.Map.Entry<String,View> e:views.entrySet()){View v=e.getValue();
+   if(v instanceof TextView)((TextView)v).setTextColor(e.getKey().endsWith("_help")||e.getKey().contains("status")?muted:text);
+   if(v instanceof Button){Button b=(Button)v;b.setTextColor(buttonText);GradientDrawable g=new GradientDrawable();g.setColor(surface);g.setCornerRadius(radiusDp*d);b.setBackground(g);android.view.ViewGroup.LayoutParams lp=b.getLayoutParams();if(lp!=null){lp.height=Math.round(buttonHeightDp*d);b.setLayoutParams(lp);}}
+   android.view.ViewGroup.LayoutParams raw=v.getLayoutParams();if(raw instanceof LinearLayout.LayoutParams){LinearLayout.LayoutParams lp=(LinearLayout.LayoutParams)raw;lp.topMargin=Math.round(gapDp*d/2f);lp.bottomMargin=Math.round(gapDp*d/2f);v.setLayoutParams(lp);}
+  }
+ }
+ private static int color(String s)throws JSONException{try{return Color.parseColor(s);}catch(Exception e){throw new JSONException("Cor UI inválida");}}
+ private static int range(int n,int a,int b,String k)throws JSONException{if(n<a||n>b)throw new JSONException("Limite UI: "+k);return n;}
+}
