@@ -1,0 +1,31 @@
+name: PR Autopilot validate
+
+on:
+  push:
+    branches:
+      - 'work/**'
+      - 'feature/**'
+      - 'fix/**'
+      - 'chore/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-autopilot-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    if: github.event.deleted == false && github.repository == 'KozeiroKodak/Eleanor'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Fast source validation
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s tests -v
+          python3 scripts/validate-modules.py modules/content.json
