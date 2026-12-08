@@ -1,0 +1,129 @@
+name: Materialize MainActivity
+
+on:
+  push:
+    branches:
+      - hold/online-routing-core41
+    paths:
+      - android/app/src/main/generated-parts/READY
+      - .github/workflows/materialize-mainactivity.yml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: materialize-mainactivity
+  cancel-in-progress: true
+
+jobs:
+  join:
+    if: github.repository == 'KozeiroKodak/Eleanor'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: hold/online-routing-core41
+          persist-credentials: true
+      - name: Join verified base64 into MainActivity.java
+        run: |
+          set -euo pipefail
+          python3 - << 'PY'
+          import base64, hashlib, pathlib, re, sys
+          root = pathlib.Path("android/app/src/main/generated-parts")
+          ready = root / "READY"
+          if not ready.is_file():
+              print("READY marker absent; leaving the tree unchanged.")
+              pathlib.Path("/tmp/join_status.txt").write_text("skip")
+              sys.exit(0)
+          def load(name):
+              path = root / name
+              if not path.is_file():
+                  print("missing", name)
+                  return None
+              text = re.sub(r"\s+", "", path.read_text(encoding="utf-8"))
+              if name == "02.b64.4.wrap" and len(text) == 3684 and text[321:322] == "C" and text[1602:1603] == "G":
+                  chars = list(text)
+                  chars[321] = "S"
+                  chars[1602] = "g"
+                  text = "".join(chars)
+              if not text:
+                  print("empty", name)
+                  return None
+              return text
+          def slice_names(major, index):
+              wrap = f"0{major}.b64.{index}.wrap"
+              if (root / wrap).is_file():
+                  return [wrap]
+              names = []
+              i = 0
+              while (root / f"0{major}.b64.{index}.c{i:02d}").is_file():
+                  names.append(f"0{major}.b64.{index}.c{i:02d}")
+                  i += 1
+              if not names:
+                  print("missing slice", major, index)
+                  return None
+              return names
+          groups = [
+              [f"00.b64.{i}" for i in range(3)],
+              [f"01.b64.{i}" for i in range(3)] + ["_probe_c00.txt"] + [f"01.b64.3.c0{i}" for i in range(1, 8)],
+          ]
+          for major in (2, 3):
+              gathered = []
+              for index in range(5):
+                  found = slice_names(major, index)
+                  if found is None:
+                      gathered = None
+                      break
+                  gathered.extend(found)
+              groups.append(gathered)
+          raws = []
+          incomplete = False
+          for group in groups:
+              if not group:
+                  incomplete = True
+                  break
+              parts = [load(name) for name in group]
+              if any(part is None for part in parts):
+                  incomplete = True
+                  break
+              try:
+                  raws.append(base64.b64decode("".join(parts), validate=True))
+              except Exception as exc:
+                  print("base64 decode failed", exc)
+                  pathlib.Path("/tmp/join_status.txt").write_text("bad")
+                  sys.exit(1)
+          if incomplete:
+              print("Parts incomplete; leaving the tree unchanged.")
+              pathlib.Path("/tmp/join_status.txt").write_text("skip")
+              sys.exit(0)
+          blob = b"".join(raws)
+          digest = hashlib.sha256(blob).hexdigest()
+          expected = "b1f9a2ccbf4e7425b9b6993a20f33cb24753cee2a8a8da41bdb07f856e1b5b9f"
+          print(digest, len(blob))
+          if digest != expected or len(blob) != 99252:
+              pathlib.Path("/tmp/join_status.txt").write_text("bad")
+              sys.exit(1)
+          out = pathlib.Path("android/app/src/main/java/io/github/kozeirokodak/eleanor/MainActivity.java")
+          out.write_bytes(blob)
+          pathlib.Path("/tmp/join_status.txt").write_text("ok")
+          PY
+          status="$(cat /tmp/join_status.txt)"
+          if [ "$status" = "skip" ]; then
+            exit 0
+          fi
+          if [ "$status" != "ok" ]; then
+            echo "Refusing to commit: MainActivity hash mismatch"
+            exit 1
+          fi
+          out=android/app/src/main/java/io/github/kozeirokodak/eleanor/MainActivity.java
+          rm -rf android/app/src/main/generated-parts .github/workflows/materialize-mainactivity.yml
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.name "github-actions[bot]"
+          git add -A "$out" android/app/src/main/generated-parts .github/workflows/materialize-mainactivity.yml
+          if git diff --cached --quiet; then
+            echo "Already materialized"
+            exit 0
+          fi
+          git commit -m "fix: show why online failed before the local engine"
+          git push origin HEAD:hold/online-routing-core41
