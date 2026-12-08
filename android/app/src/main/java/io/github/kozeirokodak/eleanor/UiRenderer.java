@@ -50,12 +50,19 @@ final class UiRenderer {
     private android.graphics.drawable.GradientDrawable background(UiTheme t){
         android.graphics.drawable.GradientDrawable g=new android.graphics.drawable.GradientDrawable();g.setColor(t.surface);g.setCornerRadius(dp(t.radiusDp));return g;
     }
+    private String installedVersion(){
+        android.content.Context context=parent.getContext();
+        try{
+            android.content.pm.PackageInfo info=context.getPackageManager().getPackageInfo(context.getPackageName(),0);
+            return info.versionName+" · Core "+info.getLongVersionCode();
+        }catch(android.content.pm.PackageManager.NameNotFoundException e){return "Versão indisponível";}
+    }
     private void renderGroups(UiSpec spec){
         parent.removeAllViews();
         UiTheme t=spec.theme;
         LinearLayout identity=new LinearLayout(parent.getContext());identity.setOrientation(LinearLayout.VERTICAL);identity.setPadding(dp(16),dp(16),dp(16),dp(16));identity.setBackground(background(t));
         identity.addView(text("Eleonor",22,t.text,true));
-        identity.addView(text(BuildConfig.VERSION_NAME+" \u00b7 Core "+BuildConfig.VERSION_CODE,14,t.muted,false));
+        identity.addView(text(installedVersion(),14,t.muted,false));
         parent.addView(identity,new LinearLayout.LayoutParams(-1,-2));
         String[] defaultIcons={"\u25c9","\u25ce","\u25a4","\u224b","\u2316","\u25a6","\u2193","\u25c7"};
         String currentSection="";
