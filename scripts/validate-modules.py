@@ -37,7 +37,21 @@ UI_IDS={"home":["title","power","settings","summary","ota_status","prompt","run"
 UI_OPTIONAL={"home":["summary"],"settings":["speech_lab","voice_help","barge_help"],"robot":["face_metrics","robot_answer","transcript"]}
 UI_LABELS=set(["title","power","settings","run","cancel","response_title","brain_title","gemma4","gemma8","qwen","model_import","voice_title","speech_lab","review","filters","barge","vision_title","points","connectors","plugins","learnings","ota_title","revert","restore","system_title","power_off","automatic"])
 def validate_ui(u,min_core):
-    keys(u,"version","order","hidden","labels","padding_dp","section_sp","robot_controls_pct")
+    keys(u,"version","order","hidden","labels","padding_dp","section_sp","robot_controls_pct",*(k for k in ("theme","groups") if k in u))
+    if "theme" in u:
+        t=u["theme"]
+        keys(t,"background","surface","text","muted","accent","button_text","radius_dp","button_height_dp","gap_dp")
+        for k in ("background","surface","text","muted","accent","button_text"): require(type(t[k]) is str and re.fullmatch(r"#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?",t[k]),"invalid theme color")
+        for k,lo,hi in (("radius_dp",0,40),("button_height_dp",36,80),("gap_dp",0,32)): integer(t,k,lo,hi)
+    if "groups" in u:
+        require(u["version"]>=7 and min_core>=42,"grouped UI needs core 42")
+        groups=u["groups"];require(type(groups) is list and 1<=len(groups)<=12,"invalid groups")
+        used=[]
+        for g in groups:
+            keys(g,"title","description","ids");string(g,"title",1,80);string(g,"description",1,160)
+            require(type(g["ids"]) is list and len(g["ids"])>0 and all(type(x) is str for x in g["ids"]),"invalid group controls")
+            used.extend(g["ids"])
+        require(sorted(used)==sorted(UI_IDS["settings"]),"invalid grouped control coverage")
     integer(u,"version",1,2100000000);integer(u,"padding_dp",8,24);integer(u,"section_sp",16,24);integer(u,"robot_controls_pct",45,80)
     keys(u["order"],*UI_IDS);keys(u["hidden"],*UI_IDS)
     for k,ids in UI_IDS.items():
