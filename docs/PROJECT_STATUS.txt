@@ -452,4 +452,33 @@ OTA Express:
 - Nenhum gate de segurança foi removido; a automação apenas elimina a etapa manual entre main verde e release-request.
 - Commit da automação no Eleanor-ota: 601fd50a71321cb9afd4298a4d0810f1708c4aa7.
 
+======================================================================
+18. RECONCILIAÇÃO CORE 41/42 E UI MODULAR — 08/12/2026
+======================================================================
+- PR48 integrada em 59fe3fe96a0a4721e1248f8bf2385eb758d190fc: conectividade móvel e política de pesquisa; recuperação Gemma ajustada após falha de compare. Core41/0.1.39-alpha publicado; usuário confirmou recebimento. Teste físico posterior: online indisponível/provedor indisponível, fallback Gemma sem texto. Não encerrado.
+- Importador CSV: BOM e formato tipo/metodo/valor identificados; CSV sanitizado importou 195 entradas segundo usuário. Catálogo não integrado ao seletor OnlineMode/OnlineEngine; provedores fixos. Correção modular do importador e roteamento adiada explicitamente pelo proprietário. Não reutilizar endpoints privados ou credenciais.
+- Layout aprovado: fundo #101113, cartões #202226 arredondados, identificação Eleonor com versão/status, ícones monocromáticos, título/subtítulo separados, seções INTELIGÊNCIA (Motores de IA, Plugins e pesquisa, Memória e aprendizado), INTERAÇÃO (Voz e audição, Visão e expressões, Aparência), SISTEMA (Integrações, Atualizações OTA, Informações do sistema). Preservar controles existentes e funções nativas protegidas; visual, navegação, textos, ícones, espaçamento e temas devem ser configuráveis por OTA assinada. Evitar novos APKs após bootstrap necessário.
+- PR49: branch feat/modular-settings-ui, core42/0.1.40-alpha, UiSpec/UiRenderer e grupos declarativos, validação de cobertura/duplicidade/IDs, tema monocromático. Gates foundation/android-pr/classify/compare aprovados no head dfec052dcbff42e92719b8df8c2066e6a4067fd8. Merge 6faf963160f954a69385dad77b98a29b6890fea8. Main Update #227 e Brain #139 success. Core41 preservado como fallback histórico; não presumir rollback físico validado.
+- Auto-merge Guard falhou por Contents read e GraphQL mergePullRequest; dfec052 corrige permissão, tratamento de espera e SHA exato. Execução real do guard corrigido ainda não comprovada. Merge PR49 efetuado via conector autorizado após quatro gates.
+- OTA request manual 4b2fdf0d5f653b59043b49196997ca3f22be2d8e; Build signed OTA #67 falhou no source gate. API apresentou job compare success com etapa obrigatória ainda in_progress. OTA 28c9986 corrige classificação para pending sem dispensar aprovação; Update #98 revelou três fixtures sem status. 35f9e28 corrige fixtures e adiciona regressões pending/failure. Não afirmar automação permanente resolvida: push com GITHUB_TOKEN pode não disparar workflow subsequente; verificar schedule/dispatch e deduplicação. Nenhum gate deve ser contornado.
+- Manifesto consultado nesta reconciliação: {
+  "schema_version": 1,
+  "channel": "alpha",
+  "status": "available",
+  "latest": {
+    "version_name": "0.1.40-alpha",
+    "version_code": 42,
+    "source_sha": "6faf963160f954a69385dad77b98a29b6890fea8",
+    "package_id": "io.github.kozeirokodak.eleanor",
+    "sha256": "ce9ca0e09e7c72b434afac4754fbb6a5d350f5cb2d45064b3e6717460a6e8488",
+    "size_bytes": 136972079,
+    "certificate_sha256": "cd2d0e5e5583a364d34d5450bfa86a4bd954a5a9122604c1876005b81cb13a36",
+    "url": "https://github.com/KozeiroKodak/Eleanor-ota/releases/download/v0.1.40-alpha/eleanor.apk"
+  }
+}
+- Usuário enviou screenshots do layout entregue e rejeitou fidelidade: botão simples, literal barra-n, ausência de ícones, identificação, seções, Aparência e espaçamento. Não considerar aprovação visual concluída.
+- Branch fix/settings-visual-fidelity, commit 035e013831adc37643486e98dc46e97376de970b: separação título/subtítulo, cartões, margens, cabeçalhos e identificação. Ainda usa ícones provisórios e seções fixas por índice; falta modularizar metadados visuais, categoria Aparência, ícones definitivos, navegação e testes de regressão/validação física. Não confundir esse commit com publicação. Verificar head atual antes de continuar; não alterar motores/importador nesta rodada.
+- Automação Finalizar OTA Eleonor criada para acompanhamento horário; duas execuções bloqueadas por limite de uso segundo mensagens do sistema. Não presumir execução contínua nem conclusão. Atualizar alvo da automação se necessário para correção visual posterior à PR49.
+- MTP: reconciliação documental GitHub nesta intervenção; sincronização Supabase deve ser registrada separadamente após confirmação de escrita. Pendências não encerradas sem evidência.
+
 FIM DO REGISTRO MESTRE.
