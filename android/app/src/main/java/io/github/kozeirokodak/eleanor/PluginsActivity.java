@@ -18,6 +18,13 @@ public final class PluginsActivity extends Activity {
         // Consent and cost warning stay native and cannot be hidden or changed by content.
         label("Pesquisa online é opcional. Consultas públicas serão enviadas aos provedores habilitados. Não compartilhe dados pessoais, credenciais ou conteúdo privado. O Gemini pode gerar custos.",14);
         label(spec.label("plugins_intro","Configure somente os provedores que deseja utilizar."),14);
+        toggle("Eleonor online",OnlineMode.KEY,false);
+        label("OFF: motores locais, sem geração, pesquisa ou audição online. ON: envia apenas perguntas públicas isoladas ao motor escolhido; sem histórico, memória, áudio ou imagens. Se falhar, usa o motor local. Chaves ficam no servidor.",14);
+        button("Motor online: "+OnlineEngine.provider(prefs),()->{
+            String[] labels={"Automático (OpenRouter → Gemini → Groq)","OpenRouter","Gemini","Groq","Perplexity — API pública (pode gerar custos)"};
+            new AlertDialog.Builder(this).setTitle("Motor online").setSingleChoiceItems(labels,java.util.Arrays.asList(OnlineMode.PROVIDERS).indexOf(OnlineEngine.provider(prefs)),(d,i)->{prefs.edit().putString(OnlineMode.PROVIDER,OnlineMode.PROVIDERS[i]).apply();d.dismiss();render();}).setNegativeButton("Cancelar",null).show();
+        });
+        label("A sessão Supabase abaixo é compartilhada pelos motores online. OpenRouter/Groq exigem habilitação e chave no servidor; Perplexity exige seleção explícita e habilitação de custos no servidor. Configurado não significa disponível.",14);
         toggle("Permitir pesquisa na internet","online",false);
         toggle("Pesquisar automaticamente quando a resposta local for insuficiente ou exigir informação atual","auto",false);
         toggle("Somente Wi-Fi","wifi",true);
@@ -73,6 +80,7 @@ public final class PluginsActivity extends Activity {
     private interface AuthAction{String run()throws Exception;}
     private void runAuth(AuthAction action){
         if(authBusy||closed)return;
+        if(!OnlineEngine.enabled(prefs)){authStatus="Ative Eleonor online para conectar.";render();return;}
         if(!OnlineResearch.network(this,prefs)){authStatus="Internet indisponível ou fora do Wi-Fi autorizado.";render();return;}
         authBusy=true;authStatus="";render();
         authWork.execute(()->{String s;try{s=action.run();}catch(Exception e){s=SupabaseSession.describe(e);}final String result=s;runOnUiThread(()->{if(closed)return;authBusy=false;authStatus=result;render();});});

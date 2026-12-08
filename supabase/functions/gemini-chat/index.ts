@@ -11,6 +11,7 @@ import {remoteGenerate,remoteStatus} from "./remote_models.ts";
 import {multiResearch} from "./multi_research.ts";
 import {responseLanguage,languageRule,multilingualPrivate} from "./language.ts";
 import {boundedLimit,RequestBudget} from "./limits.ts";
+import {onlineAnswer,ONLINE_PROVIDERS} from "./online.ts";
 const router=new ModelRouter();
 const GATEWAY_REVISION="0.1.31-alpha";
 const DEPLOY_SOURCE=/^[a-f0-9]{40}$/.test(Deno.env.get("ELEANOR_DEPLOY_SHA")??"")?Deno.env.get("ELEANOR_DEPLOY_SHA")!:"untracked";
@@ -56,6 +57,21 @@ Deno.serve(async(req:Request)=>{
     const output=(status:number,data:Record<string,unknown>)=>reply(status,kind?{...data,diagnostic_kind:kind}:data);
     const key=Deno.env.get("GEMINI_API_KEY")?.trim()??"",preferred=Deno.env.get("GEMINI_MODEL")?.trim();
     const env=(name:string)=>Deno.env.get(name);
+    if(body.mode==="online"){
+      const language=responseLanguage(body.language);
+      if(Object.keys(body).some(k=>!["mode","query","language","provider"].includes(k))||typeof body.query!=="string"||!publicQuery(body.query)||!generalQuery(body.query)||language===null||!ONLINE_PROVIDERS.includes(body.provider))return error(400,"INVALID_REQUEST");
+      const gemini=async(prompt:string,time:number)=>{
+        if(!key)return null;
+        const r=await router.route("synthesize",candidates("synthesize",false,preferred),async(model,timeout)=>{
+          const res=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent",{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":key},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{maxOutputTokens:1024}}),redirect:"error",signal:AbortSignal.timeout(timeout)});
+          if(!res.ok){await res.body?.cancel();return {status:res.status};}
+          const v=parseSynthesis(await boundedJson(res,262144));return v?{status:200,value:v.answer}:{status:422,stop:true};
+        },Date.now,time);
+        return "value" in r?{model:r.model,text:r.value}:null;
+      };
+      const result=await onlineAnswer(body.query,language,body.provider,gemini,boundedJson,env);
+      return result?output(200,result):error(503,"ONLINE_UNAVAILABLE");
+    }
     if(body.mode==="provider_status"&&Object.keys(body).length===1){
       return output(200,{ok:true,gateway_revision:GATEWAY_REVISION,source_sha:DEPLOY_SOURCE,rate_remaining_minute:allowance.remainingMinute,rate_remaining_day:allowance.remainingDay,summary:("Pesquisa sem chave: You.com MCP, Tavily keyless, Crossref, Stack Exchange e Wikipedia (conforme assunto).\nGemini: "+(key?"configurado":"sem chave")+"\n"+remoteStatus(env).map(x=>x.id+": "+(x.enabled?"habilitado":x.configured?"configurado, desativado":"aguarda chave")).join("\n")+"\nBusca com chave habilitada: "+(configuredSearchIds(env).join(", ")||"nenhuma")+"\nCatálogo não verifica cota real.").slice(0,2000)});
     }

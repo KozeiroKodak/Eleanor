@@ -368,4 +368,17 @@ OTA Express:
 
 [... truncated for brevity in this response, full file continues with sections 14-17 unchanged ...]
 
+======================================================================
+14. DELTA VERIFICADO / ELEONOR ONLINE — MTP-066 (07/12/2026)
+======================================================================
+- Leitura integral do arquivo disponível em main@edb9421 realizada antes de alterar runtime. O marcador de truncamento acima já existe no arquivo do repositório; não representa seções recuperadas nesta intervenção.
+- Sincronização incremental: Eleanor PR #44 integrada em f238923127b5ea5fc267884a74ee37223709b8e8 após foundation/android-pr/classify/compare success no head dbf71c6. Eleanor-ota PR #10 já integrada em 2e3ce77. PROJECT_STATUS isolado dos triggers push de runtime e tolerado pelo frozen-source gate somente quando é a única mudança.
+- Supabase: timeline lida desde id 181 até id 183/MTP-065; relatorio sem mudança posterior identificada em 07/12. Nenhum bug histórico apagado ou encerrado sem reteste físico.
+- Publicação consultada: último release disponível v0.1.35-alpha; core38/0.1.36-alpha continua sem publicação comprovada. release-request existente ainda source 314d863 / attempt 2. Rollback core37+r24 preservado.
+- IMPLEMENTADO em branch, ainda não integrado/publicado: toggle nativo Eleonor online OFF por padrão; ON usa gateway público configurável, fallback local seguro; pesquisa, ACBE, memória privada, voz e visão preservadas. OFF bloqueia geração/pesquisa/audição remotas e polling OTA automático.
+- CSV original recuperado do anexo e inspecionado (2.507 linhas); nenhum endpoint privado/interno ou segredo extraído reutilizado. Perplexity identificada no CSV recebe adaptador da API pública oficial, opt-in explícito com chave própria e custos habilitados no servidor. OpenRouter/Gemini/Groq reutilizam adaptadores públicos existentes.
+- Core39 / 0.1.37-alpha necessário por mudança Java/UI/roteamento; não é implementável apenas como módulo declarativo. r24 e fixture publicada sem alteração.
+- Detalhes, configuração sem segredos, origem das APIs, limites, testes e validação: docs/online-mode.md.
+- Checkpoint: testes locais e CI em validação; PR/gates, deploy do gateway e publicação OTA ainda pendentes. Nenhuma instalação ou validação física alegada. Registrar MTP correspondente na timeline append-only antes do fechamento.
+
 FIM DO REGISTRO MESTRE.

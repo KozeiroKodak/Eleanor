@@ -47,4 +47,9 @@ final class CognitiveOrchestrator {
     static void release(){
         execute(CognitiveEngineBindings.live(null),"engine.release",new HashMap<>(),60000,null);
     }
+    static OnlineResearch.Result online(Context context,String q,String lang,BooleanSupplier stop){
+        Map<String,CognitiveInterpreter.Op> ops=new HashMap<>();
+        ops.put("engine.generate",c->{Map<String,Object> result=new HashMap<>();result.put("online_result",OnlineEngine.generate(context,q,lang,stop));return result;});
+        return (OnlineResearch.Result)execute(ops,"engine.generate",new HashMap<>(),60000,stop).ctx.get("online_result");
+    }
 }

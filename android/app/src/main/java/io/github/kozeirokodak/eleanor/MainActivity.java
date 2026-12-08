@@ -19,6 +19,7 @@ public final class MainActivity extends Activity {
     private boolean settingsOpen;
     private TextView homeSummary,settingsFeedback,homeOta,settingsOta,robotOta;
     private UiRenderer homeUi,settingsUi;
+    private Switch onlineToggle;
     private static final int PERM_OTA=63;
     private OtaManifest pendingApk,permissionApk;
     private String pendingContent;
@@ -99,7 +100,7 @@ public final class MainActivity extends Activity {
     private void acceptModules(String envelope){if(modules==null||envelope==null||robotOn||busy||!foreground)return;try{if(modules.activate(envelope)){sessionContext.clear();cognition.clear();releaseLater();applyUi();refresh();maintenance("Conteúdo OTA atualizado sem reinstalar: "+modules.label());if(!otaMessage.startsWith("OTA: erro"))otaMessage="OTA: conteúdo aplicado — "+modules.label();}}catch(Exception e){otaMessage="OTA: erro — módulos: "+e.getMessage();maintenance(otaMessage);}}
     private void recoverModules(boolean restore){if(modules==null||busy||robotOn)return;try{boolean changed=restore?modules.restore():modules.rollback();if(changed){sessionContext.clear();cognition.clear();releaseLater();}applyUi();refresh();maintenance(changed?modules.label():"Nenhuma revisão para "+(restore?"restaurar":"reverter"));}catch(Exception e){maintenance("Módulos: "+e.getMessage());}}
     private long lastOtaNotice;
-    private final Runnable autoOta=new Runnable(){public void run(){if(!foreground||destroyed)return;if(!autoOtaInFlight&&!otaDownloading&&!busy&&!researchActive)checkOtaQuietly();handler.postDelayed(this,Math.max(config().integrations.otaPollMs,otaBackoffMs));}};
+    private final Runnable autoOta=new Runnable(){public void run(){if(!foreground||destroyed)return;if(OnlineEngine.enabled(OnlineResearch.prefs(MainActivity.this))&&!autoOtaInFlight&&!otaDownloading&&!busy&&!researchActive)checkOtaQuietly();handler.postDelayed(this,Math.max(config().integrations.otaPollMs,otaBackoffMs));}};
     private void beginSampling(){
         final long generation=++sampleGeneration;
         monitor=MONITOR.scheduleAtFixedRate(()->{
@@ -141,12 +142,23 @@ public final class MainActivity extends Activity {
         homeSummary=new TextView(this);main.addView(homeSummary);
         homeOta=otaLabel(main);
         prompt=new EditText(this);prompt.setHint("Mensagem em qualquer idioma");prompt.setMinLines(2);main.addView(prompt);
-        run=button(main,"Executar inferência offline",v->infer());
+        run=button(main,"Enviar mensagem",v->infer());
         stop=button(main,"Cancelar inferência",v->{if(otaDownloading){otaPause=true;stop.setEnabled(false);otaMessage="OTA: pausando e salvando progresso...";renderOta();return;}cancelRequested=true;try{NativeEngine.cancel();}catch(LinkageError ignored){}});
         heading(main,"Resposta",18);
         result=new TextView(this);result.setTextIsSelectable(true);main.addView(result);
         if(state!=null){prompt.setText(state.getString("promptText",""));result.setText(state.getString("resultText",""));}
-        homeUi=new UiRenderer(main,"home");home=scroll(main);
+        homeUi=new UiRenderer(main,"home");
+        // Native consent remains outside the signed declarative UI registry (r24 unchanged).
+        LinearLayout homePage=page();onlineToggle=new Switch(this);onlineToggle.setText("Eleonor online");
+        onlineToggle.setPadding(dp(16),dp(8),dp(16),dp(8));
+        onlineToggle.setChecked(OnlineEngine.enabled(OnlineResearch.prefs(this)));
+        onlineToggle.setOnCheckedChangeListener((v,on)->{
+            OnlineResearch.prefs(this).edit().putBoolean(OnlineMode.KEY,on).apply();
+            if(!on){networkSpeechApproved=false;if(voice!=null)voice.stop();}
+        });
+        homePage.addView(onlineToggle);
+        TextView onlineHelp=new TextView(this);onlineHelp.setText("ON envia perguntas públicas ao motor online; falhas usam o local. Configure o motor em Plugins. OFF mantém a conversa offline.");onlineHelp.setPadding(dp(16),0,dp(16),dp(8));homePage.addView(onlineHelp);
+        homePage.addView(main);home=scroll(homePage);
 
         settings=new LinearLayout(this);settings.setOrientation(LinearLayout.VERTICAL);
         LinearLayout settingsHeader=page();settingsHeader.setPadding(dp(16),dp(16),dp(16),0);
@@ -227,6 +239,7 @@ public final class MainActivity extends Activity {
     private void applyUi(){
         bindModelCatalog();
         if(homeUi!=null)homeUi.apply(config().ui);
+        if(run!=null)run.setText("Enviar mensagem");
         if(settingsUi!=null)settingsUi.apply(config().ui);
     }
     private TextView otaLabel(LinearLayout parent){
@@ -341,7 +354,8 @@ public final class MainActivity extends Activity {
     private java.util.Map<String,Object> systemEngines(){
         java.util.Map<String,Object> d=new java.util.LinkedHashMap<>();java.util.List<String> imported=new java.util.ArrayList<>(),resident=new java.util.ArrayList<>();
         for(Models.Quant q:config().modelCatalog.models()){File f=Models.file(dir,q);if(f.isFile()){imported.add(q.label);if(NativeEngine.isResident(f.getAbsolutePath()))resident.add(q.label);}}
-        d.put("configured",!imported.isEmpty());d.put("operational",!resident.isEmpty());d.put("imported",imported);d.put("resident",resident);d.put("resident_count",NativeEngine.residentCount());return d;
+        d.put("configured",!imported.isEmpty());d.put("operational",!resident.isEmpty());d.put("imported",imported);d.put("resident",resident);d.put("resident_count",NativeEngine.residentCount());
+        SharedPreferences p=OnlineResearch.prefs(this);d.put("online_enabled",OnlineEngine.enabled(p));d.put("online_provider",OnlineEngine.provider(p));d.put("online_session_configured",SupabaseSession.present(p));return d;
     }
     private java.util.Map<String,Object> systemIntegrations(){
         java.util.Map<String,Object> d=new java.util.LinkedHashMap<>();IntegrationSpec s=config().integrations;
@@ -594,10 +608,13 @@ public final class MainActivity extends Activity {
         if(!remoteAlreadyTried&&!direct&&local==null&&routingInput.equals(original)&&VerificationPolicy.requiresEvidence(original)&&OnlineResearch.auto(pluginPrefs)&&!SearchPolicy.sensitive(original)&&!SessionContext.unsafe(original)&&OnlineResearch.network(this,pluginPrefs)){
             researchTurn(original,spoken,turn,null);return;
         }
-        if(!remoteAlreadyTried&&local==null&&SearchPolicy.generalRemote(original)&&(direct||(!robotOn&&OnlineResearch.auto(pluginPrefs)&&pluginPrefs.getBoolean("gemini.first",false)))&&OnlineResearch.generalAllowed(pluginPrefs,cfg.integrations,original)){
-            researchTurn(original,spoken,turn,null,true,!direct);return;
+        if(!remoteAlreadyTried&&!direct&&OnlineEngine.enabled(pluginPrefs)&&!trustedLocal&&OnlineEngine.eligible(original,routingInput.equals(original),fresh)){
+            onlineTurn(original,spoken,turn,responseLanguage);return;
         }
-        if(!remoteAlreadyTried&&direct&&local==null){String m="Gemini indisponível ou pergunta exige pesquisa ou tratamento local. Verifique os Plugins.";result.setText(m);if(spoken&&robotOn){robotAnswer.setText(m);if(voice!=null)voice.speak(m);}return;}
+        if(!remoteAlreadyTried&&local==null&&SearchPolicy.generalRemote(original)&&(direct||(!robotOn&&OnlineResearch.auto(pluginPrefs)&&pluginPrefs.getBoolean("gemini.first",false)))&&OnlineResearch.generalAllowed(pluginPrefs,cfg.integrations,original)){
+            researchTurn(original,spoken,turn,null,true,true);return;
+        }
+        // Explicit Gemini requests also fall back to the local engine when online is unavailable.
         if(local!=null){
             researchTrace.record(ResearchTrace.Status.LOCAL);
             cognition.remember(original,local.source.equals("Limite de informação")||local.source.equals("Limite de visão")?null:local.text,routedStart,modelKey,cfg.revision,remember);
@@ -669,6 +686,27 @@ public final class MainActivity extends Activity {
             }
             if(cancelRequested||destroyed||!foreground){try{NativeEngine.release();}catch(LinkageError ignored){}}
             runOnUiThread(()->{if(destroyed)return; inference=false; endSampling(); busy=false; if(foreground&&!cancelRequested&&!answer.startsWith("Falha de inferência:")&&(!spoken||robotOn&&turn==robotGeneration)){researchTrace.record(ResearchTrace.Status.LOCAL);cognition.rememberDialogue(original,null,android.os.SystemClock.elapsedRealtime(),modelKey,cfg.revision,remember);sessionContext.remember(original,"",responseLanguage,spoken,false,android.os.SystemClock.elapsedRealtime(),remember);} result.setText("Fonte: "+chosen.label+" local — resposta não verificada\n"+answer+"\n\n"+p.label()+"\nPSS máximo amostrado: "+peakPss+" MiB | RAM mínima: "+lowestRam+" MiB\nAntes: "+before+"\nDepois: "+ram());refresh();if(spoken&&robotOn&&turn==robotGeneration){if(answer.startsWith("Falha de inferência:")){eyes.state("idle");robotStatus.setText(answer);hear.setEnabled(true);}else{int split=answer.indexOf("\n\n");String said=split>=0?answer.substring(split+2):answer;robotAnswer.setText(said);if(voice!=null)voice.speak(said);}}if(p.keep&&foreground)scheduleBrainRelease();});
+        });
+    }
+    private void onlineTurn(String question,boolean spoken,int turn,String language){
+        busy=true;inference=true;researchActive=true;cancelRequested=false;handler.removeCallbacks(idleRelease);refresh();
+        result.setText("Pensando");if(spoken&&robotOn){eyes.state("thinking");robotStatus.setText("Pensando");}
+        WORK.execute(()->{
+            OnlineResearch.Result answer;
+            try{answer=CognitiveOrchestrator.online(this,question,language,()->cancelRequested||destroyed||!foreground);}catch(Exception unavailable){answer=null;}
+            final OnlineResearch.Result hit=answer;
+            runOnUiThread(()->{
+                if(destroyed)return;busy=false;inference=false;researchActive=false;refresh();
+                if(cancelRequested||!foreground||(spoken&&(!robotOn||turn!=robotGeneration)))return;
+                if(hit==null||!OnlineEngine.enabled(OnlineResearch.prefs(this))){inferMessage(question,spoken,true);return;}
+                researchTrace.record(ResearchTrace.Status.REMOTE_TEXT);
+                // Remote text never enters trusted memory or ACBE. Keep only the local dialogue boundary.
+                long now=android.os.SystemClock.elapsedRealtime();
+                cognition.rememberDialogue(question,null,now,"eleonor-session",config().revision,config().memoryTurns>0);
+                sessionContext.remember(question,"",language,spoken,false,now,config().memoryTurns>0);
+                result.setText("Fonte: "+hit.provider+"\n\n"+hit.text);
+                if(spoken&&robotOn){robotAnswer.setText(hit.text);if(voice!=null)voice.speak(hit.text);}scheduleBrainRelease();
+            });
         });
     }
     private void researchTurn(String question,boolean spoken,int turn,String fallback){researchTurn(question,spoken,turn,fallback,false,false);}
@@ -939,7 +977,7 @@ public final class MainActivity extends Activity {
     }
     private void requestListen(){
         if(!robotOn||busy||voice==null||listenPending||confirmingSpeech||voice.isActive())return;
-        final SpeechModels.Choice choice=speechChoice;
+        final SpeechModels.Choice choice=speechChoice.network()&&!OnlineEngine.enabled(OnlineResearch.prefs(this))?SpeechModels.Choice.ANDROID_ON_DEVICE:speechChoice;
         if(choice.system()&&!SystemSpeech.available(this,!choice.network())){robotStatus.setText(SystemSpeech.unavailableReason(!choice.network()));return;}
         if(choice.network()&&!networkSpeechApproved){
             if(networkSpeechDialog)return;
@@ -980,7 +1018,7 @@ public final class MainActivity extends Activity {
     }
     @Override public void onBackPressed(){if(robotOn)disableRobot();else if(settingsOpen)showHome();else super.onBackPressed();}
     private void releaseLater(){handler.removeCallbacks(idleRelease);WORK.execute(()->{try{NativeEngine.release();}catch(LinkageError ignored){}});}
-    @Override protected void onStart(){super.onStart();foreground=true;handler.removeCallbacks(autoOta);handler.postDelayed(autoOta,1500);handler.post(this::drainOta);}
+    @Override protected void onStart(){super.onStart();foreground=true;if(onlineToggle!=null)onlineToggle.setChecked(OnlineEngine.enabled(OnlineResearch.prefs(this)));handler.removeCallbacks(autoOta);handler.postDelayed(autoOta,1500);handler.post(this::drainOta);}
     @Override protected void onStop(){researchTrace.clear();foreground=false;if(researchActive){cancelRequested=true;try{NativeEngine.cancel();}catch(LinkageError ignored){}}if(searchSuggestionsDialog!=null)searchSuggestionsDialog.dismiss();handler.removeCallbacks(autoOta);if(robotOn)disableRobot();releaseLater();super.onStop();}
     @Override public void onTrimMemory(int level){
         super.onTrimMemory(level);
