@@ -396,4 +396,18 @@ OTA Express:
 - MTP-066: id184 IMPLEMENTED, id185 INTEGRATED, id186 OTA_REQUESTED, id187 OTA_PUBLISHED; readbacks conferidos. Provedores reais ainda dependem da sessão autorizada no aparelho e chaves/flags server-side; não alegada geração real com fornecedor.
 - Checkpoint final: gates PR/main e pipeline OTA SUCCESS; gateway v15 conferido; release v0.1.37-alpha/core39, manifesto, publication-state, tamanho, SHA256, assinatura e quatro ABIs validados. r24 intacta. Instalação e testes físicos no Mondongo/BH-001–014 pendentes. Nas próximas alterações, build local PC primeiro, conforme proprietário.
 
+
+======================================================================
+15. AUDITORIA INTEGRAL DO ANEXO test.rar — MTP-067 (08/12/2026)
+======================================================================
+- Delta anterior reconciliado: Eleanor main a7c6187 (PR45/source bd9ec5e, core39); Eleanor-ota 260a21b; Supabase timeline ids 184–187/MTP-066. Gateway v15 ACTIVE/verify_jwt=true. Nenhuma intervenção em outros projetos.
+- RAR recuperado do anexo original: SHA256 fe061a9932d1d9fd6d40254e7079adadd467a5aabd7b40df6c253cda37f608a7; 40.505 arquivos/625.117.308 bytes e 2.643 membros APK/ZIP lidos e inventariados sem erros. Manifesto identifica Perplexity 2.103.0/260673.
+- Auditoria estática completa dos arquivos disponíveis e revisão dirigida: hosts/rotas REST/SSE/GraphQL, 220 declarações anotadas, autorização JWT/OAuth/OTP/TOTP/cookies/attestation, classes de rede, bibliotecas e bindings multimodais. Strings candidatas não equivalem a serviços operacionais.
+- Achados adicionais ao CSV: Gemini Live e Soniox STT em WebSocket, rotas nativas de sessão/relay/visão e emissão de credenciais. Soniox é ASR; Gemini Live é transporte multimodal. Ambos DOCUMENTADOS, NÃO IMPLEMENTADOS como novos transportes de áudio; preservados consentimento/pipeline de voz e visão. Não alegar cobertura desses transportes na Eleanor.
+- Geração textual autorizada já coberta pelo core39/gateway existente: OpenRouter/Gemini/Groq/Perplexity Agent pública opt-in. Não apareceu outro contrato público direto de geração textual que exija adaptador novo. Nenhuma rota privada, credencial extraída ou bypass reutilizado.
+- Sem delta de runtime, APK, módulos/r24, ACBE ou memória. OFF preserva bloqueio de geração/pesquisa/audição remotas e polling automático; operações manuais de conectores/OTA continuam explícitas conforme contrato existente.
+- 88 testes host passaram no PC com UTF-8 e fixture r24 nos bytes Git originais; nenhuma recompilação necessária para documentação. Publicação existente core39 reconsultada: release não draft, manifesto available, publication-state bd9ec5e, APK com tamanho/SHA256/certificado compatíveis e assinatura v3 revalidada. Não houve publicação nova, geração real autenticada, instalação ou teste físico.
+- Relatório integral: docs/integration-audit-20261208.txt. Rotas com origem/linha: docs/integration-audit-20261208-routes.csv. Inventário completo e demais catálogos sanitizados entregues com o relatório.
+- Checkpoint documental em branch/PR: gates e integração em andamento. Persistir resultado final MTP-067 em timeline append-only; não modificar checkpoints anteriores.
+
 FIM DO REGISTRO MESTRE.
