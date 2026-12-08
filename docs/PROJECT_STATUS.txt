@@ -410,4 +410,17 @@ OTA Express:
 - Relatório integral: docs/integration-audit-20261208.txt. Rotas com origem/linha: docs/integration-audit-20261208-routes.csv. Inventário completo e demais catálogos sanitizados entregues com o relatório.
 - PR #46 INTEGRADA em 6cb83bdb4897b0c2971b69cd009645fb017fefae. Head 19123e0: foundation/android-pr/classify SUCCESS; compare SKIPPED por documentação sem mudança cerebral. Supabase MTP-067 persistido em timeline id189, leitura de retorno conferida. Gates pós-merge em 6cb83bd: foundation/classify/compare/deploy SUCCESS; android-pr SKIPPED no push. Gateway permaneceu v15 ACTIVE/verify_jwt=true. Checkpoint final documental; nenhuma publicação nova ou validação física alegada.
 
+======================================================================
+16. AUTOMAÇÃO GITHUB / R38 — 08/12/2026
+======================================================================
+- Automação adicionada no mesmo ciclo R38/PR #47 sem alterar o protocolo OTA.
+- Update e Brain evaluation agora usam concurrency por PR/ref: execuções antigas de PR são canceladas quando o head avança; runs de main não são cancelados.
+- Novo PR Auto-merge Guard: após conclusão dos workflows Update/Brain, confere PR aberta, não-draft, SHA exato e checks foundation/android-pr/classify; compare, quando presente, também deve estar success/skipped. Só então arma gh pr merge --auto --squash. Branch protection/gates continuam soberanos; não há bypass.
+- Novo PR Autopilot validate: pushes em work/**, feature/**, fix/** e chore/** recebem validação rápida read-only (host tests + validação de módulos), com cancelamento de validações obsoletas.
+- Novo PR Autopilot: somente após validator do default branch concluído com success e SHA ainda atual, cria PR draft se necessário e marca Ready; full Update/Brain continuam obrigatórios.
+- Novo Post-merge branch cleanup: exclui somente branches locais já mergeadas com prefixos work/, feature/, fix/ ou chore/. main e outros nomes ficam preservados.
+- Auto-merge do repositório foi habilitado manualmente pelo proprietário em Settings; conector confirmou allow_auto_merge=true.
+- Não foi automatizada publicação OTA irrestrita: assinatura/publicação continuam nos workflows Eleanor-ota existentes e seus gates, evitando que um merge isolado publique APK sem planejamento/validação de release.
+- R38 continua sendo o único candidato APK desta rodada: core40 / 0.1.38-alpha.
+
 FIM DO REGISTRO MESTRE.
