@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "revision": 25,
+  "revision": 26,
   "min_core": 42,
   "modules": {
     "brain": {
@@ -103,7 +103,7 @@
       ]
     },
     "ui": {
-      "version": 7,
+      "version": 8,
       "order": {
         "home": [
           "title",
@@ -194,6 +194,8 @@
         {
           "title": "Motores de IA",
           "description": "Modelos locais e desempenho",
+          "section": "INTELIGÊNCIA",
+          "icon": "\u25c9",
           "ids": [
             "brain_title",
             "brain_select",
@@ -206,6 +208,8 @@
         {
           "title": "Plugins e pesquisa",
           "description": "Provedores online e APIs",
+          "section": "INTELIGÊNCIA",
+          "icon": "\u25ce",
           "ids": [
             "plugins"
           ]
@@ -213,6 +217,8 @@
         {
           "title": "Memória e aprendizado",
           "description": "Conhecimento e registros",
+          "section": "INTELIGÊNCIA",
+          "icon": "\u25a4",
           "ids": [
             "learnings"
           ]
@@ -220,6 +226,8 @@
         {
           "title": "Voz e audição",
           "description": "Reconhecimento, síntese e filtros",
+          "section": "INTERAÇÃO",
+          "icon": "\u224b",
           "ids": [
             "voice_title",
             "speech_select",
@@ -236,16 +244,28 @@
         {
           "title": "Visão e expressões",
           "description": "Câmeras, olhos e sensores",
+          "section": "INTERAÇÃO",
+          "icon": "\u2316",
           "ids": [
             "vision_title",
             "camera_select",
-            "face_select",
+            "face_select"
+          ]
+        },
+        {
+          "title": "Aparência",
+          "description": "Temas, ícones e espaçamento",
+          "section": "INTERAÇÃO",
+          "icon": "\u25a6",
+          "ids": [
             "points"
           ]
         },
         {
           "title": "Integrações",
           "description": "Conectores e serviços",
+          "section": "SISTEMA",
+          "icon": "\u2193",
           "ids": [
             "connectors"
           ]
@@ -253,6 +273,8 @@
         {
           "title": "Atualizações OTA",
           "description": "Versões e recuperação",
+          "section": "SISTEMA",
+          "icon": "\u25c7",
           "ids": [
             "ota_title",
             "ota_check",
@@ -263,6 +285,8 @@
         {
           "title": "Informações do sistema",
           "description": "Diagnóstico e segurança",
+          "section": "SISTEMA",
+          "icon": "\u25c9",
           "ids": [
             "system_title",
             "system_info"
