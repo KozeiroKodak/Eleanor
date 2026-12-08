@@ -27,7 +27,7 @@ async function boundedJson(res:Request|Response,max:number):Promise<any>{
 }
 function publicQuery(q:string):boolean{
   const s=q.normalize("NFD").replace(/\p{M}/gu,"").toLowerCase();
-  return q.trim().length>=3&&q.length<=320&&!multilingualPrivate(q)&&!/\b(?:meu|minha|meus|minhas|nosso|nossa|senha|segredo|token|credencial|cpf|cnpj|rg|pix|cartao|chave privada|api key|apikey|email|e-mail|telefone|supabase|github|eleonor|eleanor|lembrete|agende|execute|apague|instale)\b/u.test(s)&&!/@|:\/\/|\d{6,}|(?:sk-|sb_secret_|ghp_|aiza|eyj)[a-z0-9_-]{8,}/i.test(s);
+  return q.trim().length>=3&&q.length<=320&&!multilingualPrivate(q)&&!/\b(?:meu|minha|meus|minhas|nosso|nossa|senha|segredo|token|credencial|cpf|cnpj|rg|pix|cartao|chave privada|api key|apikey|email|e-mail|telefone|supabase|github|eleonor|eleanor|lembrete|agende|execute|apague)\b/u.test(s)&&!/@|:\/\/|\d{6,}|(?:sk-|sb_secret_|ghp_|aiza|eyj)[a-z0-9_-]{8,}/i.test(s);
 }
 Deno.serve(async(req:Request)=>{
   if(req.method!=="POST")return error(405,"POST_REQUIRED");
@@ -71,6 +71,11 @@ Deno.serve(async(req:Request)=>{
       };
       const result=await onlineAnswer(body.query,language,body.provider,gemini,boundedJson,env);
       return result?output(200,result):error(503,"ONLINE_UNAVAILABLE");
+    }
+    if(body.mode==="online_status"&&Object.keys(body).length===1){
+      const online=remoteStatus(env);const lines=online.map(x=>x.id+": "+(x.enabled?"habilitado":x.configured?"configurado, desativado":"não configurado"));
+      lines.unshift("gemini: "+(key?"configurado":"não configurado"));
+      return output(200,{ok:true,summary:lines.join("\n"),providers:online,gateway_revision:GATEWAY_REVISION});
     }
     if(body.mode==="provider_status"&&Object.keys(body).length===1){
       return output(200,{ok:true,gateway_revision:GATEWAY_REVISION,source_sha:DEPLOY_SOURCE,rate_remaining_minute:allowance.remainingMinute,rate_remaining_day:allowance.remainingDay,summary:("Pesquisa sem chave: You.com MCP, Tavily keyless, Crossref, Stack Exchange e Wikipedia (conforme assunto).\nGemini: "+(key?"configurado":"sem chave")+"\n"+remoteStatus(env).map(x=>x.id+": "+(x.enabled?"habilitado":x.configured?"configurado, desativado":"aguarda chave")).join("\n")+"\nBusca com chave habilitada: "+(configuredSearchIds(env).join(", ")||"nenhuma")+"\nCatálogo não verifica cota real.").slice(0,2000)});
