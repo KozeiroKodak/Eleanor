@@ -28,7 +28,7 @@ public final class PluginsActivity extends Activity {
         label("A sessão Supabase abaixo é compartilhada pelos motores online. OpenRouter/Groq exigem habilitação e chave no servidor; Perplexity exige seleção explícita e habilitação de custos no servidor. Configurado não significa disponível.",14);
         toggle("Permitir pesquisa na internet","online",false);
         toggle("Pesquisar automaticamente quando a resposta local for insuficiente ou exigir informação atual","auto",false);
-        toggle("Somente Wi-Fi","wifi",true);
+        toggle("Somente Wi-Fi","wifi",false);
         toggle("Usar Gemini para sintetizar fontes públicas habilitadas (pode gerar custos)","prefer.gemini",false);
         for(String id:spec.plugins){
             String name=OnlineResearch.pluginName(spec,id);label(name,19);
@@ -84,7 +84,7 @@ public final class PluginsActivity extends Activity {
     private void runAuth(AuthAction action){
         if(authBusy||closed)return;
         if(!OnlineEngine.enabled(prefs)){authStatus="Ative Eleonor online para conectar.";render();return;}
-        if(!OnlineResearch.network(this,prefs)){authStatus="Internet indisponível ou fora do Wi-Fi autorizado.";render();return;}
+        if(!OnlineResearch.network(this,prefs)){authStatus=OnlineResearch.networkDenied(prefs);render();return;}
         authBusy=true;authStatus="";render();
         authWork.execute(()->{String s;try{s=action.run();}catch(Exception e){s=SupabaseSession.describe(e);}final String result=s;runOnUiThread(()->{if(closed)return;authBusy=false;authStatus=result;render();});});
     }
