@@ -545,7 +545,7 @@ public final class MainActivity extends Activity {
             result.setText("Fonte: estado da audição — transcrição recebida\n\n"+heard);robotAnswer.setText(heard);
             if(voice!=null)voice.speak(heard);return;
         }
-        if(ResearchTrace.asks(original)){
+        if(!direct){AndroidActionRouter.Result action=AndroidActionRouter.tryRun(this,original);if(action.matched){researchTrace.record(ResearchTrace.Status.LOCAL);result.setText("Resposta: AÇÃO LOCAL\\nFerramenta: Relógio/Despertador Android\\nAPI externa: nenhuma\\n\\n"+action.message);if(spoken&&robotOn&&turn==robotGeneration){robotAnswer.setText(action.message);if(voice!=null)voice.speak(action.message);}return;}}\n        if(ResearchTrace.asks(original)){
             String m=researchTrace.answer();result.setText("Fonte: histórico local de operações\n\n"+m);if(spoken&&robotOn){robotAnswer.setText(m);if(voice!=null)voice.speak(m);}return;
         }
         researchTrace.clear();
