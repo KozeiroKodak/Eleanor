@@ -16,7 +16,29 @@ final class UiTheme{
    android.view.ViewGroup.LayoutParams raw=v.getLayoutParams();if(raw instanceof LinearLayout.LayoutParams){LinearLayout.LayoutParams lp=(LinearLayout.LayoutParams)raw;lp.topMargin=Math.round(gapDp*d/2f);lp.bottomMargin=Math.round(gapDp*d/2f);v.setLayoutParams(lp);}
   }
  }
- static void applyTree(View root,UiTheme t){if(root==null)return;if(root instanceof TextView)((TextView)root).setTextColor(t.text);if(root instanceof Button){Button b=(Button)root;b.setTextColor(t.buttonText);GradientDrawable g=new GradientDrawable();g.setColor(t.surface);g.setCornerRadius(t.radiusDp*root.getResources().getDisplayMetrics().density);b.setBackground(g);}if(root instanceof android.view.ViewGroup){android.view.ViewGroup g=(android.view.ViewGroup)root;for(int i=0;i<g.getChildCount();i++)applyTree(g.getChildAt(i),t);}}
+ static void applyTree(View root,UiTheme t){applyTree(root,t,true);}
+ static void applyTree(View root,UiTheme t,boolean top){
+  if(root==null)return;
+  float d=root.getResources().getDisplayMetrics().density;
+  if(top&&root instanceof android.view.ViewGroup)((android.view.ViewGroup)root).setBackgroundColor(t.background);
+  if(root instanceof TextView&&!(root instanceof Button)){
+   TextView tv=(TextView)root;
+   if(tv.getTextSize()/d<16)tv.setTextColor(t.muted);else tv.setTextColor(t.text);
+  }
+  if(root instanceof Button){
+   Button b=(Button)root;b.setTextColor(t.buttonText);b.setAllCaps(true);
+   GradientDrawable g=new GradientDrawable();g.setColor(t.surface);g.setCornerRadius(t.radiusDp*d);b.setBackground(g);
+   android.view.ViewGroup.LayoutParams lp=b.getLayoutParams();
+   if(lp==null)lp=new LinearLayout.LayoutParams(-1,Math.round(t.buttonHeightDp*d));
+   else lp.height=Math.round(t.buttonHeightDp*d);
+   if(lp instanceof LinearLayout.LayoutParams){((LinearLayout.LayoutParams)lp).topMargin=Math.round(t.gapDp*d/2f);((LinearLayout.LayoutParams)lp).bottomMargin=Math.round(t.gapDp*d/2f);}
+   b.setLayoutParams(lp);
+  }
+  if(root instanceof android.view.ViewGroup){
+   android.view.ViewGroup g=(android.view.ViewGroup)root;
+   for(int i=0;i<g.getChildCount();i++)applyTree(g.getChildAt(i),t,false);
+  }
+ }
  private static int color(String s)throws JSONException{
   if(s==null||!s.matches("#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})"))throw new JSONException("Cor UI inválida");
   long v=Long.parseLong(s.substring(1),16);
