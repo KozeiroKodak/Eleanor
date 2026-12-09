@@ -32,9 +32,19 @@ android {
             useLegacyPackaging true
         }
     }
+    sourceSets.main.jniLibs.srcDir layout.buildDirectory.dir('generated/whisper-jni')
 }
 dependencies {
     implementation 'androidx.core:core:1.13.1'
     implementation 'com.google.mlkit:face-detection:16.1.7'
     implementation 'com.google.mediapipe:tasks-vision:0.10.14'
 }
+tasks.register('buildWhisperJni', Exec) {
+    def whisperOutput = layout.buildDirectory.dir('generated/whisper-jni')
+    inputs.files(rootProject.file('../brain/whisper/CMakeLists.txt'), rootProject.file('../brain/whisper/bridge.cpp'), rootProject.file('../scripts/build-whisper-android.sh'))
+    inputs.property('whisperCommit', 'a8d002cfd879315632a579e73f0148d06959de36')
+    outputs.dir(whisperOutput)
+    commandLine 'bash', rootProject.file('../scripts/build-whisper-android.sh').absolutePath,
+        whisperOutput.get().asFile.absolutePath, layout.buildDirectory.dir('whisper-native').get().asFile.absolutePath, android.sdkDirectory.absolutePath
+}
+tasks.named('preBuild').configure { dependsOn 'buildWhisperJni' }
