@@ -482,3 +482,5 @@ OTA Express:
 - MTP: reconciliação documental GitHub nesta intervenção; sincronização Supabase deve ser registrada separadamente após confirmação de escrita. Pendências não encerradas sem evidência.
 
 FIM DO REGISTRO MESTRE.
+
+PIM v1: proposta em PR isolada; ver docs/PIM.md. Gate integrado ao foundation; validação CI e proteção obrigatória pendentes.
