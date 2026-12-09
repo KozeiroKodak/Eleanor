@@ -60,10 +60,21 @@ final class UiRenderer {
     private void renderGroups(UiSpec spec){
         parent.removeAllViews();
         UiTheme t=spec.theme;
+        TextView title=text("Configurações",22,t.text,true);title.setPadding(0,dp(8),0,dp(12));parent.addView(title);
+        Button back=new Button(parent.getContext());back.setText("VOLTAR AO LABORATÓRIO");back.setTextColor(t.buttonText);back.setBackground(background(t));back.setOnClickListener(v->{
+            android.content.Context c=parent.getContext();
+            if(c instanceof MainActivity)((MainActivity)c).showHome();
+        });
+        LinearLayout.LayoutParams blp=new LinearLayout.LayoutParams(-1,dp(t.buttonHeightDp));blp.bottomMargin=dp(t.gapDp);parent.addView(back,blp);
+        Button channel=new Button(parent.getContext());channel.setText("CANAL DE ATUALIZAÇÃO");channel.setTextColor(t.buttonText);channel.setBackground(background(t));channel.setOnClickListener(v->{
+            android.content.Context c=parent.getContext();
+            if(c instanceof MainActivity)((MainActivity)c).selectOtaChannel();
+        });
+        LinearLayout.LayoutParams clp=new LinearLayout.LayoutParams(-1,dp(t.buttonHeightDp));clp.bottomMargin=dp(t.gapDp);parent.addView(channel,clp);
         LinearLayout identity=new LinearLayout(parent.getContext());identity.setOrientation(LinearLayout.VERTICAL);identity.setPadding(dp(16),dp(16),dp(16),dp(16));identity.setBackground(background(t));
         identity.addView(text("Eleonor",22,t.text,true));
         identity.addView(text(installedVersion(),14,t.muted,false));
-        parent.addView(identity,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout.LayoutParams ilp=new LinearLayout.LayoutParams(-1,-2);ilp.bottomMargin=dp(t.gapDp);parent.addView(identity,ilp);
         String[] defaultIcons={"\u25c9","\u25ce","\u25a4","\u224b","\u2316","\u25a6","\u2193","\u25c7"};
         String currentSection="";
         int index=0;
