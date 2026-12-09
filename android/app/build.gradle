@@ -1,62 +1,40 @@
-plugins { id 'com.android.application' }
+plugins {
+    id 'com.android.application'
+}
 android {
     namespace 'io.github.kozeirokodak.eleanor'
     compileSdk 34
-    ndkVersion '28.2.13676358'
     defaultConfig {
         applicationId 'io.github.kozeirokodak.eleanor'
         minSdk 29
         targetSdk 34
-        versionCode 43
-        versionName '0.1.41-alpha'
-        ndk { abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64', 'x86' }
-        externalNativeBuild {
-            cmake {
-                arguments "-DLLAMA_SOURCE_DIR=${rootProject.file('../vendor/llama.cpp').absolutePath}", '-DANDROID_STL=c++_static'
-                if (System.getenv('ELEANOR_CCACHE') == '1') arguments '-DCMAKE_C_COMPILER_LAUNCHER=ccache', '-DCMAKE_CXX_COMPILER_LAUNCHER=ccache'
-                cppFlags '-std=c++17'
-            }
+        versionCode 44
+        versionName '0.1.42-alpha'
+        ndk { abiFilters 'armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64' }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
-    externalNativeBuild { cmake { path 'src/main/cpp/CMakeLists.txt'; version '3.22.1' } }
-    // Bundle a pinned model; verify bytes before packaging, including OTA builds.
-    sourceSets.main.assets.srcDir layout.buildDirectory.dir('generated/face-assets')
-    sourceSets.main.jniLibs.srcDir layout.buildDirectory.dir('generated/whisper-jni')
-    buildTypes { release { minifyEnabled false } }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    externalNativeBuild {
+        cmake {
+            path 'src/main/cpp/CMakeLists.txt'
+        }
+    }
+    packagingOptions {
+        jniLibs {
+            useLegacyPackaging true
+        }
+    }
 }
-
 dependencies {
-    implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22')
     implementation 'androidx.core:core:1.13.1'
     implementation 'com.google.mlkit:face-detection:16.1.7'
-    implementation 'com.google.mediapipe:tasks-vision:0.10.26.1'
-    implementation 'com.alphacephei:vosk-android:0.3.75'
-    implementation 'net.java.dev.jna:jna:5.18.1@aar'
-    testImplementation 'junit:junit:4.13.2'
-    testImplementation 'org.json:json:20240303'
+    implementation 'com.google.mediapipe:tasks-vision:0.10.14'
 }
-
-def faceAsset = layout.buildDirectory.file('generated/face-assets/face_landmarker.task')
-tasks.register('fetchFaceModel', Exec) {
-    outputs.file(faceAsset)
-    commandLine 'bash', rootProject.file('../scripts/fetch-face-model.sh').absolutePath, faceAsset.get().asFile.absolutePath
-}
-tasks.named('preBuild').configure { dependsOn tasks.named('fetchFaceModel') }
-
-def whisperOutput = layout.buildDirectory.dir('generated/whisper-jni')
-tasks.register('buildWhisperNative', Exec) {
-    inputs.files(rootProject.file('../brain/whisper/CMakeLists.txt'), rootProject.file('../brain/whisper/bridge.cpp'), rootProject.file('../scripts/build-whisper-android.sh'))
-    inputs.property('whisperCommit', 'a8d002cfd879315632a579e73f0148d06959de36')
-    outputs.dir(whisperOutput)
-    commandLine 'bash', rootProject.file('../scripts/build-whisper-android.sh').absolutePath,
-        whisperOutput.get().asFile.absolutePath, layout.buildDirectory.dir('whisper-native').get().asFile.absolutePath, android.sdkDirectory.absolutePath
-}
-tasks.named('preBuild').configure { dependsOn tasks.named('buildWhisperNative') }
-
-def vadAsset = layout.buildDirectory.file('generated/face-assets/ggml-silero-v5.1.2.bin')
-tasks.register('fetchVadModel', Exec) {
-    inputs.file(rootProject.file('../scripts/fetch-vad-model.sh'))
-    outputs.file(vadAsset)
-    commandLine 'bash', rootProject.file('../scripts/fetch-vad-model.sh').absolutePath, vadAsset.get().asFile.absolutePath
-}
-tasks.named('preBuild').configure { dependsOn tasks.named('fetchVadModel') }
