@@ -33,13 +33,15 @@ final class ConnectorCatalog {
             c.setInstanceFollowRedirects(false);c.setUseCaches(false);c.setConnectTimeout(spec.connectMs);c.setReadTimeout(spec.readMs);
             c.setRequestMethod("GET");c.setRequestProperty("Accept","application/json");
             if("supabase".equals(id))c.setRequestProperty("apikey",SUPABASE_KEY);
-            else if("github".equals(id)){c.setRequestProperty("User-Agent","Eleanor-Android");c.setRequestProperty("X-GitHub-Api-Version","2022-11-28");}
+            else if("github".equals(id)){c.setRequestProperty("User-Agent","Eleanor-Android/0.1");c.setRequestProperty("X-GitHub-Api-Version","2022-11-28");}
             try{
                 int status=c.getResponseCode();
-                if(status!=200)return interpret(id,status,"");
+                String remaining=c.getHeaderField("X-RateLimit-Remaining");
+                String reset=c.getHeaderField("X-RateLimit-Reset");
+                if(status!=200)return interpret(id,status,"",remaining,reset);
                 try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
                     byte[] b=new byte[2048];int n;while((n=in.read(b))!=-1){if(out.size()+n>65536)throw new IOException("Limite da resposta");out.write(b,0,n);}
-                    return interpret(id,status,new String(out.toByteArray(),StandardCharsets.UTF_8));
+                    return interpret(id,status,new String(out.toByteArray(),StandardCharsets.UTF_8),remaining,reset);
                 }
             }finally{c.disconnect();}
         }
@@ -50,9 +52,13 @@ final class ConnectorCatalog {
     ));
     static List<Adapter> available(){return AVAILABLE;}
     static List<Adapter> available(IntegrationSpec spec){List<Adapter> result=new ArrayList<>();for(String id:spec.connectors)for(Adapter a:AVAILABLE)if(id.equals(a.id()))result.add(a);return Collections.unmodifiableList(result);}
-    static ProbeResult interpret(String id,int status,String body){
+    static ProbeResult interpret(String id,int status,String body){return interpret(id,status,body,null,null);}
+    static ProbeResult interpret(String id,int status,String body,String remaining,String reset){
         if(status==401)return new ProbeResult(false,"HTTP 401 — credencial inválida ou autenticação exigida.");
-        if(status==403)return new ProbeResult(false,"HTTP 403 — acesso negado ou limite da API.");
+        if(status==403){
+            if("github".equals(id)&&"0".equals(remaining))return new ProbeResult(false,"HTTP 403 — limite da API GitHub atingido (60/hora sem login). Tente mais tarde.");
+            return new ProbeResult(false,"HTTP 403 — acesso negado ou limite da API.");
+        }
         if(status==404)return new ProbeResult(false,"HTTP 404 — projeto ou repositório não encontrado.");
         if(status==429)return new ProbeResult(false,"HTTP 429 — limite de requisições; tente mais tarde.");
         if(status>=300&&status<400)return new ProbeResult(false,"Redirecionamento rejeitado por segurança.");
