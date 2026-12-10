@@ -484,3 +484,6 @@ OTA Express:
 FIM DO REGISTRO MESTRE.
 
 PIM v1: proposta em PR isolada; ver docs/PIM.md. Gate integrado ao foundation; validação CI e proteção obrigatória pendentes.
+
+
+MTP — OpenRouter gateway: 09/12/2026. Teste físico 21:56 BRT: auth 200, gateway 503 após ~6,45s; timeout suspeito, não confirmado. Branch fix/openrouter-gateway-timeout: orçamento explícito 30s, automático 28s, fallback de modelo gratuito configurado para openrouter/free, logs sanitizados, regressão adicionada. CI/deploy/geração real pendentes. APK e gates preservados.

@@ -36,3 +36,10 @@ Deno.test("Perplexity public Agent API is explicit opt-in and has no tools",asyn
  const r=await onlineAnswer("Escreva um poema","pt-BR","perplexity",never,read,env,async(url,init)=>{eq(String(url),"https://api.perplexity.ai/v1/agent");eq(JSON.parse(String((init as RequestInit)?.body)).tools,[]);return Response.json({status:"completed",model:"vendor/model",output:[{type:"message",role:"assistant",status:"completed",content:[{type:"output_text",text:"Poema"}]}]});});eq(r?.provider,"perplexity");
  eq(await onlineAnswer("Escreva um poema","pt-BR","auto",async()=>null,read,env,never),null);
 });
+
+Deno.test("explicit free model failure falls back to free router",async()=>{
+ const models:string[]=[];
+ const env=(k:string)=>k==="OPENROUTER_MODEL"?"vendor/model:free":configured(k);
+ const r=await onlineAnswer("Explique o que é fotossíntese.","pt-BR","openrouter",never,read,env,async(_url,init)=>{models.push(JSON.parse(String(init?.body)).model);return models.length===1?new Response("",{status:503}):response();});
+ eq(models,["vendor/model:free","openrouter/free"]);eq(r?.provider,"openrouter");
+});
