@@ -487,3 +487,5 @@ PIM v1: proposta em PR isolada; ver docs/PIM.md. Gate integrado ao foundation; v
 
 
 MTP — OpenRouter gateway: 09/12/2026. Teste físico 21:56 BRT: auth 200, gateway 503 após ~6,45s; timeout suspeito, não confirmado. Branch fix/openrouter-gateway-timeout: orçamento explícito 30s, automático 28s, fallback de modelo gratuito configurado para openrouter/free, logs sanitizados, regressão adicionada. CI/deploy/geração real pendentes. APK e gates preservados.
+
+MTP 210–212 — PR52 merged 830deb1; Update and Brain evaluation passed. Supabase gemini-chat v19 deployed with JWT verification. Physical screenshot confirmed online response from nvidia/nemotron-3-ultra-550b-a55b:free; logs showed two HTTP 200 and preceding 503. No APK change. Remaining: safe Markdown rendering, intermittent 503, Gemma empty output. Do not close these without regression and physical evidence.
