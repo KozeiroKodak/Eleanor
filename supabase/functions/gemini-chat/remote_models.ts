@@ -17,15 +17,21 @@ export function remoteGenerate(primary:Generate,read:JsonReader,env:Env,request=
     const left=budget-(now()-start),key=env(s.key)?.trim(),model=env(s.model)?.trim()||s.defaultModel;
     if(left<1200||env(s.flag)!=="true"||!key||!model||! /^[A-Za-z0-9][A-Za-z0-9_./:-]{0,100}$/.test(model))continue;
     if(s.id==="openrouter"&&model!=="openrouter/free"&&!model.endsWith(":free"))continue;
+    const models=s.id==="openrouter"&&!json&&model!=="openrouter/free"?[model,"openrouter/free"]:[model];
+    for(const candidate of models){
+    const remaining=budget-(now()-start);if(remaining<1200)break;
+    const timeout=s.id==="openrouter"&&!json?Math.min(remaining,models.length>1&&candidate===model?12000:30000):Math.min(remaining,6000);
+    const started=now();
     try{
-      const r=await request(s.url,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},body:JSON.stringify({model,messages:[{role:"user",content:prompt}],max_tokens:1024,...(json?{response_format:{type:"json_object"}}:{}),stream:false}),signal:AbortSignal.timeout(Math.min(left,6000)),redirect:"error"});
+      const r=await request(s.url,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},body:JSON.stringify({model:candidate,messages:[{role:"user",content:prompt}],max_tokens:1024,...(json?{response_format:{type:"json_object"}}:{}),stream:false}),signal:AbortSignal.timeout(timeout),redirect:"error"});
       console.log(JSON.stringify({event:"eleanor_remote_model",provider:s.id,status:r.status}));
-      if(!r.ok){await r.body?.cancel();continue;}
+      if(!r.ok){await r.body?.cancel();if([401,403,402,429].includes(r.status))break;continue;}
       const data=await read(r,262144),choice=data?.choices?.[0],actual=data?.model;
       const text=choice?.message?.content;
-      if(choice?.finish_reason!=="stop"||typeof text!=="string"||!text.trim()||text.length>4000||typeof actual!=="string"||! /^[A-Za-z0-9][A-Za-z0-9_./:-]{0,100}$/.test(actual))continue;
+      if(choice?.finish_reason!=="stop"||typeof text!=="string"||!text.trim()||text.length>4000||typeof actual!=="string"||! /^[A-Za-z0-9][A-Za-z0-9_./:-]{0,100}$/.test(actual)){console.log(JSON.stringify({event:"eleanor_remote_model",provider:s.id,reason:"invalid_response"}));continue;}
       return {model:s.id+":"+actual,text};
-    }catch{}
+    }catch(e){console.log(JSON.stringify({event:"eleanor_remote_model",provider:s.id,reason:e instanceof Error&&["TimeoutError","AbortError"].includes(e.name)?"timeout":"request_failed",elapsed_ms:now()-started}));}
+    }
   }
   return null;
  };

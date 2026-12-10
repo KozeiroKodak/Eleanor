@@ -10,7 +10,7 @@ export async function onlineAnswer(query:string,language:string,provider:string,
  const start=now(),prompt=generalPrompt(query,language);
  // Perplexity is explicitly selected and explicitly enabled; never an automatic paid fallback.
  for(const id of provider==="auto"?["openrouter","gemini","groq"]:[provider]){
-  const left=18000-(now()-start);if(left<1200)break;
+  const left=(provider==="openrouter"?30000:provider==="auto"?28000:18000)-(now()-start);if(left<1200)break;
   try{
    let result:null|{model:string;text:string}=null;
    if(id==="gemini")result=await gemini(prompt,Math.min(left,6000));
@@ -26,7 +26,7 @@ export async function onlineAnswer(query:string,language:string,provider:string,
    }else{
     // Reuse the existing bounded OpenAI-compatible adapters. Mask all other providers.
     const selected:Env=name=>name.startsWith("ELEANOR_ENABLE_")?name==="ELEANOR_ENABLE_"+id.toUpperCase()?env(name):"false":env(name);
-    result=await remoteGenerate(async()=>null,read,selected,request,now,false)(prompt,Math.min(left,6000));
+    result=await remoteGenerate(async()=>null,read,selected,request,now,false)(prompt,Math.min(left,id==="openrouter"?(provider==="auto"?20000:30000):6000));
    }
    if(result&&result.text.trim()&&result.text.length<=4000&&/^[A-Za-z0-9][A-Za-z0-9_./:-]{0,120}$/.test(result.model))return {answer_kind:"online",provider:id,model:result.model,answer:result.text.trim()};
   }catch{ /* Missing key, network failure, timeout, malformed response: try next or local client fallback. */ }
