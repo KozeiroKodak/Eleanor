@@ -5,6 +5,8 @@ class PimTest(unittest.TestCase):
     def test_json(self):
         pim.inspect("modules/content.json",None,b'{"revision":27}')
         with self.assertRaises(ValueError): pim.inspect("modules/content.json",None,b'$(cat /tmp/file)')
+    def test_literal_shell_substitution_cpp(self):
+        with self.assertRaises(ValueError): pim.inspect("brain/native/engine.cpp",b"x"*10000,b"$(cat /tmp/engine_patched.cpp)")
     def test_truncation(self):
         with self.assertRaises(ValueError): pim.inspect("A.java",b"x"*10000,b"x"*1000)
     def test_deletion(self):

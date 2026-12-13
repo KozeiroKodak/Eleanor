@@ -489,3 +489,14 @@ PIM v1: proposta em PR isolada; ver docs/PIM.md. Gate integrado ao foundation; v
 MTP — OpenRouter gateway: 09/12/2026. Teste físico 21:56 BRT: auth 200, gateway 503 após ~6,45s; timeout suspeito, não confirmado. Branch fix/openrouter-gateway-timeout: orçamento explícito 30s, automático 28s, fallback de modelo gratuito configurado para openrouter/free, logs sanitizados, regressão adicionada. CI/deploy/geração real pendentes. APK e gates preservados.
 
 MTP 210–212 — PR52 merged 830deb1; Update and Brain evaluation passed. Supabase gemini-chat v19 deployed with JWT verification. Physical screenshot confirmed online response from nvidia/nemotron-3-ultra-550b-a55b:free; logs showed two HTTP 200 and preceding 503. No APK change. Remaining: safe Markdown rendering, intermittent 503, Gemma empty output. Do not close these without regression and physical evidence.
+
+MTP — auditoria corretiva de integridade / core45 — 13/12/2026:
+- Auditoria causal do branch fix/engines-and-markdown confirmou corrupção prévia de brain/native/engine.cpp por literal de shell `$(cat /tmp/engine_patched.cpp)`. O commit fdf6386 restaurou um snapshot temporário divergente e incompatível com engine.h; não era uma reescrita funcional necessária para o Gemma.
+- engine.cpp restaurado a partir do engine estável de main e correção Q4_K_M reduzida ao formato de prompt: Q4_K_M não termina em `Resposta:`; cache, lifecycle, sampler, API e contratos nativos permanecem iguais à main.
+- Falha adicional encontrada no primeiro patch corretivo: escapes `\\n` literais deixaram `content` fora do escopo; host build detectou. Corrigido no commit 1a973317. Android compile/test/lint havia passado, demonstrando necessidade do host-native gate.
+- Core45 alinhado atomicamente: android/app/build.gradle = versionCode 45 / 0.1.43-alpha e config/project.json = core_version 45 / 0.1.43-alpha; testes de release atualizados para validar o contrato.
+- PIM já rejeitava literal shell/truncamento, porém Update/Brain evaluation só rodavam em push de main ou pull_request. Workflows alterados para validar pushes em qualquer branch; Brain evaluation agora classifica arquivos alterados antes do job pesado. Regressão específica adicionada para engine.cpp literal.
+- PR antiga #17 (benchmark brain de 02/12, base obsoleta e mergeable=false) foi encerrada porque mantinha brain-eval.yml aberto e causava sobreposição PIM legítima com a PR54. O PIM não foi relaxado.
+- Eleanor-ota: PR13 integrou defesa em profundidade no build-release; request manual/stale também precisa ser monotônico e coincidir com a versão declarada no source. release-request antigo 830deb18/core44 foi neutralizado para o source core44 já publicado. Merge OTA: 7b681e93ccd5876397d36442f3e753093ad4f6ec.
+- PR54 permanece sem merge até foundation, Android e Brain/host-native ficarem verdes no head atual. Não publicar core45 antes desses gates.
+
