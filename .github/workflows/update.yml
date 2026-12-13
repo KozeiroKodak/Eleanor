@@ -1,7 +1,7 @@
 name: Update
 on:
   push:
-    branches: [main]
+    branches: ['**']
     paths-ignore:
       - 'docs/PROJECT_STATUS.txt'
   pull_request:
