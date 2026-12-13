@@ -500,3 +500,11 @@ MTP — auditoria corretiva de integridade / core45 — 13/12/2026:
 - Eleanor-ota: PR13 integrou defesa em profundidade no build-release; request manual/stale também precisa ser monotônico e coincidir com a versão declarada no source. release-request antigo 830deb18/core44 foi neutralizado para o source core44 já publicado. Merge OTA: 7b681e93ccd5876397d36442f3e753093ad4f6ec.
 - PR54 permanece sem merge até foundation, Android e Brain/host-native ficarem verdes no head atual. Não publicar core45 antes desses gates.
 
+MTP — core45 integrado e OTA publicado — 13/12/2026:
+- PR54 integrada por squash em main@4b5160806789141e685a881e2de542bb78cbaaa9 após gates completos verdes: foundation, Android compile/test/lint e Brain compare com GGUF reais.
+- Correção final Q4_K_M: mantém o engine/cache/lifecycle da main; remove apenas o sufixo de prompt que induzia EOG e restringe a instrução de abstinência reforçada a perguntas que explicitamente dependem de contexto privado/não fornecido. O avaliador real terminou com zero candidatos vazios no contrato principal e sem regressão de confiabilidade no holdout.
+- Main pós-merge validada novamente: Update #269 success e Brain evaluation #180 success.
+- Eleanor-ota Build signed OTA #108 success: monotonic release identity, source CI, inferência nativa, lint/build, assinatura persistente, manifesto, publicação e verificação pós-publicação todos passaram.
+- Publicado: 0.1.43-alpha / core45; source_sha 4b5160806789141e685a881e2de542bb78cbaaa9; APK sha256 fb9735337acbc7c4f9f2e93b3540da4e3f8f5180c24cbfe859c895ae6a14530c; size 136988463; certificate sha256 cd2d0e5e5583a364d34d5450bfa86a4bd954a5a9122604c1876005b81cb13a36.
+- Proteções permanentes: PIM roda em pushes de qualquer branch; teste de literal shell cobre engine.cpp; Brain evaluation classifica mudanças antes do job pesado; OTA valida monotonicidade tanto no auto-request quanto no build-release; request stale core44 foi eliminado.
+
