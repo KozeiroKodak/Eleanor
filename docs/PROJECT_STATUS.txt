@@ -508,3 +508,23 @@ MTP — core45 integrado e OTA publicado — 13/12/2026:
 - Publicado: 0.1.43-alpha / core45; source_sha 4b5160806789141e685a881e2de542bb78cbaaa9; APK sha256 fb9735337acbc7c4f9f2e93b3540da4e3f8f5180c24cbfe859c895ae6a14530c; size 136988463; certificate sha256 cd2d0e5e5583a364d34d5450bfa86a4bd954a5a9122604c1876005b81cb13a36.
 - Proteções permanentes: PIM roda em pushes de qualquer branch; teste de literal shell cobre engine.cpp; Brain evaluation classifica mudanças antes do job pesado; OTA valida monotonicidade tanto no auto-request quanto no build-release; request stale core44 foi eliminado.
 
+
+## Reteste físico core45 — 13/12/2026 — pendências abertas (16)
+Evidência: capturas Android 0.1.43-alpha, 4G, Eleonor online ON, 11:12–11:25. Windows 11: primeiro provedor indisponível e Gemma Q4 sem texto; depois OpenRouter respondeu via nemotron nano. Formiga: fallback local sem texto. Última pergunta: exigiu pesquisa atualizada apesar de configuração ativa relatada pelo usuário. Bhaskara: OpenRouter nemotron ultra respondeu corretamente, marcado não verificado, sem ferramentas reportadas, Markdown/LaTeX crus. Latência excessiva relatada, sem medição objetiva. Participação do Qwen e causas internas ainda não confirmadas.
+1. Classificação global de intenção.
+2. Recuperação de memória conversacional.
+3. Consistência da configuração de pesquisa automática e flags efetivas.
+4. Instabilidade dos provedores online.
+5. Respostas vazias dos motores locais.
+6. Recuperação/fallback entre motores.
+7. Latência ponta a ponta, instrumentar etapas e primeiro token.
+8. Streaming de respostas.
+9. Renderização Markdown.
+10. Divergência CI versus Android físico: reproduzir cenários ponta a ponta.
+11. Verificação cruzada adaptativa e independente.
+12. Alternância automática de modelos locais disponíveis, incluindo Qwen.
+13. Seleção por capacidade, disponibilidade e latência.
+14. Consolidação de respostas sem mascarar falhas.
+15. Diagnóstico dos motores participantes, tentativas e verificação efetiva.
+16. Renderização LaTeX.
+Requisito: ajustes globais para todos os motores locais e online (OpenRouter, Groq, Perplexity e demais cadastrados); adaptações específicas apenas quando tecnicamente necessárias. Não criar exceções para frases dos testes nem reduzir gates. Preservar privacidade e modo offline; verificação adaptativa sem multiplicar latência indiscriminadamente. Priorizar OTA modular, APK via OTA apenas se necessário. Core45 publicada mas correção funcional Q4 reaberta pelo reteste físico. Evitar polling repetitivo; usar CI/automação existente. Registro de pendências, não implementação.
