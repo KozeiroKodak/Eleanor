@@ -30,11 +30,11 @@ final class SupabaseSession {
                 while((n=in.read(b))!=-1){if(cancel.getAsBoolean()||System.nanoTime()>end||out.size()+n>262144)throw new InterruptedIOException("Limite da resposta");out.write(b,0,n);}
                 json=new JSONObject(new String(out.toByteArray(),StandardCharsets.UTF_8));
             }
-            if(status<200||status>=300){String reason=json.optString("error");throw new HttpError(status,reason.matches("[A-Z0-9_]{1,80}")?reason:"",attemptSummary(json));}
+            if(status<200||status>=300){String reason=json.optString("error_code",json.optString("error"));throw new HttpError(status,reason.matches("[a-zA-Z0-9_]{1,80}")?reason:"",attemptSummary(json));}
             return json;
         }finally{c.disconnect();}
     }
-    static synchronized boolean present(SharedPreferences prefs){return prefs.contains("supabase.session.cipher");}
+    static boolean present(SharedPreferences prefs){return prefs.contains("supabase.session.cipher");}
     private static JSONObject stored(SharedPreferences p)throws Exception{String s=PluginSecrets.load(p);return s.isEmpty()?null:new JSONObject(s);}
     private static JSONObject store(SharedPreferences p,JSONObject j)throws Exception{
         String token=j.getString("access_token"),refresh=j.getString("refresh_token");
@@ -46,22 +46,47 @@ final class SupabaseSession {
     static synchronized void login(SharedPreferences p,String email,String password,BooleanSupplier cancel)throws Exception{
         JSONObject j=request("/auth/v1/token?grant_type=password",new JSONObject().put("email",email).put("password",password),"",cancel);
         if(cancel.getAsBoolean())throw new InterruptedIOException("Cancelado");
-        store(p,j);
+        verifiedUntil=0;store(p,j);
     }
-    private static String access(SharedPreferences p,BooleanSupplier cancel)throws Exception{
-        JSONObject j=stored(p);if(j==null)throw new HttpError(401,"AUTH_REQUIRED");
-        if(j.optLong("expires_at")<=System.currentTimeMillis()/1000+60){
-            try{j=store(p,request("/auth/v1/token?grant_type=refresh_token",new JSONObject().put("refresh_token",j.getString("refresh_token")),"",cancel));}
-            catch(HttpError e){if(e.code==400||e.code==401||e.code==403)PluginSecrets.clear(p);throw e;}
+    private static volatile long verifiedUntil;
+    static String status(SharedPreferences p){
+        if(!present(p))return "Entre com seu usuário autorizado do Supabase Eleonor.";
+        return android.os.SystemClock.elapsedRealtime()<verifiedUntil
+            ?"Supabase: acesso confirmado nos últimos 5 minutos."
+            :"Sessão salva. A próxima conexão verificará o acesso automaticamente.";
+    }
+    private static JSONObject renew(SharedPreferences p,JSONObject j,BooleanSupplier cancel)throws Exception{
+        if(cancel.getAsBoolean())throw new InterruptedIOException("Cancelado");
+        verifiedUntil=0;
+        try{
+            // Once dispatched, persist the rotated token even if the caller leaves the screen.
+            return store(p,request("/auth/v1/token?grant_type=refresh_token",
+                new JSONObject().put("refresh_token",j.getString("refresh_token")),"",()->false));
+        }catch(HttpError e){
+            if(AuthSessionPolicy.revoked(e.code,e.reason))PluginSecrets.clear(p);
+            if(e.code==400||e.code==401||e.code==403)throw new HttpError(401,"AUTH_REQUIRED");
+            throw e;
         }
-        return j.getString("access_token");
     }
     static synchronized JSONObject call(SharedPreferences p,JSONObject body,BooleanSupplier cancel)throws Exception{
-        String token=access(p,cancel);
-        try{return request("/functions/v1/gemini-chat",body,token,cancel);}
-        catch(HttpError e){if(e.code==401&&"SESSION_INVALID".equals(e.reason))PluginSecrets.clear(p);throw e;}
+        JSONObject j=stored(p);
+        if(j==null)throw new HttpError(401,"AUTH_REQUIRED");
+        boolean refreshed=AuthSessionPolicy.refreshDue(j.optLong("expires_at"),System.currentTimeMillis()/1000);
+        if(refreshed)j=renew(p,j,cancel);
+        for(;;){
+            try{
+                JSONObject result=request("/functions/v1/gemini-chat",body,j.getString("access_token"),cancel);
+                verifiedUntil=android.os.SystemClock.elapsedRealtime()+300000L;
+                return result;
+            }catch(HttpError e){
+                if(e.code==401||e.code==403)verifiedUntil=0;
+                if(!AuthSessionPolicy.retry(e.code,refreshed))throw e;
+                j=renew(p,j,cancel);
+                refreshed=true;
+            }
+        }
     }
-    static synchronized boolean logout(SharedPreferences p){return PluginSecrets.clear(p);}
+    static synchronized boolean logout(SharedPreferences p){verifiedUntil=0;return PluginSecrets.clear(p);}
     static String attemptSummary(JSONObject j){
         JSONArray a=j.optJSONArray("attempts");if(a==null||a.length()==0)return "";
         StringBuilder b=new StringBuilder("\nTentativas:");

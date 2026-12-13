@@ -39,7 +39,7 @@ public final class PluginsActivity extends Activity {
                 label(spec.label("gemini_help","Chave no Supabase. Seleção automática de modelos; Google Search conforme plano."),14);
                 if(spec.weatherTool){toggle("Permitir ferramenta de clima do Gemini (Open-Meteo; envia apenas a cidade pública)","gemini.weather_tool",true);label("Não precisa ativar o plugin Open-Meteo separado. O Gemini interpreta dados da previsão quando disponível; a fonte original permanece visível.",14);}
                 if(spec.generalEnabled){toggle("Priorizar Gemini para perguntas gerais (envia a pergunta pública ao Gemini)","gemini.first",false);label("Sem prioridade, a geração auxilia quando o modelo local não consegue responder. Use Gemini: seguido de uma pergunta geral para testar diretamente.",14);}
-                label(SupabaseSession.present(prefs)?"Sessão local armazenada — autorização ainda precisa ser verificada":"Entre com seu usuário autorizado do Supabase Eleonor.",14);
+                label(SupabaseSession.status(prefs),14);
                 if(!authStatus.isEmpty())label(authStatus,14);
                 if(!authBusy){button("Entrar no Supabase",this::login);
                     if(SupabaseSession.present(prefs)){
@@ -64,7 +64,7 @@ public final class PluginsActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("Entrar no Supabase Eleonor").setMessage("Use o usuário autorizado do projeto. Não é a senha da sua conta administrativa Supabase.").setView(fields).setNegativeButton("Cancelar",null).setPositiveButton("Entrar",(d,w)->{
             final String e=email.getText().toString().trim(),pw=password.getText().toString();password.setText("");
             if(e.isEmpty()||pw.isEmpty()||e.length()>320||pw.length()>1024){authStatus="Informe e-mail e senha.";render();return;}
-            runAuth(()->{SupabaseSession.login(prefs,e,pw,()->closed);return "Sessão salva; teste o Gemini para verificar a autorização.";});
+            runAuth(()->{SupabaseSession.login(prefs,e,pw,()->closed);SupabaseSession.call(prefs,new org.json.JSONObject().put("mode","online_status"),()->closed||!OnlineEngine.enabled(prefs));return "Acesso ao serviço online confirmado.";});
         }).show();
     }
     private void diagnostic(String id){

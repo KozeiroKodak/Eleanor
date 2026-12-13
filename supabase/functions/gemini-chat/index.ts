@@ -42,7 +42,7 @@ Deno.serve(async(req:Request)=>{
   try{
     const authStart=performance.now();
     const verified=await fetch(url+"/auth/v1/user",{headers:{Authorization:auth,apikey:pub},redirect:"error",signal:AbortSignal.timeout(7000)});
-    if(!verified.ok)return error(401,"SESSION_INVALID");
+    if(!verified.ok)return verified.status===401||verified.status===403?error(401,"SESSION_INVALID"):error(503,"AUTH_SERVICE_UNAVAILABLE");
     const user=await boundedJson(verified,32768);
     if(user.id!==owner||user.is_anonymous!==false||!user.email_confirmed_at)return error(403,"OWNER_REQUIRED");
     const authMs=Math.round(performance.now()-authStart);
@@ -70,8 +70,9 @@ Deno.serve(async(req:Request)=>{
         },Date.now,time);
         return "value" in r?{model:r.model,text:r.value}:null;
       };
-      const result=await onlineAnswer(body.query,language,body.provider,gemini,boundedJson,env);
-      return result?output(200,result):error(503,"ONLINE_UNAVAILABLE");
+      let invalid=false;
+      const result=await onlineAnswer(body.query,language,body.provider,gemini,boundedJson,env,fetch,Date.now,()=>{invalid=true;});
+      return result?output(200,result):invalid?error(422,"INVALID_PROVIDER_RESPONSE"):error(503,"ONLINE_UNAVAILABLE");
     }
     if(body.mode==="online_status"&&Object.keys(body).length===1){
       const online=remoteStatus(env);const lines=online.map(x=>x.id+": "+(x.enabled?"habilitado":x.configured?"configurado, desativado":"não configurado"));

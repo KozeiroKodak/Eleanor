@@ -60,3 +60,18 @@ Deno.test("OSS no paid or unbounded retries",async()=>{
   eq(calls,count);
  }
 });
+Deno.test("structured final text only; no reasoning, partial or tool output",async()=>{
+ for(const id of ["openrouter","oss-20b"]){
+  for(const [content,finish,expected] of [
+   [[{type:"text",text:"Bom "},{type:"text",text:"dia"}],"stop","Bom dia"],
+   [[{type:"reasoning",text:"hidden"}],"stop",null],
+   ["truncated","length",null],["  ","stop",null]
+  ] as const){
+   let invalid=false;
+   const result=await onlineAnswer("Escreva um poema","pt-BR",id,never,read,configured,
+    async()=>Response.json({model:"openai/gpt-oss-20b",choices:[{finish_reason:finish,message:{content,reasoning:"hidden"}}]}),
+    Date.now,()=>{invalid=true;});
+   eq(result?.answer??null,expected);eq(invalid,expected===null);
+  }
+ }
+});
