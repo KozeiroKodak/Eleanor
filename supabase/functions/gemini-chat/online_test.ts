@@ -43,3 +43,20 @@ Deno.test("explicit free model failure falls back to free router",async()=>{
  const r=await onlineAnswer("Explique o que é fotossíntese.","pt-BR","openrouter",never,read,env,async(_url,init)=>{models.push(JSON.parse(String(init?.body)).model);return models.length===1?new Response("",{status:503}):response();});
  eq(models,["vendor/model:free","openrouter/free"]);eq(r?.provider,"openrouter");
 });
+Deno.test("OSS free fallback and actual model",async()=>{
+ const bodies:any[]=[];
+ const r=await onlineAnswer("Escreva um poema","pt-BR","oss-auto",never,read,configured,async(_,init)=>{
+  bodies.push(JSON.parse(String((init as RequestInit).body)));
+  return bodies.length===1?new Response(null,{status:503}):Response.json({model:"openai/gpt-oss-120b",choices:[{finish_reason:"stop",message:{content:"Oi",reasoning:"private"}}]});
+ });
+ eq(bodies.map(b=>b.model),["openai/gpt-oss-20b:free","openai/gpt-oss-120b:free"]);
+ for(const b of bodies)eq(b.provider.max_price,{prompt:0,completion:0,request:0});
+ eq(r?.answer,"Oi");eq(r?.model,"openai/gpt-oss-120b");
+});
+Deno.test("OSS no paid or unbounded retries",async()=>{
+ for(const [id,status,count] of [["oss-auto",429,1],["oss-auto",401,1],["oss-auto",503,2],["oss-120b",503,1],["oss-20b",503,1],["oss-paid",503,0]] as const){
+  let calls=0;
+  eq(await onlineAnswer("Escreva um poema","pt-BR",id,never,read,configured,async()=>{calls++;return new Response(null,{status});}),null);
+  eq(calls,count);
+ }
+});

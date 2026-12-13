@@ -3,11 +3,12 @@ import {type Generate} from "./auxiliary.ts";
 import {type JsonReader} from "./web_providers.ts";
 import {generalQuery,generalPrompt} from "./general.ts";
 type Env=(name:string)=>string|undefined;
-export const ONLINE_PROVIDERS=["auto","openrouter","gemini","groq","perplexity"];
+export const ONLINE_PROVIDERS=["auto","openrouter","gemini","groq","perplexity","oss-auto","oss-20b","oss-120b"];
 /** Only owner-selected public APIs; no extracted mobile-app endpoint or client-supplied URL/key. */
 export async function onlineAnswer(query:string,language:string,provider:string,gemini:Generate,read:JsonReader,env:Env,request=fetch,now=Date.now){
  if(!ONLINE_PROVIDERS.includes(provider)||!generalQuery(query))return null;
  const start=now(),prompt=generalPrompt(query,language);
+ if(provider.startsWith("oss-"))return ossAnswer(provider,prompt,read,env,request);
  // Perplexity is explicitly selected and explicitly enabled; never an automatic paid fallback.
  for(const id of provider==="auto"?["openrouter","gemini","groq"]:[provider]){
   const left=(provider==="openrouter"?30000:provider==="auto"?28000:18000)-(now()-start);if(left<1200)break;
@@ -30,6 +31,37 @@ export async function onlineAnswer(query:string,language:string,provider:string,
    }
    if(result&&result.text.trim()&&result.text.length<=4000&&/^[A-Za-z0-9][A-Za-z0-9_./:-]{0,120}$/.test(result.model))return {answer_kind:"online",provider:id,model:result.model,answer:result.text.trim()};
   }catch{ /* Missing key, network failure, timeout, malformed response: try next or local client fallback. */ }
+ }
+ return null;
+}
+
+async function ossAnswer(id:string,prompt:string,read:JsonReader,env:Env,request:typeof fetch){
+ const key=env("OPENROUTER_API_KEY")?.trim();
+ if(!key||env("ELEANOR_ENABLE_OPENROUTER")!=="true")return null;
+ const small="openai/gpt-oss-20b:free",large="openai/gpt-oss-120b:free";
+ const models=id==="oss-auto"?[small,large]:[id==="oss-120b"?large:small];
+ for(const model of models){
+  try{
+   const r=await request("https://openrouter.ai/api/v1/chat/completions",{
+    method:"POST",redirect:"error",signal:AbortSignal.timeout(22000/models.length),
+    headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},
+    body:JSON.stringify({model,stream:false,messages:[{role:"user",content:prompt}],
+     max_tokens:1536,reasoning:{effort:"low",exclude:true},
+     provider:{max_price:{prompt:0,completion:0,request:0}}})
+   });
+   if(!r.ok){
+    console.warn("oss_http",model,r.status);
+    await r.body?.cancel().catch(()=>{});
+    if(![404,408,502,503,504].includes(r.status))return null;
+    continue;
+   }
+   const j=await read(r,262144),choice=j.choices?.[0],msg=choice?.message;
+   if(j.model!==model&&j.model!==model.slice(0,-5))return null;
+   if(j.error||choice?.finish_reason!=="stop"||msg?.tool_calls||msg?.refusal)return null;
+   const answer=typeof msg?.content==="string"?msg.content.trim():"";
+   if(answer&&answer.length<=4000)return {answer_kind:"online",provider:"openrouter",model:j.model,answer};
+   console.warn("oss_invalid_output",model);
+  }catch{console.warn("oss_transport_or_decode",model);}
  }
  return null;
 }

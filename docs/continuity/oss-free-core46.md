@@ -1,0 +1,2 @@
+Core 46 proposto | GPT-OSS online via OpenRouter. Plugins → Motor online. Seleção fixa ou 20B com uma alternativa 120B. Somente :free, sem garantia de capacidade. Requer deploy gemini-chat após CI antes da OTA assinada. Sem alteração de autenticação ou inferência local. Reverter selecionando o motor anterior. Teste físico pendente. Registro separado enquanto PR #55 altera PROJECT_STATUS.
+Ajuste visual: versão e canal dentro do painel OTA, percentual e MiB no cartão durante download, estado no painel após conclusão. Validação física pendente.
