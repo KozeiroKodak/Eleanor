@@ -8,7 +8,12 @@ const SPECS=[
  {id:"xai",key:"XAI_API_KEY",flag:"ELEANOR_ENABLE_XAI_PAID",model:"XAI_MODEL",url:"https://api.x.ai/v1/chat/completions",defaultModel:""}
 ];
 export function remoteStatus(env:Env){return SPECS.map(s=>({id:s.id,configured:!!env(s.key)?.trim(),enabled:env(s.flag)==="true"&&!!env(s.key)?.trim()&&!!(env(s.model)?.trim()||s.defaultModel)}));}
-export function remoteGenerate(primary:Generate,read:JsonReader,env:Env,request=fetch,now=Date.now,json=true):Generate{
+export function finalContent(value:unknown):string{
+  if(typeof value==="string")return value.trim();
+  if(!Array.isArray(value)||!value.every(x=>x?.type==="text"&&typeof x.text==="string"))return "";
+  return value.map(x=>x.text).join("").trim();
+}
+export function remoteGenerate(primary:Generate,read:JsonReader,env:Env,request=fetch,now=Date.now,json=true,onInvalid:()=>void=()=>{}):Generate{
  return async(prompt,budget)=>{
   const start=now();let result=null;
   try{result=await primary(prompt,Math.min(budget,Math.max(2000,Math.floor(budget*0.6))));}catch{}
@@ -27,8 +32,11 @@ export function remoteGenerate(primary:Generate,read:JsonReader,env:Env,request=
       console.log(JSON.stringify({event:"eleanor_remote_model",provider:s.id,status:r.status}));
       if(!r.ok){await r.body?.cancel();if([401,403,402,429].includes(r.status))break;continue;}
       const data=await read(r,262144),choice=data?.choices?.[0],actual=data?.model;
-      const text=choice?.message?.content;
-      if(choice?.finish_reason!=="stop"||typeof text!=="string"||!text.trim()||text.length>4000||typeof actual!=="string"||! /^[A-Za-z0-9][A-Za-z0-9_./:-]{0,100}$/.test(actual)){console.log(JSON.stringify({event:"eleanor_remote_model",provider:s.id,reason:"invalid_response"}));continue;}
+      const text=finalContent(choice?.message?.content);
+      const reason=data.error||choice?.message?.refusal||choice?.message?.tool_calls?"non_text":
+        choice?.finish_reason!=="stop"?"incomplete":!text?"empty":text.length>4000?"oversize":
+        typeof actual!=="string"||! /^[A-Za-z0-9][A-Za-z0-9_./:-]{0,100}$/.test(actual)?"invalid_model":"";
+      if(reason){onInvalid();console.log(JSON.stringify({event:"eleanor_remote_model",provider:s.id,reason}));continue;}
       return {model:s.id+":"+actual,text};
     }catch(e){console.log(JSON.stringify({event:"eleanor_remote_model",provider:s.id,reason:e instanceof Error&&["TimeoutError","AbortError"].includes(e.name)?"timeout":"request_failed",elapsed_ms:now()-started}));}
     }

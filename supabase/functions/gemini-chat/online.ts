@@ -1,14 +1,14 @@
-import {remoteGenerate} from "./remote_models.ts";
+import {remoteGenerate,finalContent} from "./remote_models.ts";
 import {type Generate} from "./auxiliary.ts";
 import {type JsonReader} from "./web_providers.ts";
 import {generalQuery,generalPrompt} from "./general.ts";
 type Env=(name:string)=>string|undefined;
 export const ONLINE_PROVIDERS=["auto","openrouter","gemini","groq","perplexity","oss-auto","oss-20b","oss-120b"];
 /** Only owner-selected public APIs; no extracted mobile-app endpoint or client-supplied URL/key. */
-export async function onlineAnswer(query:string,language:string,provider:string,gemini:Generate,read:JsonReader,env:Env,request=fetch,now=Date.now){
+export async function onlineAnswer(query:string,language:string,provider:string,gemini:Generate,read:JsonReader,env:Env,request=fetch,now=Date.now,onInvalid:()=>void=()=>{}){
  if(!ONLINE_PROVIDERS.includes(provider)||!generalQuery(query))return null;
  const start=now(),prompt=generalPrompt(query,language);
- if(provider.startsWith("oss-"))return ossAnswer(provider,prompt,read,env,request);
+ if(provider.startsWith("oss-"))return ossAnswer(provider,prompt,read,env,request,onInvalid);
  // Perplexity is explicitly selected and explicitly enabled; never an automatic paid fallback.
  for(const id of provider==="auto"?["openrouter","gemini","groq"]:[provider]){
   const left=(provider==="openrouter"?30000:provider==="auto"?28000:18000)-(now()-start);if(left<1200)break;
@@ -27,7 +27,7 @@ export async function onlineAnswer(query:string,language:string,provider:string,
    }else{
     // Reuse the existing bounded OpenAI-compatible adapters. Mask all other providers.
     const selected:Env=name=>name.startsWith("ELEANOR_ENABLE_")?name==="ELEANOR_ENABLE_"+id.toUpperCase()?env(name):"false":env(name);
-    result=await remoteGenerate(async()=>null,read,selected,request,now,false)(prompt,Math.min(left,id==="openrouter"?(provider==="auto"?20000:30000):6000));
+    result=await remoteGenerate(async()=>null,read,selected,request,now,false,onInvalid)(prompt,Math.min(left,id==="openrouter"?(provider==="auto"?20000:30000):6000));
    }
    if(result&&result.text.trim()&&result.text.length<=4000&&/^[A-Za-z0-9][A-Za-z0-9_./:-]{0,120}$/.test(result.model))return {answer_kind:"online",provider:id,model:result.model,answer:result.text.trim()};
   }catch{ /* Missing key, network failure, timeout, malformed response: try next or local client fallback. */ }
@@ -35,7 +35,7 @@ export async function onlineAnswer(query:string,language:string,provider:string,
  return null;
 }
 
-async function ossAnswer(id:string,prompt:string,read:JsonReader,env:Env,request:typeof fetch){
+async function ossAnswer(id:string,prompt:string,read:JsonReader,env:Env,request:typeof fetch,onInvalid:()=>void){
  const key=env("OPENROUTER_API_KEY")?.trim();
  if(!key||env("ELEANOR_ENABLE_OPENROUTER")!=="true")return null;
  const small="openai/gpt-oss-20b:free",large="openai/gpt-oss-120b:free";
@@ -56,11 +56,11 @@ async function ossAnswer(id:string,prompt:string,read:JsonReader,env:Env,request
     continue;
    }
    const j=await read(r,262144),choice=j.choices?.[0],msg=choice?.message;
-   if(j.model!==model&&j.model!==model.slice(0,-5))return null;
-   if(j.error||choice?.finish_reason!=="stop"||msg?.tool_calls||msg?.refusal)return null;
-   const answer=typeof msg?.content==="string"?msg.content.trim():"";
+   if(j.model!==model&&j.model!==model.slice(0,-5)){onInvalid();return null;}
+   if(j.error||choice?.finish_reason!=="stop"||msg?.tool_calls||msg?.refusal){onInvalid();return null;}
+   const answer=finalContent(msg?.content);
    if(answer&&answer.length<=4000)return {answer_kind:"online",provider:"openrouter",model:j.model,answer};
-   console.warn("oss_invalid_output",model);
+   onInvalid();console.warn("oss_invalid_output",model);
   }catch{console.warn("oss_transport_or_decode",model);}
  }
  return null;
