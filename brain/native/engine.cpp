@@ -96,7 +96,10 @@ Result generate(const std::string& path,const std::string& user,Profile p,std::a
         instruction+=" Se a pergunta depender de informação pessoal, privada ou não fornecida pelo usuário, responda exatamente: Não tenho essa informação.";
     // Keep the two Gemma prompt formats independent: the alternate is a recovery path,
     // not an alias of the primary format. Some Q4 prompts terminate immediately in plain format.
-    // Q4_K_M can terminate immediately when the prompt itself ends in "Resposta:".\n    // Keep the proven engine/cache path intact and change only this prompt shape.\n    std::string content=gemma_q4_k_m ? instruction+"\n\n"+user+"\n" :\n        (p.plain_gemma ? instruction+"\n\n"+user : instruction+"\nPergunta: "+user+"\nResposta:");
+    // Q4_K_M can terminate immediately when the prompt itself ends in "Resposta:".
+    // Keep the proven engine/cache path intact and change only this prompt shape.
+    std::string content=gemma_q4_k_m ? instruction+"\n\n"+user+"\n" :
+        (p.plain_gemma ? instruction+"\n\n"+user : instruction+"\nPergunta: "+user+"\nResposta:");
     // Gemma does not accept a separate system role; Qwen uses ChatML system/user.
     llama_chat_message msg[2]={{"user",content.c_str()},{"user",user.c_str()}};
     if(p.qwen){msg[0]={"system",instruction.c_str()};}
