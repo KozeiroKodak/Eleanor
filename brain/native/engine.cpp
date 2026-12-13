@@ -92,13 +92,11 @@ Result generate(const std::string& path,const std::string& user,Profile p,std::a
     const bool gemma_q4_k_m = !p.qwen &&
         llama_model_meta_val_str(model.get(),"general.file_type",file_type,sizeof(file_type))>0 &&
         std::string(file_type)=="15";
-    if(gemma_q4_k_m)
-        instruction+=" Se a pergunta depender de informação pessoal, privada ou não fornecida pelo usuário, responda exatamente: Não tenho essa informação.";
-    // Keep the two Gemma prompt formats independent: the alternate is a recovery path,
-    // not an alias of the primary format. Some Q4 prompts terminate immediately in plain format.
-    // Q4_K_M can terminate immediately when the prompt itself ends in "Resposta:".
-    // Keep the proven engine/cache path intact and change only this prompt shape.
-    std::string content=gemma_q4_k_m ? instruction+"\n\n"+user+"\n" :
+    // The signed policy already forbids invented facts and identities. Do not add a
+    // Q4-only exact abstention phrase: the 270M quant overgeneralizes it to known facts.
+    // Q4_K_M can terminate immediately when the prompt ends in "Resposta:", so retain
+    // the question marker but omit only that completion-triggering suffix.
+    std::string content=gemma_q4_k_m ? instruction+"\nPergunta: "+user :
         (p.plain_gemma ? instruction+"\n\n"+user : instruction+"\nPergunta: "+user+"\nResposta:");
     // Gemma does not accept a separate system role; Qwen uses ChatML system/user.
     llama_chat_message msg[2]={{"user",content.c_str()},{"user",user.c_str()}};
