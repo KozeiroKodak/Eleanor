@@ -17,7 +17,7 @@ public final class MainActivity extends Activity {
     private ScrollView home;
     private LinearLayout settings;
     private boolean settingsOpen;
-    private TextView homeSummary,settingsFeedback,homeOta,settingsOta,robotOta;
+    private TextView homeSummary,settingsFeedback,homeOta,robotOta;
     private UiRenderer homeUi,settingsUi;
     private Switch onlineToggle;
     private static final int PERM_OTA=63;
@@ -233,7 +233,7 @@ public final class MainActivity extends Activity {
         bindModelCatalog();
         if(homeUi!=null)homeUi.apply(config().ui);
         if(run!=null)run.setText("Enviar mensagem");
-        if(settingsUi!=null)settingsUi.apply(config().ui);
+        if(settingsUi!=null){settingsUi.apply(config().ui);renderOta();}
     }
     private TextView otaLabel(LinearLayout parent){
         TextView t=new TextView(this);t.setTextSize(13);t.setPadding(0,dp(5),0,dp(5));
@@ -245,7 +245,7 @@ public final class MainActivity extends Activity {
         if(pendingApk!=null&&!otaDownloading)msg="OTA disponível: "+pendingApk.version+(robotOn?" — desligue Eleonor para instalar":" — toque para verificar/instalar")+(otaMessage.startsWith("OTA: erro")||otaMessage.startsWith("OTA: pausado")||otaMessage.startsWith("OTA: APK verificado")||permissionApk!=null?" | "+otaMessage:"");
         if(pendingContent!=null&&robotOn)msg+=" | Conteúdo aguardando fim da sessão";
         if(homeOta!=null)homeOta.setText(msg);
-        if(settingsOta!=null)settingsOta.setText(msg);
+        if(settingsUi!=null)settingsUi.updateOta(msg,otaDownloading,otaChannelLabel());
         if(robotOta!=null){robotOta.setText(msg);robotOta.setVisibility(pendingApk!=null||pendingContent!=null||otaMessage.startsWith("OTA: erro")?View.VISIBLE:View.GONE);}
     }
     private LinearLayout page(){
@@ -272,7 +272,7 @@ public final class MainActivity extends Activity {
     private String otaChannelLabel(){if(express==null)return "indisponível";String selected=express.selected(),label=OtaExpressLedger.PREVIEW.equals(selected)?"Preview":OtaExpressLedger.OFFICIAL.equals(selected)?"Oficial":"Legacy alpha";return label+(selected.equals(express.effectiveChannel())?"":" (preparado; ponte inativa)");}
     void selectOtaChannel(){
         if(express==null||busy||robotOn){maintenance("Seleção de canal indisponível.");return;}String[] ids={OtaExpressLedger.LEGACY,OtaExpressLedger.PREVIEW,OtaExpressLedger.OFFICIAL},labels={"Legacy alpha — ativo","Preview — preparado, ponte inativa","Oficial — preparado, ponte inativa"};int selected=java.util.Arrays.asList(ids).indexOf(express.selected());
-        new AlertDialog.Builder(this).setTitle("Canal de atualização").setSingleChoiceItems(labels,Math.max(0,selected),(d,w)->{try{express.select(this,ids[w]);lastOtaNotice=0;pendingApk=null;maintenance("Canal selecionado: "+otaChannelLabel()+". Dados e credenciais preservados.");refresh();}catch(Exception e){maintenance("Canal não alterado: "+e.getMessage());}d.dismiss();}).setNegativeButton("Cancelar",null).show();
+        new AlertDialog.Builder(this).setTitle("Canal de atualização").setSingleChoiceItems(labels,Math.max(0,selected),(d,w)->{try{express.select(this,ids[w]);lastOtaNotice=0;pendingApk=null;otaMessage="Canal selecionado: "+otaChannelLabel();renderOta();maintenance("Canal selecionado: "+otaChannelLabel()+". Dados e credenciais preservados.");refresh();}catch(Exception e){maintenance("Canal não alterado: "+e.getMessage());}d.dismiss();}).setNegativeButton("Cancelar",null).show();
     }
     @Override protected void onSaveInstanceState(Bundle state){
         super.onSaveInstanceState(state);state.putBoolean("settingsOpen",settingsOpen&&!robotOn);state.putString("pendingModelId",pendingModelId);state.putString("pendingModelSha",pendingModelSha);state.putString("pendingSpeechId",pendingSpeechId);state.putString("pendingSpeechSha",pendingSpeechSha);

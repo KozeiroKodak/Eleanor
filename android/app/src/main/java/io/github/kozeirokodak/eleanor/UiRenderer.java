@@ -57,6 +57,32 @@ final class UiRenderer {
             return info.versionName+" · Core "+info.getLongVersionCode();
         }catch(android.content.pm.PackageManager.NameNotFoundException e){return "Versão indisponível";}
     }
+    private Button channel;
+    private TextView otaSubtitle,otaStatus;
+    private String otaDescription;
+    void updateOta(String message,boolean downloading,String selected){
+        if(otaStatus==null)return;
+        otaSubtitle.setText(downloading?message:otaDescription);
+        otaStatus.setText(message);
+        otaStatus.setVisibility(downloading?View.GONE:View.VISIBLE);
+        channel.setText("Canal de atualização: "+selected);
+        channel.setEnabled(!downloading);
+    }
+    private void addOtaControls(LinearLayout panel,UiTheme t){
+        channel=new Button(parent.getContext());channel.setMinHeight(dp(t.buttonHeightDp));channel.setTextColor(t.buttonText);channel.setBackground(background(t));channel.setOnClickListener(v->{
+            android.content.Context c=parent.getContext();
+            if(c instanceof MainActivity)((MainActivity)c).selectOtaChannel();
+        });
+        LinearLayout.LayoutParams clp=new LinearLayout.LayoutParams(-1,-2);clp.bottomMargin=dp(t.gapDp);
+        LinearLayout identity=new LinearLayout(parent.getContext());identity.setOrientation(LinearLayout.VERTICAL);identity.setPadding(dp(16),dp(16),dp(16),dp(16));identity.setBackground(background(t));
+        identity.addView(text("Eleonor",22,t.text,true));
+        identity.addView(text(installedVersion(),14,t.muted,false));
+        LinearLayout.LayoutParams ilp=new LinearLayout.LayoutParams(-1,-2);ilp.bottomMargin=dp(t.gapDp);panel.addView(identity,ilp);
+        panel.addView(channel,clp);
+        otaStatus=text("",14,t.text,false);
+        otaStatus.setPadding(0,0,0,dp(t.gapDp));
+        panel.addView(otaStatus);
+    }
     private void renderGroups(UiSpec spec){
         parent.removeAllViews();
         UiTheme t=spec.theme;
@@ -66,15 +92,6 @@ final class UiRenderer {
             if(c instanceof MainActivity)((MainActivity)c).showHome();
         });
         LinearLayout.LayoutParams blp=new LinearLayout.LayoutParams(-1,dp(t.buttonHeightDp));blp.bottomMargin=dp(t.gapDp);parent.addView(back,blp);
-        Button channel=new Button(parent.getContext());channel.setText("CANAL DE ATUALIZAÇÃO");channel.setTextColor(t.buttonText);channel.setBackground(background(t));channel.setOnClickListener(v->{
-            android.content.Context c=parent.getContext();
-            if(c instanceof MainActivity)((MainActivity)c).selectOtaChannel();
-        });
-        LinearLayout.LayoutParams clp=new LinearLayout.LayoutParams(-1,dp(t.buttonHeightDp));clp.bottomMargin=dp(t.gapDp);parent.addView(channel,clp);
-        LinearLayout identity=new LinearLayout(parent.getContext());identity.setOrientation(LinearLayout.VERTICAL);identity.setPadding(dp(16),dp(16),dp(16),dp(16));identity.setBackground(background(t));
-        identity.addView(text("Eleonor",22,t.text,true));
-        identity.addView(text(installedVersion(),14,t.muted,false));
-        LinearLayout.LayoutParams ilp=new LinearLayout.LayoutParams(-1,-2);ilp.bottomMargin=dp(t.gapDp);parent.addView(identity,ilp);
         String[] defaultIcons={"\u25c9","\u25ce","\u25a4","\u224b","\u2316","\u25a6","\u2193","\u25c7"};
         String currentSection="";
         int index=0;
@@ -87,10 +104,17 @@ final class UiRenderer {
             LinearLayout card=new LinearLayout(parent.getContext());card.setGravity(android.view.Gravity.CENTER_VERTICAL);card.setPadding(dp(16),dp(12),dp(16),dp(12));card.setMinimumHeight(dp(72));card.setBackground(background(t));card.setFocusable(true);
             String iconStr=(group.icon!=null&&!group.icon.isEmpty())?group.icon:defaultIcons[index%defaultIcons.length];
             TextView icon=text(iconStr,24,t.text,false);card.addView(icon,new LinearLayout.LayoutParams(dp(36),-2));
-            LinearLayout labels=new LinearLayout(parent.getContext());labels.setOrientation(LinearLayout.VERTICAL);labels.addView(text(group.title,16,t.text,true));labels.addView(text(group.description,13,t.muted,false));card.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
+            LinearLayout labels=new LinearLayout(parent.getContext());labels.setOrientation(LinearLayout.VERTICAL);labels.addView(text(group.title,16,t.text,true));TextView subtitle=text(group.description,13,t.muted,false);
+            labels.addView(subtitle);
+            if(group.ids.contains("ota_check")){
+                otaDescription=group.description;
+                otaSubtitle=subtitle;
+                addOtaControls(panel,t);
+            }
+            card.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
             TextView arrow=text("\u203a",24,t.muted,false);card.addView(arrow);
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(t.gapDp);parent.addView(card,lp);parent.addView(panel,new LinearLayout.LayoutParams(-1,-2));
-            for(String id:group.ids){View v=views.get(id);if(v!=null)panel.addView(v);}
+            for(String id:group.ids){if("ota_title".equals(id)&&group.ids.contains("ota_check"))continue;View v=views.get(id);if(v!=null)panel.addView(v);}
             panel.setVisibility(View.GONE);card.setOnClickListener(v->{boolean open=panel.getVisibility()!=View.VISIBLE;panel.setVisibility(open?View.VISIBLE:View.GONE);arrow.setText(open?"\u2304":"\u203a");});index++;
         }
     }
