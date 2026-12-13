@@ -1,7 +1,7 @@
 name: Brain evaluation (no APK)
 on:
   push:
-    branches: [main]
+    branches: ['**']
     paths-ignore:
       - 'docs/PROJECT_STATUS.txt'
   pull_request:
@@ -27,7 +27,7 @@ jobs:
         run: |
           set -euo pipefail
           git diff --name-only "$BASE_SHA" HEAD > /tmp/changed-files
-          if [[ "${{ github.event_name }}" == push ]] || python3 tests/brain_eval/classify.py /tmp/changed-files; then
+          if python3 tests/brain_eval/classify.py /tmp/changed-files; then
             echo 'brain=true' >> "$GITHUB_OUTPUT"
           else
             echo 'brain=false' >> "$GITHUB_OUTPUT"
