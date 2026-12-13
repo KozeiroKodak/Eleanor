@@ -26,6 +26,10 @@ jobs:
           BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
         run: |
           set -euo pipefail
+          # A new branch has no previous push. Compare its entire delta, not just HEAD^.
+          if [[ "$BASE_SHA" == 0000000000000000000000000000000000000000 ]]; then
+            BASE_SHA=$(git merge-base origin/main HEAD || git hash-object -w -t tree /dev/null)
+          fi
           git diff --name-only "$BASE_SHA" HEAD > /tmp/changed-files
           if python3 tests/brain_eval/classify.py /tmp/changed-files; then
             echo 'brain=true' >> "$GITHUB_OUTPUT"
