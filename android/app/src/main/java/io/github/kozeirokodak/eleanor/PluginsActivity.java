@@ -22,7 +22,7 @@ public final class PluginsActivity extends Activity {
         toggle("Eleonor online",OnlineMode.KEY,false);
         label("OFF: motores locais, sem geração, pesquisa ou audição online. ON: envia apenas perguntas públicas isoladas ao motor escolhido; sem histórico, memória, áudio ou imagens. Se falhar, usa o motor local. Chaves ficam no servidor.",14);
         button("Motor online: "+OnlineEngine.provider(prefs),()->{
-            String[] labels={"Automático (OpenRouter → Gemini → Groq)","OpenRouter","Gemini","Groq","Perplexity — API pública (pode gerar custos)"};
+            String[] labels={"Automático (OpenRouter → Gemini → Groq)","OpenRouter","Gemini","Groq","Perplexity — API pública (pode gerar custos)","GPT-OSS automático (20B → 120B grátis)","GPT-OSS 20B grátis","GPT-OSS 120B grátis"};
             new AlertDialog.Builder(this).setTitle("Motor online").setSingleChoiceItems(labels,java.util.Arrays.asList(OnlineMode.PROVIDERS).indexOf(OnlineEngine.provider(prefs)),(d,i)->{prefs.edit().putString(OnlineMode.PROVIDER,OnlineMode.PROVIDERS[i]).apply();d.dismiss();render();}).setNegativeButton("Cancelar",null).show();
         });
         label("A sessão Supabase abaixo é compartilhada pelos motores online. OpenRouter/Groq exigem habilitação e chave no servidor; Perplexity exige seleção explícita e habilitação de custos no servidor. Configurado não significa disponível.",14);

@@ -7,7 +7,7 @@ import java.util.function.BooleanSupplier;
 /** Pure routing boundary: OFF must not even invoke the remote supplier. */
 final class OnlineMode {
     static final String KEY="eleonor.online", PROVIDER="eleonor.provider";
-    static final String[] PROVIDERS={"auto","openrouter","gemini","groq","perplexity"};
+    static final String[] PROVIDERS={"auto","openrouter","gemini","groq","perplexity","oss-auto","oss-20b","oss-120b"};
     static final String DISABLED="disabled", CANCELLED="cancelled", AUTH="auth", CONNECTIVITY="connectivity", UPSTREAM="provider", INVALID="invalid", ROUTING="routing";
     private static volatile String lastError="";
     static String lastError(){return lastError;}

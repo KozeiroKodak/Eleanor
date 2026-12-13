@@ -6,6 +6,9 @@ import org.json.JSONObject;
 import static org.junit.Assert.*;
 
 public class OnlineModeTest {
+    @Test public void ossSelectionsRoundTrip(){
+        for(String id:new String[]{"oss-auto","oss-20b","oss-120b"}) assertEquals(id,OnlineMode.provider(id));
+    }
     @Test public void offNeverTouchesReadinessOrNetwork(){
         assertNull(OnlineMode.attempt(()->false,()->{throw new AssertionError("network probe while OFF");},()->false,()->{throw new AssertionError("network while OFF");}));
     }
