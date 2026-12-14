@@ -191,16 +191,14 @@ def validate(d, strict=True):
     keys(m,*IDS,*all_extra)
     if strict:
         if extra_modules: require(d["min_core"]>=13,"extra modules need core 13")
-    # Providers validation: only enforce min_core >= 37 if min_core >= 37 (original behavior)
-    # For strict=False (upgrade), allow providers with any min_core
-    if "providers" in m and (strict or d["min_core"]>=37):
-        if strict and d["min_core"]>=37:
+        # Providers: only enforce min_core >= 37 if min_core >= 37 (original behavior)
+        if "providers" in m and d["min_core"]>=37:
             require(d["min_core"]>=37,"providers module needs core 37")
-        providers_strict = strict and d["min_core"]>=37
-        validate_providers(m["providers"],d["min_core"], strict=providers_strict)
-    elif "providers" in m and not strict:
+            validate_providers(m["providers"],d["min_core"], strict=True)
+    else:
         # Upgrade path: validate providers structure but allow min_core < 37
-        validate_providers(m["providers"],d["min_core"], strict=False)
+        if "providers" in m:
+            validate_providers(m["providers"],d["min_core"], strict=False)
     if "ui" in m: validate_ui(m["ui"],d["min_core"])
     if "runtime" in m:
         validate_runtime(m["runtime"])

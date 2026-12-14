@@ -2,10 +2,11 @@ package io.github.kozeirokodak.eleanor;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.util.Log;
 import java.util.function.BooleanSupplier;
 import org.json.JSONObject;
 
-/** Uses the existing authenticated gateway; no provider credential or history leaves the device. */
+/** Uses the authenticated gateway with provider credentials from UniversalProviderManager. */
 final class OnlineEngine {
     static boolean enabled(SharedPreferences p){return p.getBoolean(OnlineMode.KEY,false);}
     static String provider(SharedPreferences p){return OnlineMode.provider(p.getString(OnlineMode.PROVIDER,"auto"));}
@@ -19,8 +20,37 @@ final class OnlineEngine {
         if(!OnlineResearch.network(c,p)){OnlineMode.note(OnlineMode.CONNECTIVITY);return OnlineResearch.Result.fail("Online",OnlineMode.describe(OnlineMode.CONNECTIVITY));}
         String provider=provider(p);
         BooleanSupplier cancelled=()->stop.getAsBoolean()||!enabled(p)||!provider.equals(provider(p));
+
+        // Get credentials for the selected provider
+        JSONObject body = new JSONObject()
+            .put("mode","online")
+            .put("provider",provider)
+            .put("query",q)
+            .put("language",LanguagePolicy.orDefault(language));
+
+        // Add credentials for universal providers
+        try {
+            UniversalProviderManager mgr = new UniversalProviderManager(c);
+            UniversalProviderManager.ProviderCredentials creds = mgr.getCredentials(provider);
+            if (creds != null) {
+                JSONObject credsObj = new JSONObject();
+                if (creds.apiKey != null && !creds.apiKey.isEmpty()) {
+                    credsObj.put("apiKey", creds.apiKey);
+                }
+                if (creds.oauthToken != null && !creds.oauthToken.isEmpty()) {
+                    credsObj.put("oauthToken", creds.oauthToken);
+                }
+                if (credsObj.length() > 0) {
+                    body.put("credentials", new JSONObject().put(provider, credsObj));
+                }
+            }
+        } catch (Exception e) {
+            // Ignore credential errors, fall back to env vars
+            Log.w("OnlineEngine", "Failed to get credentials for " + provider, e);
+        }
+
         OnlineResearch.Result parsed=OnlineMode.attempt(()->enabled(p),()->SupabaseSession.present(p)&&OnlineResearch.network(c,p),cancelled,()->
-            parse(SupabaseSession.call(p,new JSONObject().put("mode","online").put("provider",provider).put("query",q).put("language",LanguagePolicy.orDefault(language)),cancelled)));
+            parse(SupabaseSession.call(p,body,cancelled)));
         if(parsed!=null)return parsed;
         String code=OnlineMode.lastError().isEmpty()?OnlineMode.INVALID:OnlineMode.lastError();
         return OnlineResearch.Result.fail("Online",OnlineMode.describe(code));
