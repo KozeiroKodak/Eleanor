@@ -1,0 +1,1 @@
+# Release v1.0.60 - OTA Build\n\n- Merged PR #60: Continuidade da conversação por voz (MTP-028)\n- Includes voice conversation continuity, progressive silence timeout, anti-loop safeguards, local stop commands, and robust audio focus handling.\n
