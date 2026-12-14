@@ -203,7 +203,7 @@ public final class ProvidersManagerActivity extends Activity {
             String type = types[spType.getSelectedItemPosition()];
             String authType = authTypes[spAuth.getSelectedItemPosition()];
             int priority = 100;
-            try { priority = Integer.parseInt(etPriority.getText().toString().trim()); } catch {}
+            try { priority = Integer.parseInt(etPriority.getText().toString().trim()); } catch (NumberFormatException ex) {}
 
             if (name.isEmpty() || endpoint.isEmpty()) {
                 Toast.makeText(this, "Nome e Endpoint são obrigatórios", Toast.LENGTH_SHORT).show();
@@ -499,7 +499,9 @@ public final class ProvidersManagerActivity extends Activity {
                         Toast.makeText(this, "Prioridade atualizada", Toast.LENGTH_SHORT).show();
                         loadProviders();
                     }
-                } catch (NumberFormatException ignored) {}
+                } catch (NumberFormatException ex) {
+                    Toast.makeText(this, "Valor inválido", Toast.LENGTH_SHORT).show();
+                }
             })
             .setNegativeButton("Cancelar", null)
             .show();
