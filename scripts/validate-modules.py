@@ -173,6 +173,15 @@ def validate_providers(p,min_core):
     integer(r,"autoSelect",0,1);integer(r,"preferFree",0,1);integer(r,"maxRetries",0,10);integer(r,"timeoutSeconds",5,300)
 
 def validate(d):
+    # Debug: print providers info
+    if "modules" in d and "providers" in d.get("modules", {}):
+        prov_mod = d["modules"]["providers"]
+        if "providers" in prov_mod:
+            print(f"DEBUG: Found {len(prov_mod['providers'])} providers", file=sys.stderr)
+            for i, prov in enumerate(prov_mod["providers"]):
+                dm = prov.get("defaultModel", "MISSING")
+                dm_len = len(dm.encode()) if dm != "MISSING" else 0
+                print(f"  Provider {i}: id={prov.get('id')}, defaultModel='{dm}' (len={dm_len})", file=sys.stderr)
     require(type(d) is dict and d.get("schema") in (1,2),"invalid schema")
     keys(d,"schema","revision","min_core","modules",*(("contract",) if d["schema"]==2 else ()))
     integer(d,"schema",1,2);integer(d,"revision",1,2100000000);integer(d,"min_core",6,2100000000)
