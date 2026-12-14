@@ -41,11 +41,7 @@ final class LocalVoice {
     private volatile String lastSpokenText="";
     private final Object preambleLock=new Object();private short[] pendingPreamble;private int pendingPreambleCount;
     private static final class Preamble{final short[] data;final int count;Preamble(short[] d,int n){data=d;count=n;}}
-    private final AudioManager.OnAudioFocusChangeListener focusListener=change->{
-        if(change==AudioManager.AUDIOFOCUS_LOSS||change==AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)main.post(()->{
-            if(speaking){stop();listener.state("idle","Fala interrompida: foco de áudio perdido para outro aplicativo.");}
-        });
-    };
+    private AudioManager.OnAudioFocusChangeListener focusListener;
     void setFilters(boolean on){filtersRequested=on;}
     void setRecordingCompatibility(boolean enabled){recordingCompatibility=enabled;configurePlayback();}
     private AudioAttributes playbackAttributes(){
@@ -124,6 +120,11 @@ final class LocalVoice {
         this.sessionMode=mode;this.cfg=cfg;context=c.getApplicationContext();systemSpeech=new SystemSpeech(context);
         audioManager=(AudioManager)context.getSystemService(Context.AUDIO_SERVICE);
         files=c.getFilesDir();listener=l;
+        focusListener=change->{
+            if(change==AudioManager.AUDIOFOCUS_LOSS||change==AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)main.post(()->{
+                if(speaking){stop();listener.state("idle","Fala interrompida: foco de áudio perdido para outro aplicativo.");}
+            });
+        };
         tts=new TextToSpeech(c,status->main.post(()->{
             if(closed||status!=TextToSpeech.SUCCESS||tts==null)return;
             ttsReady=true;tts.setSpeechRate(cfg.rate);tts.setPitch(cfg.pitch);
