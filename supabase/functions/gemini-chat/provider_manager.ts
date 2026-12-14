@@ -3,6 +3,12 @@
 
 import { ProviderConfig, ProviderCredentials, ProviderModel, ProviderStatus, DiscoveredModels, CsvProviderEntry, listProviderTemplates, createProviderFromTemplate, validateProviderConfig, validateCsvEntry, csvToProviderConfig, parseCsvProviders, discoverModels, testProvider, PROVIDER_TEMPLATES } from "./universal_provider.ts"
 
+// Re-export types from universal_provider
+export type { ProviderConfig, ProviderCredentials, ProviderStatus, DiscoveredModels, ProviderModel, CsvProviderEntry }
+
+// Re-export functions from universal_provider
+export { validateProviderConfig, discoverModels, createProviderFromTemplate, listProviderTemplates, validateCsvEntry, csvToProviderConfig, parseCsvProviders, testProvider, PROVIDER_TEMPLATES } from "./universal_provider.ts"
+
 type Env = (name: string) => string | undefined
 
 // Provider registry stored in modular OTA
@@ -36,11 +42,11 @@ export function parseProviderRegistry(json: string): ProviderRegistry {
   }
 
   const validated = data.providers
-    .map(p => {
-      const validation = validateProviderConfig(p)
+    .map((p: unknown) => {
+      const validation = validateProviderConfig(p as ProviderConfig)
       return validation.valid ? p : null
     })
-    .filter((p): p is ProviderConfig => p !== null)
+    .filter((p: unknown): p is ProviderConfig => p !== null)
 
   return {
     version: data.version || 1,
@@ -56,7 +62,7 @@ export function serializeProviderRegistry(registry: ProviderRegistry): string {
   return JSON.stringify({
     version: registry.version,
     providers: registry.providers,
-    updatedAt: Date.now(),
+    updatedAt: registry.updatedAt,
   })
 }
 
@@ -300,7 +306,7 @@ export function previewCsvImport(csvContent: string): { valid: CsvProviderEntry[
  */
 export function exportProvidersToCsv(registry: ProviderRegistry): string {
   const headers = ["name", "endpoint", "method", "auth", "auth_header", "model", "format", "response_path"]
-  const rows = registry.providers.map(p => [
+  const rows = registry.providers.map((p: ProviderConfig) => [
     p.name,
     p.endpoint,
     p.metadata?.method || "POST",

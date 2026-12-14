@@ -525,7 +525,8 @@
           "filters",
           "barge",
           "ota_status",
-          "power_off"
+          "power_off",
+          "barge_help"
         ],
         "settings": [
           "brain_title",

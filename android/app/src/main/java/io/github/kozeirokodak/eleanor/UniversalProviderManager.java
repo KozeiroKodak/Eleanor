@@ -964,6 +964,7 @@ public final class UniversalProviderManager {
               .append(escapeCsv(p.defaultModel)).append(',')
               .append(escapeCsv(p.type)).append(',')
               .append(escapeCsv(responsePath)).append('\n');
+        }
         return sb.toString();
     }
 

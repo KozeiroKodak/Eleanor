@@ -1,8 +1,8 @@
 // Universal Provider Manager tests for Supabase gateway
 import { assert, assertEquals, assertExists } from "https://deno.land/std@0.224.0/testing/asserts.ts"
-import { validateProviderConfig, validateCsvEntry, csvToProviderConfig, parseCsvProviders, listProviderTemplates, createProviderFromTemplate, getDefaultProvidersModule, validateProvidersModule, PROVIDER_TEMPLATES } from "./universal_provider.ts"
+import { validateProviderConfig, validateCsvEntry, csvToProviderConfig, parseCsvProviders, listProviderTemplates, createProviderFromTemplate, PROVIDER_TEMPLATES, type ProviderConfig } from "./universal_provider.ts"
 import { getEnabledProviders, findProvider, upsertProvider, removeProvider, setProviderEnabled, parseProviderRegistry, serializeProviderRegistry, importCsvProviders, previewCsvImport, exportProvidersToCsv, ProviderRegistry } from "./provider_manager.ts"
-import { ProvidersModule, getDefaultProvidersModule as getDefaultModule, validateProvidersModule as validateModule } from "./providers_module.ts"
+import { ProvidersModule, getDefaultProvidersModule, validateProvidersModule } from "./providers_module.ts"
 
 Deno.test("universal_provider: validateProviderConfig - valid openai-compatible", () => {
   const config = {
@@ -14,8 +14,8 @@ Deno.test("universal_provider: validateProviderConfig - valid openai-compatible"
     authHeader: "Authorization",
     enabled: true,
     priority: 100,
-  }
-  const result = validateProviderConfig(config)
+  } as const
+  const result = validateProviderConfig(config as unknown as ProviderConfig)
   assertEquals(result.valid, true)
 })
 
@@ -29,8 +29,8 @@ Deno.test("universal_provider: validateProviderConfig - rejects HTTP", () => {
     authHeader: "Authorization",
     enabled: true,
     priority: 100,
-  }
-  const result = validateProviderConfig(config)
+  } as const
+  const result = validateProviderConfig(config as unknown as ProviderConfig)
   assertEquals(result.valid, false)
   assertEquals(result.error, "Endpoint must use HTTPS")
 })
@@ -56,8 +56,8 @@ Deno.test("universal_provider: validateProviderConfig - rejects private IPs", ()
       authHeader: "Authorization",
       enabled: true,
       priority: 100,
-    }
-    const result = validateProviderConfig(config)
+    } as const
+    const result = validateProviderConfig(config as unknown as ProviderConfig)
     assertEquals(result.valid, false, `Should reject private endpoint: ${endpoint}`)
     assertEquals(result.error, "Private/local endpoints are not allowed")
   }
@@ -75,8 +75,8 @@ Deno.test("universal_provider: validateProviderConfig - validates authType", () 
       authHeader: "Authorization",
       enabled: true,
       priority: 100,
-    }
-    const result = validateProviderConfig(config)
+    } as const
+    const result = validateProviderConfig(config as unknown as ProviderConfig)
     assertEquals(result.valid, true, `Should accept authType: ${authType}`)
   }
 
@@ -89,8 +89,8 @@ Deno.test("universal_provider: validateProviderConfig - validates authType", () 
     authHeader: "Authorization",
     enabled: true,
     priority: 100,
-  }
-  const result = validateProviderConfig(config)
+  } as const
+  const result = validateProviderConfig(config as unknown as ProviderConfig)
   assertEquals(result.valid, false)
 })
 
@@ -106,8 +106,8 @@ Deno.test("universal_provider: validateProviderConfig - validates type", () => {
       authHeader: "Authorization",
       enabled: true,
       priority: 100,
-    }
-    const result = validateProviderConfig(config)
+    } as const
+    const result = validateProviderConfig(config as unknown as ProviderConfig)
     assertEquals(result.valid, true, `Should accept type: ${type}`)
   }
 })
@@ -344,8 +344,8 @@ Deno.test("provider_manager: findProvider - finds by ID", () => {
 
 Deno.test("provider_manager: upsertProvider - adds new provider", () => {
   const registry: ProviderRegistry = { version: 1, providers: [], updatedAt: Date.now() }
-  const config = { id: "new", name: "New", type: "openai-compatible", endpoint: "https://api.example.com", authType: "bearer", authHeader: "Authorization", enabled: true, priority: 100 }
-  const updated = upsertProvider(registry, config)
+  const config = { id: "new", name: "New", type: "openai-compatible", endpoint: "https://api.example.com", authType: "bearer", authHeader: "Authorization", enabled: true, priority: 100 } as const
+  const updated = upsertProvider(registry, config as unknown as ProviderConfig)
   assertEquals(updated.providers.length, 1)
   assertEquals(updated.version, 2)
   assertEquals(updated.providers[0].id, "new")
@@ -357,8 +357,8 @@ Deno.test("provider_manager: upsertProvider - updates existing", () => {
     providers: [{ id: "p1", name: "Old Name", type: "openai-compatible", endpoint: "https://api.example.com", authType: "bearer", authHeader: "Authorization", enabled: true, priority: 100 }],
     updatedAt: Date.now(),
   }
-  const config = { id: "p1", name: "New Name", type: "openai-compatible", endpoint: "https://api.example.com", authType: "bearer", authHeader: "Authorization", enabled: true, priority: 200 }
-  const updated = upsertProvider(registry, config)
+  const config = { id: "p1", name: "New Name", type: "openai-compatible", endpoint: "https://api.example.com", authType: "bearer", authHeader: "Authorization", enabled: true, priority: 200 } as const
+  const updated = upsertProvider(registry, config as unknown as ProviderConfig)
   assertEquals(updated.providers.length, 1)
   assertEquals(updated.version, 2)
   assertEquals(updated.providers[0].name, "New Name")
@@ -454,7 +454,7 @@ Deno.test("provider_manager: exportProvidersToCsv - exports correctly", () => {
 
 // Providers Module tests
 Deno.test("providers_module: getDefaultProvidersModule - returns valid module", () => {
-  const module = getDefaultModule()
+  const module = getDefaultProvidersModule()
   assertEquals(module.schema, 1)
   assertEquals(module.version, 1)
   assertEquals(Array.isArray(module.providers), true)
@@ -467,27 +467,27 @@ Deno.test("providers_module: getDefaultProvidersModule - returns valid module", 
 })
 
 Deno.test("providers_module: validateProvidersModule - accepts valid module", () => {
-  const module = getDefaultModule()
-  assertEquals(validateModule(module), true)
+  const module = getDefaultProvidersModule()
+  assertEquals(validateProvidersModule(module), true)
 })
 
 Deno.test("providers_module: validateProvidersModule - rejects invalid schema", () => {
-  const module = { ...getDefaultModule(), schema: 2 }
-  assertEquals(validateModule(module), false)
+  const module = { ...getDefaultProvidersModule(), schema: 2 }
+  assertEquals(validateProvidersModule(module), false)
 })
 
 Deno.test("providers_module: validateProvidersModule - rejects invalid provider", () => {
   const module = {
-    ...getDefaultModule(),
+    ...getDefaultProvidersModule(),
     providers: [{ id: "p1", name: "Test", type: "invalid-type", endpoint: "http://api.example.com", authType: "bearer", authHeader: "Authorization", enabled: true, priority: 100 }],
   }
-  assertEquals(validateModule(module), false)
+  assertEquals(validateProvidersModule(module), false)
 })
 
 Deno.test("providers_module: validateProvidersModule - rejects missing fields", () => {
   const module = {
-    ...getDefaultModule(),
+    ...getDefaultProvidersModule(),
     providers: [{ id: "p1", name: "Test", endpoint: "https://api.example.com" }], // missing type, authType, authHeader
   }
-  assertEquals(validateModule(module), false)
+  assertEquals(validateProvidersModule(module), false)
 })

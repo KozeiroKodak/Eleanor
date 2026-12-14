@@ -1,11 +1,6 @@
 // Universal Provider Manager — Eleanor OTA Modular Provider System
 // Inspired by OpenCode's /connect and /models with models.dev integration
 
-import { ConfigProvider } from "@opencode/schema/config/provider"
-import { MaxTokensField, MediaInput } from "@opencode/schema/model-compatibility"
-import { FreeformFormat } from "@opencode/schema/tool"
-import { ModelsDev } from "@opencode/schema/models-dev"
-import { Money } from "@opencode/schema/money"
 import { parseEvidence, type Evidence } from "./auxiliary.ts"
 import { type JsonReader } from "./web_providers.ts"
 
@@ -175,6 +170,15 @@ export const PROVIDER_TEMPLATES: Record<string, Partial<ProviderConfig>> = {
     endpoint: "https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run",
     authType: "bearer",
     authHeader: "Authorization",
+  },
+  together: {
+    name: "Together AI",
+    type: "openai-compatible",
+    endpoint: "https://api.together.xyz/v1/chat/completions",
+    modelsEndpoint: "https://api.together.xyz/v1/models",
+    authType: "bearer",
+    authHeader: "Authorization",
+    defaultModel: "meta-llama/Meta-Llama-3.1-405B-Instruct-Turbo",
   },
 }
 
@@ -480,9 +484,9 @@ export function createProviderFromTemplate(templateId: string, overrides: Partia
   return {
     id: templateId,
     ...template,
-    ...overrides,
     enabled: true,
     priority: 100,
+    ...overrides,
   } as ProviderConfig
 }
 
@@ -550,15 +554,19 @@ export function parseCsvProviders(csvContent: string): CsvProviderEntry[] {
     if (isFinderSchema && entry.endpoint) {
       try {
         const url = new URL(entry.endpoint)
-        if (url.protocol === "https:" && url.hostname) {
-          entry.name = (entry.name || "API") + " — " + url.hostname
+        if (url.protocol !== "https:" || !url.hostname) {
+          continue
+        }
+        if (!entry.name || entry.name === "API") {
+          entry.name = "API — " + url.hostname
         }
       } catch {
         continue
       }
     }
 
-    if (entry.name && entry.endpoint) {
+    // Include all entries with at least some data; validation happens later
+    if (entry.name || entry.endpoint) {
       entries.push(entry)
     }
   }

@@ -15,7 +15,7 @@ import {multiResearch} from "./multi_research.ts";
 import {responseLanguage,languageRule,multilingualPrivate,informativeQuestion,executionCommand} from "./language.ts";
 import {boundedLimit,RequestBudget} from "./limits.ts";
 import {onlineAnswer,ONLINE_PROVIDERS} from "./online.ts";
-import { ProviderRegistry, ProviderConfig, ProviderCredentials, getEnabledProviders, findProvider, upsertProvider, removeProvider, setProviderEnabled, importCsvProviders, getProviderStatus, getAllProviderStatuses, discoverAllModels, parseProviderRegistry, serializeProviderRegistry, getProviderTemplates, previewCsvImport, exportProvidersToCsv, validateModelForProvider, ProviderStatus, DiscoveredModels } from "./provider_manager.ts";
+import { ProviderRegistry, ProviderConfig, ProviderCredentials, getEnabledProviders, findProvider, upsertProvider, removeProvider, setProviderEnabled, importCsvProviders, getProviderStatus, getAllProviderStatuses, discoverAllModels, parseProviderRegistry, serializeProviderRegistry, getProviderTemplates, previewCsvImport, exportProvidersToCsv, validateModelForProvider, ProviderStatus, DiscoveredModels, createProviderFromTemplateSafe, validateProviderConfig, discoverModels } from "./provider_manager.ts";
 import { ProvidersModule, validateProvidersModule, getDefaultProvidersModule } from "./providers_module.ts";
 
 const router=new ModelRouter();
@@ -88,7 +88,7 @@ async function universalOnlineAnswer(
   // Special handling for Gemini (native)
   if (provider.id === "gemini") {
     const result = await onlineAnswer(query, language, "gemini", geminiGenerate, read, env, request, now, onInvalid)
-    return result
+    return result as { answer_kind: "online"; provider: string; model: string; answer: string } | null
   }
 
   // For OpenAI-compatible providers
@@ -169,7 +169,7 @@ async function universalStreamingAnswer(
   if (provider.id === "gemini") {
     const result = await onlineAnswer(query, language, "gemini", geminiGenerate, read, env, fetch, now, onInvalid)
     if (result) onChunk(result.answer)
-    return result
+    return result as { answer_kind: "online"; provider: string; model: string; answer: string } | null
   }
 
   const prompt = generalPrompt(query, language)
@@ -240,9 +240,10 @@ async function universalStreamingAnswer(
             } catch {}
           }
         }
-      } finally {
-        reader.releaseLock()
       }
+    } finally {
+      reader.releaseLock()
+    }
 
     if (fullText.trim().length > 0 && fullText.length <= 8000) {
       return { answer_kind: "online", provider: provider.id, model, answer: fullText.trim() }
@@ -463,7 +464,7 @@ async function handleModelsList(body: any): Promise<any> {
 }
 
 async function handleModelsDiscover(body: any): Promise<any> {
-  const result = await handleProvidersDiscoverAll({})
+  const result = await handleProvidersDiscoverAll()
   return result
 }
 
@@ -571,7 +572,7 @@ Deno.serve(async(req:Request)=>{
       }
 
       // Fallback to legacy onlineAnswer
-      let invalid=false
+      let legacyInvalid=false
       const legacyGemini=async(prompt:string,time:number)=>{
         if(!key)return null;
         const r=await router.route("synthesize",candidates("synthesize",false,preferred),async(model,timeout)=>{
@@ -581,8 +582,8 @@ Deno.serve(async(req:Request)=>{
         },Date.now,time);
         return "value" in r?{model:r.model,text:r.value}:null;
       };
-      const legacyResult=await onlineAnswer(body.query,language,body.provider,legacyGemini,boundedJson,env,fetch,Date.now,()=>{invalid=true;});
-      return legacyResult?output(200,legacyResult):invalid?error(422,"INVALID_PROVIDER_RESPONSE"):error(503,"ONLINE_UNAVAILABLE");
+      const legacyResult=await onlineAnswer(body.query,language,body.provider,legacyGemini,boundedJson,env,fetch,Date.now,()=>{legacyInvalid=true;});
+      return legacyResult?output(200,legacyResult):legacyInvalid?error(422,"INVALID_PROVIDER_RESPONSE"):error(503,"ONLINE_UNAVAILABLE");
     }
 
     if(body.mode==="online_status"&&Object.keys(body).length===1){

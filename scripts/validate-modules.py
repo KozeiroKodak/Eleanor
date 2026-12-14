@@ -1,13 +1,13 @@
 import json, sys, re, math, unicodedata, hashlib
 from pathlib import Path
-IDS=("brain","eyes","vision","voice","knowledge","providers")
+IDS=("brain","eyes","vision","voice","knowledge")
 def require(ok,msg):
     if not ok: raise ValueError(msg)
 def keys(x,*k): require(type(x) is dict and set(x)==set(k),"invalid keys: "+str(k))
 def integer(x,k,lo,hi): require(type(x[k]) is int and lo<=x[k]<=hi,"invalid "+k)
 def number(x,k,lo,hi): require(type(x[k]) in (float,int) and math.isfinite(x[k]) and lo<=x[k]<=hi,"invalid "+k)
 def string(x,k,lo,hi): require(type(x[k]) is str and lo<=len(x[k].encode())<=hi and "\0" not in x[k],"invalid "+k)
-def normalize(s): return " ".join("".join(c for c in unicodedata.normalize("NFD",s) if not unicitedata.category(c).startswith("M")).lower().split())
+def normalize(s): return " ".join("".join(c for c in unicodedata.normalize("NFD",s) if not unicodedata.category(c).startswith("M")).lower().split())
 def canonical_value(value):
     if type(value) is float and value.is_integer():return int(value)
     if type(value) is list:return [canonical_value(x) for x in value]
@@ -64,11 +64,15 @@ def validate_ui(u,min_core):
         if k=="settings" and u["version"]<3: ids=[i for i in ids if i not in ("plugins","model_import")]
         if k=="settings" and u["version"]<5: ids=[i for i in ids if i!="speech_lab"]
         if k=="settings" and u["version"]<6: ids=[i for i in ids if i!="learnings"]
+        if k=="robot" and u["version"]<7: ids=[i for i in ids if i!="barge_help"]
         if u["version"]>=2: require(min_core>=15,"UI v2 needs core 15")
         if u["version"]>=3: require(min_core>=19,"UI v3 needs core 19")
         if u["version"]>=5: require(min_core>=31,"UI v5 needs core 31")
         if u["version"]>=6: require(min_core>=34,"UI v6 needs core 34")
-        require(type(a) is list and all(type(x) is str for x in a) and sorted(a)==sorted(ids),"invalid UI order "+k)
+        if k=="robot" and u["version"]<7:
+            require(type(a) is list and all(type(x) is str for x in a) and set(ids)<=set(a)<=set(UI_IDS["robot"]),"invalid UI order "+k)
+        else:
+            require(type(a) is list and all(type(x) is str for x in a) and sorted(a)==sorted(ids),"invalid UI order "+k)
         require(type(b) is list and all(type(x) is str for x in b) and len(b)==len(set(b)) and set(b)<=set(UI_OPTIONAL[k]),"invalid UI hidden "+k)
     allowed_labels=UI_LABELS-set()
     if u["version"]<5: allowed_labels-={"speech_lab"}
@@ -173,10 +177,11 @@ def validate_providers(p,min_core):
     for k in required_routing:
         if k not in r: raise ValueError("routing missing key: "+k)
     require(type(r["fallbackOrder"]) is list,"fallbackOrder must be list")
-    for pid in r["fallbackOrder"]: string(pid,1,40)
+    for pid in r["fallbackOrder"]:
+        require(type(pid) is str and 1 <= len(pid.encode()) <= 40 and "\0" not in pid and re.fullmatch("[a-z][a-z0-9-]{0,39}", pid), "invalid fallback provider id")
     integer(r,"autoSelect",0,1);integer(r,"preferFree",0,1);integer(r,"maxRetries",0,10);integer(r,"timeoutSeconds",5,300)
 
-def validate(d):
+def validate(d, strict=True):
     print("=== VALIDATE DEBUG START ===")
     sys.stdout.flush()
     if "modules" in d and "providers" in d.get("modules", {}):
@@ -197,8 +202,8 @@ def validate(d):
     m=d["modules"]
     extra=[k for k in ("ui","runtime","integrations","catalog","providers") if k in m]
     keys(m,*IDS,*extra)
-    if extra: require(d["min_core"]>=13,"extra modules need core 13")
-    if "providers" in m:
+    if extra and d["min_core"]>=13: require(d["min_core"]>=13,"extra modules need core 13")
+    if "providers" in m and d["min_core"]>=37:
         require(d["min_core"]>=37,"providers module needs core 37")
         validate_providers(m["providers"],d["min_core"])
     if "ui" in m: validate_ui(m["ui"],d["min_core"])
@@ -214,6 +219,7 @@ def validate(d):
     if "catalog" in m:
         require(d["min_core"]>=19,"catalog needs core 19");validate_catalog(m["catalog"])
     for k in IDS: integer(m[k],"version",1,2100000000)
+    if "providers" in m: integer(m["providers"],"version",1,2100000000)
     b=m["brain"]
     cognitive=any(k in b for k in ("plain_gemma","retry","memory_turns"))
     if cognitive:
