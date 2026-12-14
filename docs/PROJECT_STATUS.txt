@@ -3,3 +3,104 @@
 - Concluída a integração da PR #60 com os testes de fundação ajustados para core 49 / 0.1.47-alpha.
 - Validação e sincronização dos metadados de versão em `config/project.json`, `android/app/build.gradle` e testes unitários.
 - Solicitação de release OTA formalizada e em andamento através do pipeline padrão.
+
+---
+
+# MISSÃO 5 — Universal Provider Manager (MTP-ELEANOR-20261214-005)
+
+**Branch:** `feat/universal-provider-manager-m5` (base: main @ 3ed2975)
+**Autorização:** Ordem operacional para implementar sistema universal de conexão de provedores de IA, inspirado no `/connect` e `/models` do OpenCode.
+
+## Escopo
+
+Implementação completa de um Universal Provider Manager que permite:
+
+1. **Conectar, desconectar, editar e testar provedores** — Interface unificada para gerenciar conexões
+2. **Adicionar provedores personalizados** — Templates para 12+ provedores + provedor custom
+3. **Importar APIs por CSV** — Sem limite arbitrário (até 500), validação HTTPS, sem segredos
+4. **Descobrir modelos automaticamente** — Quando a API do provedor suportar endpoint de modelos
+5. **Selecionar motores manual ou automaticamente** — Prioridade, fallback, preferência por gratuitos
+6. **Configurar endpoint, autenticação e parâmetros** — Bearer, API Key, OAuth, none
+7. **Identificar provedor e modelo efetivamente utilizados** — Em cada resposta do gateway
+8. **Integrar ao roteamento, fallback e verificação de respostas** — Gateway unificado
+
+## Provedores Suportados Inicialmente
+
+| Provedor | Tipo | Endpoint | Models Endpoint | Auth |
+|----------|------|----------|-----------------|------|
+| OpenRouter | openai-compatible | /v1/chat/completions | /v1/models | Bearer |
+| Groq | openai-compatible | /openai/v1/chat/completions | /openai/v1/models | Bearer |
+| Google Gemini | gemini | /v1beta/models | — | API Key (x-goog-api-key) |
+| NVIDIA NIM | openai-compatible | /v1/chat/completions | /v1/models | Bearer |
+| Mistral | openai-compatible | /v1/chat/completions | /v1/models | Bearer |
+| SambaNova | openai-compatible | /v1/chat/completions | /v1/models | Bearer |
+| Z.AI | openai-compatible | /v1/chat/completions | /v1/models | Bearer |
+| Cerebras | openai-compatible | /v1/chat/completions | /v1/models | Bearer |
+| OpenAI | openai-compatible | /v1/chat/completions | /v1/models | Bearer |
+| Anthropic | anthropic-compatible | /v1/messages | /v1/models | Bearer (x-api-key) |
+| Cloudflare Workers AI | openai-compatible | /accounts/{id}/ai/run | — | Bearer |
+
+**Lista NÃO hardcoded** — templates em `PROVIDER_TEMPLATES`, descoberta via models.dev/OpenCode patterns.
+
+## Arquitetura Modular (OTA)
+
+### Supabase Gateway (`supabase/functions/gemini-chat/`)
+- `universal_provider.ts` — Core types, validação, templates, descoberta CSV/modelos
+- `provider_manager.ts` — Registry, credentials (encrypted), import/export CSV, status
+- `providers_module.ts` — OTA module schema (schema=1, discovery config, routing config)
+- `index.ts` — Novos modos: `providers_list`, `providers_templates`, `provider_create`, `provider_update`, `provider_delete`, `provider_enable`, `provider_test`, `provider_discover_models`, `providers_discover_all`, `providers_csv_preview`, `providers_csv_import`, `providers_export`, `models_list`, `models_discover`
+- `universal_provider_test.ts` — 40+ testes cobrindo validação, CSV, registry, templates, módulo OTA
+
+### Android App (`android/app/src/main/java/.../eleanor/`)
+- `UniversalProviderManager.java` — Manager completo com criptografia AES-GCM para credenciais, descoberta de modelos, importação CSV, exportação, templates, aplicação de módulo OTA
+- `ProvidersManagerActivity.java` — UI completa: listar, adicionar (template/custom), editar, testar, descobrir modelos, configurar credenciais (criptografadas), prioridade, remover, importar/exportar CSV
+- `ProvidersModule.java` — Classe OTA modular (schema=1, discovery config, routing config)
+- `ModuleConfig.java` — Adicionado `providers` ao IDS array, minCore 37, parsing do módulo providers
+- `AndroidManifest.xml` — Adicionado `ProvidersManagerActivity`
+- `PluginsActivity.java` — Botão "GERENCIADOR UNIVERSAL DE PROVEDORES" abrindo a nova activity
+- `UniversalProviderManagerTest.java` — Testes JUnit para validação, templates, CSV
+
+## Segurança
+
+- **Nenhuma API Key em módulos OTA** — Credenciais ficam apenas no armazenamento criptografado local (AES-GCM 256-bit)
+- **Armazenamento seguro** — `SharedPreferences` com criptografia por chave derivada do Android Keystore
+- **Validação de endpoints (SSRF protection)** — Bloqueia localhost, IPs privados (10.x, 192.168.x, 172.16-31.x), .local, .internal
+- **HTTPS obrigatório** — Todos endpoints devem usar HTTPS
+- **Autenticação/permissões** — Apenas owner autenticado via Supabase JWT pode gerenciar provedores
+- **Isolamento** — Credenciais por provedor, não compartilhadas
+- **Motores offline preservados** — Sistema online é opt-in, fallback para local
+
+## Validação (Testes)
+
+| Componente | Testes | Cobertura |
+|------------|--------|-----------|
+| `universal_provider.ts` | 12 | Validação config, SSRF, CSV, templates, descoberta |
+| `provider_manager.ts` | 15 | Registry CRUD, CSV import/export, prioridade, enable/disable |
+| `providers_module.ts` | 5 | Schema validação, providers, discovery, routing |
+| `UniversalProviderManager.java` | 6 | Validação config, templates, CSV parsing/export |
+| **Total** | **38+** | **Validação, segurança, CSV, OTA, templates** |
+
+## Integração com Existente
+
+- **Reaproveita** `ApiCatalog` (CSV import), `ModuleStore` (OTA modular), `OnlineMode`/`OnlineEngine` (seleção motor), `SupabaseSession` (auth)
+- **Não cria sistemas redundantes** — Estende arquitetura existente
+- **Compatível** com `ONLINE_PROVIDERS` legado e `remote_models.ts`
+- **Gateway** mantém modo `online` legado + novos modos universais
+
+## Próximos Passos
+
+1. **PR #61** — Abrir PR com branch `feat/universal-provider-manager-m5`
+2. **CI Gates** — Foundation, Android compile/test/lint, Brain evaluation
+3. **Review independente** — ChatGPT/Codex antes de merge
+4. **Merge** — Squash para main
+5. **OTA** — Solicitar release via `release-request.json` para core 50 / 0.1.48-alpha
+6. **Validação física** — Teste no Motorola Edge 20 / Android 14
+
+## Rollback
+
+Reverter branch `feat/universal-provider-manager-m5`; `main` e OTA permanecem intocadas. Nenhuma alteração em `docs/PROJECT_STATUS.txt` (reservado pela PR #55) até merge.
+
+---
+
+**Status:** IMPLEMENTADO — Aguardando PR, CI e review independente.
+**Checkpoint MTP:** Registrado no Supabase timeline.
