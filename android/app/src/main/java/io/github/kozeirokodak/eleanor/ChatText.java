@@ -33,8 +33,14 @@ final class ChatText {
         body=text;detail=meta;warning=notice;
     }
     static final Pattern INLINE=Pattern.compile("\\*\\*([^*\\n]+)\\*\\*|`([^`\\n]+)`");
+    static boolean tableRow(String s){
+        return s.length()<1024 && s.contains("|") && cells(s).length<=8;
+    }
     static boolean divider(String s){
-        return s.contains("|") && s.matches("\\s*\\|?\\s*:?-{3,}:?\\s*(\\|\\s*:?-{3,}:?\\s*)+\\|?\\s*");
+        if(!tableRow(s))return false;
+        String[] cols=cells(s);
+        for(String col:cols)if(!col.trim().matches(":?-{3,}:?"))return false;
+        return cols.length>=2;
     }
     static String[] cells(String s){
         return s.trim().replaceAll("^\\||\\|$","").split("\\|",-1);

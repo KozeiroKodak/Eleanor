@@ -19,6 +19,7 @@ public class ChatHarness {
         assert local.body.equals(body) && local.detail.contains("Perfil") && !local.warning.isEmpty();
         assert new ChatText("Sem rede").body.equals("Sem rede");
         assert ChatText.divider("|:---|---:|") && !ChatText.divider("a | b");
+        assert !ChatText.tableRow("|".repeat(500)) && !ChatText.divider("---|oops");
         assert ChatText.cells("| A | B |").length==2;
         assert ChatText.INLINE.matcher("**texto**").find();
     }
