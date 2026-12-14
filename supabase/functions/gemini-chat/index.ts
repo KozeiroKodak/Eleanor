@@ -1,4 +1,6 @@
-// Eleanor: owner-only research gateway. Adapted from Kodakia's authenticated research pattern.
+// Eleanor: owner-only research gateway with Universal Provider Manager
+// Inspired by OpenCode's /connect and /models with models.dev integration
+
 import { parseGrounded,parseGenerateGrounded,parseSynthesis } from "./grounding.ts";
 import { candidates,ModelRouter } from "./routing.ts";
 import {resolveDiagnostic, type DiagnosticKind} from "./diagnostics.ts";
@@ -12,12 +14,16 @@ import {multiResearch} from "./multi_research.ts";
 import {responseLanguage,languageRule,multilingualPrivate,informativeQuestion,executionCommand} from "./language.ts";
 import {boundedLimit,RequestBudget} from "./limits.ts";
 import {onlineAnswer,ONLINE_PROVIDERS} from "./online.ts";
+import { ProviderRegistry, ProviderConfig, ProviderCredentials, getEnabledProviders, findProvider, upsertProvider, removeProvider, setProviderEnabled, importCsvProviders, getProviderStatus, getAllProviderStatuses, discoverAllModels, parseProviderRegistry, serializeProviderRegistry, getProviderTemplates, previewCsvImport, exportProvidersToCsv, validateModelForProvider, ProviderStatus, DiscoveredModels } from "./provider_manager.ts";
+import { ProvidersModule, validateProvidersModule, getDefaultProvidersModule } from "./providers_module.ts";
+
 const router=new ModelRouter();
-const GATEWAY_REVISION="0.1.31-alpha";
+const GATEWAY_REVISION="0.1.32-alpha";
 const DEPLOY_SOURCE=/^[a-f0-9]{40}$/.test(Deno.env.get("ELEANOR_DEPLOY_SHA")??"")?Deno.env.get("ELEANOR_DEPLOY_SHA")!:"untracked";
 const budget=new RequestBudget(boundedLimit(Deno.env.get("ELEANOR_REQUESTS_PER_MINUTE"),30,300),boundedLimit(Deno.env.get("ELEANOR_REQUESTS_PER_DAY"),300,3000));
 const reply=(status:number,body:unknown,extra:Record<string,string>={})=>Response.json(body,{status,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","X-Eleanor-Gateway":GATEWAY_REVISION,"X-Eleanor-Source":DEPLOY_SOURCE.slice(0,12),...extra}});
 const error=(status:number,code:string)=>reply(status,{error:code});
+
 async function boundedJson(res:Request|Response,max:number):Promise<any>{
   const reader=res.body?.getReader();if(!reader)throw Error("empty");
   const parts:Uint8Array[]=[];let total=0;
@@ -25,17 +31,288 @@ async function boundedJson(res:Request|Response,max:number):Promise<any>{
   const out=new Uint8Array(total);let offset=0;for(const b of parts){out.set(b,offset);offset+=b.length;}
   return JSON.parse(new TextDecoder().decode(out));
 }
+
 function publicQuery(q:string):boolean{
   const s=q.normalize("NFD").replace(/\p{M}/gu,"").toLowerCase();
   const action=/\b(?:execute|apague)\b/u.test(s)&&!(informativeQuestion(q)&&!executionCommand(q));
   return q.trim().length>=3&&q.length<=320&&!multilingualPrivate(q)&&!/\b(?:meu|minha|meus|minhas|nosso|nossa|senha|segredo|token|credencial|cpf|cnpj|rg|pix|cartao|chave privada|api key|apikey|email|e-mail|telefone|supabase|github|eleonor|eleanor|lembrete|agende)\b/u.test(s)&&!action&&!/@|:\/\/|\d{6,}|(?:sk-|sb_secret_|ghp_|aiza|eyj)[a-z0-9_-]{8,}/i.test(s);
 }
+
+// Load providers module from environment (OTA modular content)
+function loadProvidersModule(): ProvidersModule {
+  try {
+    const moduleJson = Deno.env.get("ELEANOR_PROVIDERS_MODULE")
+    if (moduleJson) {
+      const module = JSON.parse(moduleJson)
+      if (validateProvidersModule(module)) return module
+    }
+  } catch {}
+  return getDefaultProvidersModule()
+}
+
+// In-memory provider registry (loaded from OTA module on startup)
+let providerRegistry: ProviderRegistry = { version: 1, providers: [], updatedAt: Date.now() }
+let providersModule: ProvidersModule = getDefaultProvidersModule()
+
+function initializeProviders() {
+  providersModule = loadProvidersModule()
+  providerRegistry = {
+    version: providersModule.version,
+    providers: providersModule.providers,
+    updatedAt: Date.now(),
+  }
+}
+
+initializeProviders()
+
+function getEnv(name: string): string | undefined {
+  return Deno.env.get(name)
+}
+
+// Universal provider online answer using the new provider system
+async function universalOnlineAnswer(
+  query: string,
+  language: string,
+  providerId: string,
+  geminiGenerate: (prompt: string, time: number) => Promise<{model: string; text: string} | null>,
+  read: (r: Response, max: number) => Promise<any>,
+  env: (name: string) => string | undefined,
+  request = fetch,
+  now = Date.now,
+  onInvalid: () => void = () => {},
+): Promise<{ answer_kind: "online"; provider: string; model: string; answer: string } | null> {
+  const provider = findProvider(providerRegistry, providerId)
+  if (!provider || !provider.enabled) return null
+
+  // Special handling for Gemini (native)
+  if (provider.id === "gemini") {
+    const result = await onlineAnswer(query, language, "gemini", geminiGenerate, read, env, request, now, onInvalid)
+    return result
+  }
+
+  // For OpenAI-compatible providers
+  const prompt = generalPrompt(query, language)
+  const key = env(provider.id.toUpperCase() + "_API_KEY")
+
+  if (!key && provider.authType !== "none") {
+    return null
+  }
+
+  const model = provider.defaultModel || "default"
+  const timeout = 30000
+
+  try {
+    const headers: Record<string, string> = { "Content-Type": "application/json" }
+    if (provider.authType === "bearer" && key) {
+      headers[provider.authHeader] = `Bearer ${key}`
+    } else if (provider.authType === "api-key" && key) {
+      headers[provider.authHeader] = key
+    }
+
+    const body: any = {
+      model,
+      messages: [{ role: "user", content: prompt }],
+      max_tokens: 1024,
+      stream: false,
+    }
+
+    const controller = new AbortController()
+    const timeoutMs = setTimeout(() => controller.abort(), timeout)
+
+    const response = await request(provider.endpoint, {
+      method: provider.metadata?.method || "POST",
+      headers,
+      body: JSON.stringify(body),
+      signal: controller.signal,
+      redirect: "error",
+    })
+
+    clearTimeout(timeoutMs)
+
+    if (!response.ok) {
+      await response.body?.cancel()
+      return null
+    }
+
+    const data = await read(response, 262144)
+    const responsePath = provider.metadata?.responsePath || "choices.0.message.content"
+    const text = extractResponseText(data, responsePath)
+
+    if (text && text.trim().length > 0 && text.length <= 4000) {
+      return { answer_kind: "online", provider: provider.id, model, answer: text.trim() }
+    }
+  } catch {
+    // Ignore and return null
+  }
+
+  return null
+}
+
+function extractResponseText(data: any, responsePath: string): string {
+  const parts = responsePath.split(".")
+  let current = data
+  for (const part of parts) {
+    if (current && typeof current === "object") {
+      const idx = parseInt(part, 10)
+      current = !isNaN(idx) ? current[idx] : current[part]
+    } else {
+      return ""
+    }
+  }
+  return typeof current === "string" ? current : JSON.stringify(current)
+}
+
+// Provider management modes
+async function handleProvidersList(body: any): Promise<any> {
+  const providers = getEnabledProviders(providerRegistry).map(p => ({
+    id: p.id,
+    name: p.name,
+    type: p.type,
+    endpoint: p.endpoint,
+    enabled: p.enabled,
+    priority: p.priority,
+    defaultModel: p.defaultModel,
+    hasModelsEndpoint: !!p.modelsEndpoint,
+  }))
+  return { ok: true, providers }
+}
+
+async function handleProvidersTemplates(): Promise<any> {
+  const templates = getProviderTemplates()
+  return { ok: true, templates }
+}
+
+async function handleProviderCreate(body: any): Promise<any> {
+  if (typeof body.template === "string") {
+    // Create from template
+    try {
+      const config = createProviderFromTemplateSafe(body.template, body.overrides || {})
+      providerRegistry = upsertProvider(providerRegistry, config)
+      return { ok: true, provider: config }
+    } catch (e) {
+      return { ok: false, error: e instanceof Error ? e.message : "Failed to create provider" }
+    }
+  } else if (body.config) {
+    // Create custom provider
+    const validation = validateProviderConfig(body.config)
+    if (!validation.valid) {
+      return { ok: false, error: validation.error }
+    }
+    providerRegistry = upsertProvider(providerRegistry, body.config)
+    return { ok: true, provider: body.config }
+  }
+  return { ok: false, error: "Either template or config required" }
+}
+
+async function handleProviderUpdate(body: any): Promise<any> {
+  if (!body.id) return { ok: false, error: "Provider ID required" }
+  const existing = findProvider(providerRegistry, body.id)
+  if (!existing) return { ok: false, error: "Provider not found" }
+
+  const updated = { ...existing, ...body.updates, id: body.id }
+  const validation = validateProviderConfig(updated)
+  if (!validation.valid) {
+    return { ok: false, error: validation.error }
+  }
+
+  providerRegistry = upsertProvider(providerRegistry, updated)
+  return { ok: true, provider: updated }
+}
+
+async function handleProviderDelete(body: any): Promise<any> {
+  if (!body.id) return { ok: false, error: "Provider ID required" }
+  providerRegistry = removeProvider(providerRegistry, body.id)
+  return { ok: true }
+}
+
+async function handleProviderEnable(body: any): Promise<any> {
+  if (!body.id) return { ok: false, error: "Provider ID required" }
+  if (typeof body.enabled !== "boolean") return { ok: false, error: "Enabled boolean required" }
+  providerRegistry = setProviderEnabled(providerRegistry, body.id, body.enabled)
+  return { ok: true }
+}
+
+async function handleProviderTest(body: any): Promise<any> {
+  if (!body.id) return { ok: false, error: "Provider ID required" }
+  const provider = findProvider(providerRegistry, body.id)
+  if (!provider) return { ok: false, error: "Provider not found" }
+
+  const credentials: ProviderCredentials = { providerId: provider.id }
+  const status = await getProviderStatus(provider, credentials, getEnv, fetch)
+  return { ok: true, status }
+}
+
+async function handleProviderDiscoverModels(body: any): Promise<any> {
+  if (!body.id) return { ok: false, error: "Provider ID required" }
+  const provider = findProvider(providerRegistry, body.id)
+  if (!provider) return { ok: false, error: "Provider not found" }
+
+  const credentials: ProviderCredentials = { providerId: provider.id }
+  const discovered = await discoverModels(provider, credentials, getEnv, fetch)
+  return { ok: true, discovered }
+}
+
+async function handleProvidersDiscoverAll(): Promise<any> {
+  const credentials: Record<string, ProviderCredentials> = {}
+  for (const p of getEnabledProviders(providerRegistry)) {
+    credentials[p.id] = { providerId: p.id }
+  }
+  const discovered = await discoverAllModels(providerRegistry, credentials, getEnv, fetch)
+  return { ok: true, discovered }
+}
+
+async function handleCsvPreview(body: any): Promise<any> {
+  if (!body.csv) return { ok: false, error: "CSV content required" }
+  const preview = previewCsvImport(body.csv)
+  return { ok: true, preview }
+}
+
+async function handleCsvImport(body: any): Promise<any> {
+  if (!body.csv) return { ok: false, error: "CSV content required" }
+  const result = importCsvProviders(body.csv, providerRegistry)
+  providerRegistry = result.registry
+  return { ok: true, imported: result.imported, errors: result.errors }
+}
+
+async function handleProvidersExport(): Promise<any> {
+  const csv = exportProvidersToCsv(providerRegistry)
+  return { ok: true, csv }
+}
+
+async function handleModelsList(body: any): Promise<any> {
+  // This would need a models cache - for now return empty
+  return { ok: true, models: [], note: "Models cache not implemented in gateway; use provider_discover_all first" }
+}
+
+async function handleModelsDiscover(body: any): Promise<any> {
+  // Trigger discovery for all providers
+  const result = await handleProvidersDiscoverAll({})
+  return result
+}
+
+// New gateway modes for provider management
+const PROVIDER_MODES = [
+  "providers_list",
+  "providers_templates",
+  "provider_create",
+  "provider_update",
+  "provider_delete",
+  "provider_enable",
+  "provider_test",
+  "provider_discover_models",
+  "providers_discover_all",
+  "providers_csv_preview",
+  "providers_csv_import",
+  "providers_export",
+  "models_list",
+  "models_discover",
+]
+
 Deno.serve(async(req:Request)=>{
   if(req.method!=="POST")return error(405,"POST_REQUIRED");
   const auth=req.headers.get("authorization")??"";
   if(!/^Bearer [A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(auth)||auth.length>8192)return error(401,"AUTH_REQUIRED");
   const url=Deno.env.get("SUPABASE_URL"),owner=Deno.env.get("ELEANOR_OWNER_ID");
-  // Use the runtime's public key only for Auth verification; never a service-role key.
   let pub=Deno.env.get("SUPABASE_ANON_KEY")??Deno.env.get("SUPABASE_PUBLISHABLE_KEY");
   if(!pub)try{pub=Object.values(JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS")??"{}")).find(v=>typeof v==="string"&&v.startsWith("sb_publishable_")) as string|undefined;}catch{}
   if(!url||!pub||!owner||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(owner))return error(503,"OWNER_SETUP_REQUIRED");
@@ -57,7 +334,28 @@ Deno.serve(async(req:Request)=>{
     if(!allowance.ok)return reply(429,{error:"OWNER_RATE_LIMIT",retry_after_seconds:allowance.retryAfterSeconds},{"Retry-After":String(allowance.retryAfterSeconds)});
     const output=(status:number,data:Record<string,unknown>)=>reply(status,kind?{...data,diagnostic_kind:kind}:data);
     const key=Deno.env.get("GEMINI_API_KEY")?.trim()??"",preferred=Deno.env.get("GEMINI_MODEL")?.trim();
-    const env=(name:string)=>Deno.env.get(name);
+    const env=getEnv;
+
+    // Provider management modes
+    if(PROVIDER_MODES.includes(body.mode)){
+      switch(body.mode){
+        case "providers_list": return output(200,await handleProvidersList(body));
+        case "providers_templates": return output(200,await handleProvidersTemplates());
+        case "provider_create": return output(200,await handleProviderCreate(body));
+        case "provider_update": return output(200,await handleProviderUpdate(body));
+        case "provider_delete": return output(200,await handleProviderDelete(body));
+        case "provider_enable": return output(200,await handleProviderEnable(body));
+        case "provider_test": return output(200,await handleProviderTest(body));
+        case "provider_discover_models": return output(200,await handleProviderDiscoverModels(body));
+        case "providers_discover_all": return output(200,await handleProvidersDiscoverAll());
+        case "providers_csv_preview": return output(200,await handleCsvPreview(body));
+        case "providers_csv_import": return output(200,await handleCsvImport(body));
+        case "providers_export": return output(200,await handleProvidersExport());
+        case "models_list": return output(200,await handleModelsList(body));
+        case "models_discover": return output(200,await handleModelsDiscover(body));
+      }
+    }
+
     if(body.mode==="online"){
       const language=responseLanguage(body.language);
       if(Object.keys(body).some(k=>!["mode","query","language","provider"].includes(k))||typeof body.query!=="string"||!publicQuery(body.query)||!generalQuery(body.query)||language===null||!ONLINE_PROVIDERS.includes(body.provider))return error(400,"INVALID_REQUEST");
@@ -71,19 +369,27 @@ Deno.serve(async(req:Request)=>{
         return "value" in r?{model:r.model,text:r.value}:null;
       };
       let invalid=false;
+      // Try universal provider first if specified
+      if(body.provider && body.provider !== "auto"){
+        const universal = await universalOnlineAnswer(body.query,language,body.provider,gemini,boundedJson,env,fetch,Date.now,()=>{invalid=true;});
+        if(universal) return output(200,universal);
+      }
+      // Fallback to legacy onlineAnswer
       const result=await onlineAnswer(body.query,language,body.provider,gemini,boundedJson,env,fetch,Date.now,()=>{invalid=true;});
       return result?output(200,result):invalid?error(422,"INVALID_PROVIDER_RESPONSE"):error(503,"ONLINE_UNAVAILABLE");
     }
+
     if(body.mode==="online_status"&&Object.keys(body).length===1){
       const online=remoteStatus(env);const lines=online.map(x=>x.id+": "+(x.enabled?"habilitado":x.configured?"configurado, desativado":"não configurado"));
       lines.unshift("gemini: "+(key?"configurado":"não configurado"));
       return output(200,{ok:true,summary:lines.join("\n"),providers:online,gateway_revision:GATEWAY_REVISION});
     }
+
     if(body.mode==="provider_status"&&Object.keys(body).length===1){
       return output(200,{ok:true,gateway_revision:GATEWAY_REVISION,source_sha:DEPLOY_SOURCE,rate_remaining_minute:allowance.remainingMinute,rate_remaining_day:allowance.remainingDay,summary:("Pesquisa sem chave: You.com MCP, Tavily keyless, Crossref, Stack Exchange e Wikipedia (conforme assunto).\nGemini: "+(key?"configurado":"sem chave")+"\n"+remoteStatus(env).map(x=>x.id+": "+(x.enabled?"habilitado":x.configured?"configurado, desativado":"aguarda chave")).join("\n")+"\nBusca com chave habilitada: "+(configuredSearchIds(env).join(", ")||"nenhuma")+"\nCatálogo não verifica cota real.").slice(0,2000)});
     }
+
     if(!key&&body.mode!=="research_multi"&&body.mode!=="general_auto")return error(503,"GEMINI_SETUP_REQUIRED");
-    // Paid grounding is not enabled by default. Never switch billing or accounts.
     const paid=Deno.env.get("GEMINI_SEARCH_ALLOW_PAID")==="true";
     if(body.mode==="probe"&&Object.keys(body).length===1){
       const upstream=await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=100",{headers:{"x-goog-api-key":key},redirect:"error",signal:AbortSignal.timeout(8000)});
@@ -94,8 +400,8 @@ Deno.serve(async(req:Request)=>{
       if(!models.length)return error(422,"NO_COMPATIBLE_MODEL");
       return output(200,{ok:true,model:models[0],models,searchModels:candidates("research",paid,preferred).filter(m=>available.has(m)),paidSearch:paid});
     }
+
     if(body.mode==="test_generation"&&Object.keys(body).length===1){
-      // Explicit owner-triggered generation, not metadata or a search. No public sources, history or tools.
       const attempts:{model:string;status:number}[]=[];
       const result=await router.route("synthesize",candidates("synthesize",false,preferred),async(model,timeout)=>{
         let status=504;
@@ -119,6 +425,7 @@ Deno.serve(async(req:Request)=>{
       if("value" in result)return output(200,{ok:result.value.answer.trim()==="ELEANOR_OK",answer:result.value.answer,model:result.model,attempts});
       return reply(result.status===429?429:502,{error:result.status===429?"GEMINI_FREE_LIMIT":result.status===422?"NO_SYNTHESIS_RESULT":"GEMINI_HTTP_"+result.status,attempts});
     }
+
     if(typeof body.query!=="string"||!publicQuery(body.query))return error(400,"PUBLIC_QUERY_REQUIRED");
     const mode=body.mode;
     const language=responseLanguage(body.language);if(language===null)return error(400,"INVALID_LANGUAGE");
@@ -140,7 +447,6 @@ Deno.serve(async(req:Request)=>{
       const combined=remoteGenerate(generate,boundedJson,env);
       const autoStart=Date.now();
       if(mode==="general_auto"){
-        // Automatic mode only requested by compatible clients with local online consent.
         if(!requiresCurrent(body.query)){
           if(!generalQuery(body.query))return error(400,"GENERAL_QUERY_REQUIRES_SOURCE_OR_LOCAL");
           const decision=await decide(body.query,combined,6500,language);
@@ -156,6 +462,7 @@ Deno.serve(async(req:Request)=>{
       if(kind==="report")return output(200,{ok:true,model:result.model,timing,summary:("Pesquisa web externa: "+("search_provider" in result?result.search_provider:"Tavily")+" (sem Google Search)\nPlanejador: "+result.planner_model+"\n"+result.answer+"\nFontes:\n"+result.sources.join("\n")).slice(0,2000)});
       return output(200,{...result,timing,research_kind:"external_web"});
     }
+
     if(mode!=="research"&&mode!=="synthesize"&&mode!=="general")return error(400,"INVALID_REQUEST");
     if((mode==="research"||mode==="general")&&Object.keys(body).some(k=>k!=="mode"&&k!=="query"&&k!=="language"))return error(400,"INVALID_REQUEST");
     if(mode==="general"&&!generalQuery(body.query))return error(400,"GENERAL_QUERY_REQUIRES_SOURCE_OR_LOCAL");
