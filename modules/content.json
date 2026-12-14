@@ -271,7 +271,7 @@
           },
           "modelsEndpoint": "https://api.sambanova.ai/v1/models",
           "name": "SambaNova",
-          "priority": 50,
+          "priority": 60,
           "type": "openai-compatible"
         },
         {
@@ -280,7 +280,7 @@
           "defaultModel": "",
           "enabled": 1,
           "endpoint": "https://api.z.ai/v1/chat/completions",
-          "id": "z.ai",
+          "id": "z-ai",
           "metadata": {
             "method": "POST",
             "responsePath": "choices.0.message.content"
