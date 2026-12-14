@@ -3,6 +3,7 @@ package io.github.kozeirokodak.eleanor;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.util.Log;
+import androidx.annotation.NonNull;
 import java.util.function.BooleanSupplier;
 import org.json.JSONObject;
 
@@ -34,7 +35,9 @@ final class OnlineEngine {
         String text=j.optString("answer").trim(),model=j.optString("model"),provider=j.optString("provider");
         if(!"online".equals(j.optString("answer_kind"))||"auto".equals(provider)||!OnlineMode.provider(provider).equals(provider)||text.isEmpty()||text.length()>4000||!model.matches("[A-Za-z0-9][A-Za-z0-9_./:-]{0,120}")||j.has("sources")||j.has("evidence")||j.has("suggestions"))return null;
         return new OnlineResearch.Result(provider+" ("+model+") — online, não verificado",text,"","",true);
-        @NonNull
+    }
+
+    @NonNull
     private static JSONObject buildRequestBody(Context c, String provider, String q, String language) {
         try {
             JSONObject b = new JSONObject()
