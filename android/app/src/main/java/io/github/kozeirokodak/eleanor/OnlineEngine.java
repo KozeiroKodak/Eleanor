@@ -22,9 +22,9 @@ final class OnlineEngine {
         BooleanSupplier cancelled=()->stop.getAsBoolean()||!enabled(p)||!provider.equals(provider(p));
 
         // Get credentials for the selected provider
-        JSONObject body;
+        final JSONObject body;
         try {
-            body = new JSONObject()
+            JSONObject b = new JSONObject()
                 .put("mode","online")
                 .put("provider",provider)
                 .put("query",q)
@@ -42,13 +42,24 @@ final class OnlineEngine {
                     credsObj.put("oauthToken", creds.oauthToken);
                 }
                 if (credsObj.length() > 0) {
-                    body.put("credentials", new JSONObject().put(provider, credsObj));
+                    b.put("credentials", new JSONObject().put(provider, credsObj));
                 }
             }
+            body = b;
         } catch (Exception e) {
             // Ignore credential/JSON errors, fall back to env vars
             Log.w("OnlineEngine", "Failed to build request body for " + provider, e);
-            body = new JSONObject().put("mode","online").put("provider",provider).put("query",q).put("language",LanguagePolicy.orDefault(language));
+            try {
+                body = new JSONObject()
+                    .put("mode","online")
+                    .put("provider",provider)
+                    .put("query",q)
+                    .put("language",LanguagePolicy.orDefault(language));
+            } catch (org.json.JSONException je) {
+                // Should not happen, but if it does, create minimal body
+                body = new JSONObject();
+                Log.e("OnlineEngine", "Failed to create fallback body", je);
+            }
         }
 
         OnlineResearch.Result parsed=OnlineMode.attempt(()->enabled(p),()->SupabaseSession.present(p)&&OnlineResearch.network(c,p),cancelled,()->
