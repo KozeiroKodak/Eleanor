@@ -22,14 +22,15 @@ final class OnlineEngine {
         BooleanSupplier cancelled=()->stop.getAsBoolean()||!enabled(p)||!provider.equals(provider(p));
 
         // Get credentials for the selected provider
-        JSONObject body = new JSONObject()
-            .put("mode","online")
-            .put("provider",provider)
-            .put("query",q)
-            .put("language",LanguagePolicy.orDefault(language));
-
-        // Add credentials for universal providers
+        JSONObject body;
         try {
+            body = new JSONObject()
+                .put("mode","online")
+                .put("provider",provider)
+                .put("query",q)
+                .put("language",LanguagePolicy.orDefault(language));
+
+            // Add credentials for universal providers
             UniversalProviderManager mgr = new UniversalProviderManager(c);
             UniversalProviderManager.ProviderCredentials creds = mgr.getCredentials(provider);
             if (creds != null) {
@@ -45,8 +46,9 @@ final class OnlineEngine {
                 }
             }
         } catch (Exception e) {
-            // Ignore credential errors, fall back to env vars
-            Log.w("OnlineEngine", "Failed to get credentials for " + provider, e);
+            // Ignore credential/JSON errors, fall back to env vars
+            Log.w("OnlineEngine", "Failed to build request body for " + provider, e);
+            body = new JSONObject().put("mode","online").put("provider",provider).put("query",q).put("language",LanguagePolicy.orDefault(language));
         }
 
         OnlineResearch.Result parsed=OnlineMode.attempt(()->enabled(p),()->SupabaseSession.present(p)&&OnlineResearch.network(c,p),cancelled,()->
