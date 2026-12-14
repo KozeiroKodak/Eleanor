@@ -178,7 +178,7 @@
     "providers": {
       "discovery": {
         "cacheTtlHours": 168,
-        "enabled": true,
+        "enabled": 1,
         "intervalHours": 24,
         "timeoutSeconds": 15
       },
@@ -187,7 +187,7 @@
           "authHeader": "Authorization",
           "authType": "bearer",
           "defaultModel": "openrouter/free",
-          "enabled": true,
+          "enabled": 1,
           "endpoint": "https://openrouter.ai/api/v1/chat/completions",
           "id": "openrouter",
           "metadata": {
@@ -203,7 +203,7 @@
           "authHeader": "Authorization",
           "authType": "bearer",
           "defaultModel": "openai/gpt-oss-20b",
-          "enabled": true,
+          "enabled": 1,
           "endpoint": "https://api.groq.com/openai/v1/chat/completions",
           "id": "groq",
           "metadata": {
@@ -219,7 +219,7 @@
           "authHeader": "x-goog-api-key",
           "authType": "api-key",
           "defaultModel": "gemini-1.5-flash",
-          "enabled": true,
+          "enabled": 1,
           "endpoint": "https://generativelanguage.googleapis.com/v1beta/models",
           "id": "gemini",
           "name": "Google Gemini",
@@ -229,7 +229,8 @@
         {
           "authHeader": "Authorization",
           "authType": "bearer",
-          "enabled": true,
+          "defaultModel": "",
+          "enabled": 1,
           "endpoint": "https://integrate.api.nvidia.com/v1/chat/completions",
           "id": "nim",
           "metadata": {
@@ -244,7 +245,8 @@
         {
           "authHeader": "Authorization",
           "authType": "bearer",
-          "enabled": true,
+          "defaultModel": "",
+          "enabled": 1,
           "endpoint": "https://api.mistral.ai/v1/chat/completions",
           "id": "mistral",
           "metadata": {
@@ -259,7 +261,8 @@
         {
           "authHeader": "Authorization",
           "authType": "bearer",
-          "enabled": true,
+          "defaultModel": "",
+          "enabled": 1,
           "endpoint": "https://api.sambanova.ai/v1/chat/completions",
           "id": "sambanova",
           "metadata": {
@@ -274,7 +277,8 @@
         {
           "authHeader": "Authorization",
           "authType": "bearer",
-          "enabled": true,
+          "defaultModel": "",
+          "enabled": 1,
           "endpoint": "https://api.z.ai/v1/chat/completions",
           "id": "z.ai",
           "metadata": {
@@ -289,7 +293,8 @@
         {
           "authHeader": "Authorization",
           "authType": "bearer",
-          "enabled": true,
+          "defaultModel": "",
+          "enabled": 1,
           "endpoint": "https://api.cerebras.ai/v1/chat/completions",
           "id": "cerebras",
           "metadata": {
@@ -304,7 +309,8 @@
         {
           "authHeader": "Authorization",
           "authType": "bearer",
-          "enabled": true,
+          "defaultModel": "",
+          "enabled": 1,
           "endpoint": "https://api.openai.com/v1/chat/completions",
           "id": "openai",
           "metadata": {
@@ -319,7 +325,7 @@
         {
           "authHeader": "x-api-key",
           "authType": "bearer",
-          "enabled": true,
+          "enabled": 1,
           "endpoint": "https://api.anthropic.com/v1/messages",
           "id": "anthropic",
           "metadata": {
@@ -334,7 +340,7 @@
         {
           "authHeader": "Authorization",
           "authType": "bearer",
-          "enabled": true,
+          "enabled": 1,
           "endpoint": "https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run",
           "id": "cloudflare",
           "metadata": {
@@ -347,14 +353,14 @@
         }
       ],
       "routing": {
-        "autoSelect": true,
+        "autoSelect": 1,
         "fallbackOrder": [
           "openrouter",
           "groq",
           "gemini"
         ],
         "maxRetries": 3,
-        "preferFree": true,
+        "preferFree": 1,
         "timeoutSeconds": 30
       },
       "schema": 1,
