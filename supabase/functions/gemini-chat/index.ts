@@ -77,7 +77,7 @@ async function universalOnlineAnswer(
   providerId: string,
   geminiGenerate: (prompt: string, time: number) => Promise<{model: string; text: string} | null>,
   read: (r: Response, max: number) => Promise<any>,
-  env: (name: string) => string | undefined,
+  credentials: Record<string, ProviderCredentials> | undefined,
   request = fetch,
   now = Date.now,
   onInvalid: () => void = () => {},
@@ -87,13 +87,15 @@ async function universalOnlineAnswer(
 
   // Special handling for Gemini (native)
   if (provider.id === "gemini") {
+    // Gemini uses its own native handling with env vars
+    const env = (name: string) => Deno.env.get(name)
     const result = await onlineAnswer(query, language, "gemini", geminiGenerate, read, env, request, now, onInvalid)
     return result as { answer_kind: "online"; provider: string; model: string; answer: string } | null
   }
 
-  // For OpenAI-compatible providers
-  const prompt = generalPrompt(query, language)
-  const key = env(provider.id.toUpperCase() + "_API_KEY")
+  // For OpenAI-compatible providers - get credentials from map
+  const creds = credentials?.[provider.id]
+  const key = creds?.apiKey || creds?.oauthToken
 
   if (!key && provider.authType !== "none") {
     return null
@@ -156,7 +158,7 @@ async function universalStreamingAnswer(
   providerId: string,
   geminiGenerate: (prompt: string, time: number) => Promise<{model: string; text: string} | null>,
   read: (r: Response, max: number) => Promise<any>,
-  env: (name: string) => string | undefined,
+  credentials: Record<string, ProviderCredentials> | undefined,
   request = fetch,
   now = Date.now,
   onInvalid: () => void = () => {},
@@ -167,13 +169,15 @@ async function universalStreamingAnswer(
 
   // Special handling for Gemini (native) - Gemini doesn't stream in this gateway yet
   if (provider.id === "gemini") {
+    const env = (name: string) => Deno.env.get(name)
     const result = await onlineAnswer(query, language, "gemini", geminiGenerate, read, env, fetch, now, onInvalid)
     if (result) onChunk(result.answer)
     return result as { answer_kind: "online"; provider: string; model: string; answer: string } | null
   }
 
-  const prompt = generalPrompt(query, language)
-  const key = env(provider.id.toUpperCase() + "_API_KEY")
+  // For OpenAI-compatible providers - get credentials from map
+  const creds = credentials?.[provider.id]
+  const key = creds?.apiKey || creds?.oauthToken
 
   if (!key && provider.authType !== "none") {
     return null
@@ -261,7 +265,7 @@ async function universalAnswerWithFallback(
   preferredProvider: string | null,
   geminiGenerate: (prompt: string, time: number) => Promise<{model: string; text: string} | null>,
   read: (r: Response, max: number) => Promise<any>,
-  env: (name: string) => string | undefined,
+  credentials: Record<string, ProviderCredentials> | undefined,
   request = fetch,
   now = Date.now,
   onInvalid: () => void = () => {},
@@ -302,9 +306,9 @@ async function universalAnswerWithFallback(
     let result: { answer_kind: "online"; provider: string; model: string; answer: string } | null = null
 
     if (useStreaming && onChunk) {
-      result = await universalStreamingAnswer(query, language, provider.id, geminiGenerate, read, env, fetch, Date.now, () => {}, onChunk)
+      result = await universalStreamingAnswer(query, language, provider.id, geminiGenerate, read, credentials, fetch, Date.now, () => {}, onChunk)
     } else {
-      result = await universalOnlineAnswer(query, language, provider.id, geminiGenerate, read, env, fetch, Date.now, () => {})
+      result = await universalOnlineAnswer(query, language, provider.id, geminiGenerate, read, credentials, fetch, Date.now, () => {})
     }
 
     if (result) {
@@ -536,7 +540,9 @@ Deno.serve(async(req:Request)=>{
 
     if(body.mode==="online"){
       const language=responseLanguage(body.language);
-      if(Object.keys(body).some(k=>!["mode","query","language","provider","streaming"].includes(k))||typeof body.query!=="string"||!publicQuery(body.query)||!generalQuery(body.query)||language===null)return error(400,"INVALID_REQUEST");
+      // Allow credentials in body for universal providers
+      const allowedKeys = ["mode","query","language","provider","streaming","credentials"]
+      if(Object.keys(body).some(k=>!allowedKeys.includes(k))||typeof body.query!=="string"||!publicQuery(body.query)||!generalQuery(body.query)||language===null)return error(400,"INVALID_REQUEST");
 
       const gemini=async(prompt:string,time:number)=>{
         if(!key)return null;
@@ -551,6 +557,7 @@ Deno.serve(async(req:Request)=>{
       let invalid=false;
       const provider = body.provider || "auto"
       const useStreaming = body.streaming === true
+      const credentials = body.credentials as Record<string, ProviderCredentials> | undefined
 
       // Use universal provider system with fallback chain
       const result = await universalAnswerWithFallback(
@@ -559,7 +566,7 @@ Deno.serve(async(req:Request)=>{
         provider === "auto" ? null : provider,
         gemini,
         boundedJson,
-        env,
+        credentials,
         fetch,
         Date.now,
         ()=>{invalid=true;},

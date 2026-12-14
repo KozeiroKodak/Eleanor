@@ -306,7 +306,9 @@ public final class UniversalProviderManager {
             version = o.getInt("version");
             updatedAt = o.getLong("updatedAt");
             JSONObject creds = o.getJSONObject("credentials");
-            for (String key : Collections.list(creds.keys())) {
+            Iterator<String> keys = creds.keys();
+            while (keys.hasNext()) {
+                String key = keys.next();
                 credentials.put(key, new ProviderCredentials(creds.getJSONObject(key)));
             }
         }
@@ -336,7 +338,9 @@ public final class UniversalProviderManager {
             version = o.getInt("version");
             updatedAt = o.getLong("updatedAt");
             JSONObject disc = o.getJSONObject("discovered");
-            for (String key : Collections.list(disc.keys())) {
+            Iterator<String> keys = disc.keys();
+            while (keys.hasNext()) {
+                String key = keys.next();
                 discovered.put(key, new DiscoveredModels(disc.getJSONObject(key)));
             }
         }
@@ -389,6 +393,16 @@ public final class UniversalProviderManager {
                 timeoutSeconds = o.getInt("timeoutSeconds");
                 cacheTtlHours = o.getInt("cacheTtlHours");
             }
+
+            @NonNull
+            public JSONObject toJson() throws JSONException {
+                JSONObject o = new JSONObject();
+                o.put("enabled", enabled);
+                o.put("intervalHours", intervalHours);
+                o.put("timeoutSeconds", timeoutSeconds);
+                o.put("cacheTtlHours", cacheTtlHours);
+                return o;
+            }
         }
 
         public static final class RoutingConfig {
@@ -410,6 +424,35 @@ public final class UniversalProviderManager {
                 maxRetries = o.getInt("maxRetries");
                 timeoutSeconds = o.getInt("timeoutSeconds");
             }
+
+            @NonNull
+            public JSONObject toJson() throws JSONException {
+                JSONObject o = new JSONObject();
+                if (defaultProvider != null) o.put("defaultProvider", defaultProvider);
+                JSONArray arr = new JSONArray();
+                for (String s : fallbackOrder) arr.put(s);
+                o.put("fallbackOrder", arr);
+                o.put("autoSelect", autoSelect);
+                o.put("preferFree", preferFree);
+                o.put("maxRetries", maxRetries);
+                o.put("timeoutSeconds", timeoutSeconds);
+                return o;
+            }
+        }
+
+        @NonNull
+        public JSONObject toJson() throws JSONException {
+            JSONObject o = new JSONObject();
+            o.put("schema", schema);
+            o.put("version", version);
+            JSONArray arr = new JSONArray();
+            for (ProviderConfig p : providers) {
+                arr.put(p.toJson());
+            }
+            o.put("providers", arr);
+            o.put("discovery", discovery.toJson());
+            o.put("routing", routing.toJson());
+            return o;
         }
     }
 

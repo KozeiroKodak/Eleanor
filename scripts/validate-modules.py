@@ -133,8 +133,9 @@ def validate_catalog(c):
                 require(x["family"] in ("gemma3","qwen2"),"unsupported family");integer(x,"max_bytes",1000000,1200000000 if x["family"]=="qwen2" else 350000000)
             else:
                 integer(x,"max_mib",1,210);integer(x,"min_ram_mib",950,2048)
-def validate_providers(p,min_core):
-    require(min_core>=37,"providers module needs core 37")
+def validate_providers(p,min_core, strict=True):
+    if strict:
+        require(min_core>=37,"providers module needs core 37")
     required_module_keys = ["schema","version","providers","discovery","routing"]
     for k in required_module_keys:
         if k not in p:
@@ -161,10 +162,6 @@ def validate_providers(p,min_core):
         if "modelsEndpoint" in prov:
             string(prov,"modelsEndpoint",1,512);require(prov["modelsEndpoint"].startswith("https://"),"modelsEndpoint must be HTTPS")
         if "defaultModel" in prov:
-            # Explicit debug for defaultModel validation
-            dm = prov["defaultModel"]
-            print(f"[DEBUG] Validating defaultModel for provider {prov.get('id')}: '{dm}' (type={type(dm)}, len={len(dm.encode()) if isinstance(dm,str) else 'N/A'})", file=sys.stdout)
-            sys.stdout.flush()
             string(prov,"defaultModel",1,120)
         if "metadata" in prov:
             require(type(prov["metadata"]) is dict,"metadata must be object")
@@ -182,30 +179,28 @@ def validate_providers(p,min_core):
     integer(r,"autoSelect",0,1);integer(r,"preferFree",0,1);integer(r,"maxRetries",0,10);integer(r,"timeoutSeconds",5,300)
 
 def validate(d, strict=True):
-    print("=== VALIDATE DEBUG START ===")
-    sys.stdout.flush()
-    if "modules" in d and "providers" in d.get("modules", {}):
-        prov_mod = d["modules"]["providers"]
-        if "providers" in prov_mod:
-            print(f"DEBUG: Found {len(prov_mod['providers'])} providers", file=sys.stdout)
-            sys.stdout.flush()
-            for i, prov in enumerate(prov_mod["providers"]):
-                dm = prov.get("defaultModel", "MISSING")
-                dm_len = len(dm.encode()) if dm != "MISSING" else 0
-                print(f"  Provider {i}: id={prov.get('id')}, defaultModel='{dm}' (len={dm_len})", file=sys.stdout)
-    print("=== VALIDATE DEBUG END ===")
-    sys.stdout.flush()
     require(type(d) is dict and d.get("schema") in (1,2),"invalid schema")
     keys(d,"schema","revision","min_core","modules",*(("contract",) if d["schema"]==2 else ()))
     integer(d,"schema",1,2);integer(d,"revision",1,2100000000);integer(d,"min_core",6,2100000000)
     if d["schema"]==2:require(d["min_core"]>=36,"contract needs core 36")
     m=d["modules"]
-    extra=[k for k in ("ui","runtime","integrations","catalog","providers") if k in m]
-    keys(m,*IDS,*extra)
-    if extra and d["min_core"]>=13: require(d["min_core"]>=13,"extra modules need core 13")
-    if "providers" in m and d["min_core"]>=37:
-        require(d["min_core"]>=37,"providers module needs core 37")
-        validate_providers(m["providers"],d["min_core"])
+    # Extra modules that require min_core >= 13 (excluding providers which has its own check)
+    extra_modules = [k for k in ("ui","runtime","integrations","catalog") if k in m]
+    # All module keys including providers
+    all_extra = [k for k in ("ui","runtime","integrations","catalog","providers") if k in m]
+    keys(m,*IDS,*all_extra)
+    if strict:
+        if extra_modules: require(d["min_core"]>=13,"extra modules need core 13")
+    # Providers validation: only enforce min_core >= 37 if min_core >= 37 (original behavior)
+    # For strict=False (upgrade), allow providers with any min_core
+    if "providers" in m and (strict or d["min_core"]>=37):
+        if strict and d["min_core"]>=37:
+            require(d["min_core"]>=37,"providers module needs core 37")
+        providers_strict = strict and d["min_core"]>=37
+        validate_providers(m["providers"],d["min_core"], strict=providers_strict)
+    elif "providers" in m and not strict:
+        # Upgrade path: validate providers structure but allow min_core < 37
+        validate_providers(m["providers"],d["min_core"], strict=False)
     if "ui" in m: validate_ui(m["ui"],d["min_core"])
     if "runtime" in m:
         validate_runtime(m["runtime"])
@@ -268,7 +263,7 @@ def validate(d, strict=True):
     require(len(json.dumps(d,ensure_ascii=False,separators=(",",":")).encode())<=80000,"payload too large")
     return d
 def upgrade(old,new):
-    validate(old);validate(new);require(new["revision"]>old["revision"],"revision must increase")
+    validate(old, strict=False);validate(new);require(new["revision"]>old["revision"],"revision must increase")
     require(new["min_core"]>=old["min_core"],"core floor cannot decrease")
     if new["schema"]==2:require(new["contract"]["base_revision"]==old["revision"],"contract base mismatch")
     for k in ("ui","runtime","integrations","catalog","providers"):

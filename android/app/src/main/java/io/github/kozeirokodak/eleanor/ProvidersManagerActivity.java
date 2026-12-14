@@ -15,6 +15,7 @@ import androidx.recyclerview.widget.*;
 import org.json.*;
 
 import java.io.*;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 public final class ProvidersManagerActivity extends Activity {
@@ -182,15 +183,15 @@ public final class ProvidersManagerActivity extends Activity {
             etPriority.setText("100");
         }
 
-        addFormRow(form, "ID", etId);
-        addFormRow(form, "Nome", etName);
-        addFormRow(form, "Tipo", spType);
-        addFormRow(form, "Endpoint", etEndpoint);
-        addFormRow(form, "Models Endpoint", etModelsEndpoint);
-        addFormRow(form, "Autenticação", spAuth);
-        addFormRow(form, "Auth Header", etAuthHeader);
-        addFormRow(form, "Modelo Padrão", etDefaultModel);
-        addFormRow(form, "Prioridade", etPriority);
+        addFormRow(form, "ID", etId, p);
+        addFormRow(form, "Nome", etName, p);
+        addFormRow(form, "Tipo", spType, p);
+        addFormRow(form, "Endpoint", etEndpoint, p);
+        addFormRow(form, "Models Endpoint", etModelsEndpoint, p);
+        addFormRow(form, "Autenticação", spAuth, p);
+        addFormRow(form, "Auth Header", etAuthHeader, p);
+        addFormRow(form, "Modelo Padrão", etDefaultModel, p);
+        addFormRow(form, "Prioridade", etPriority, p);
 
         builder.setView(scroll);
         builder.setPositiveButton("Salvar", (dialog, which) -> {
@@ -250,12 +251,12 @@ public final class ProvidersManagerActivity extends Activity {
         return et;
     }
 
-    private void addFormRow(LinearLayout parent, String label, View field) {
+    private void addFormRow(LinearLayout parent, String label, View field, int padding) {
         TextView tv = new TextView(this);
         tv.setText(label);
         tv.setLayoutParams(new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        tv.setPadding(0, p, p, 0);
+        tv.setPadding(0, padding, padding, 0);
         parent.addView(tv);
         parent.addView(field);
     }
@@ -346,7 +347,7 @@ public final class ProvidersManagerActivity extends Activity {
         private List<UniversalProviderManager.ProviderConfig> providers = new ArrayList<>();
 
         void setProviders(List<UniversalProviderManager.ProviderConfig> list) {
-            providers = list;
+            providers = new ArrayList<>(list);
             notifyDataSetChanged();
         }
 
@@ -382,8 +383,8 @@ public final class ProvidersManagerActivity extends Activity {
         }
     }
 
-    private class ProviderViewHolder extends RecyclerView.ViewHolder {
-        TextView text1, text2;
+    private static class ProviderViewHolder extends RecyclerView.ViewHolder {
+        final TextView text1, text2;
         ProviderViewHolder(View v) {
             super(v);
             text1 = v.findViewById(android.R.id.text1);
