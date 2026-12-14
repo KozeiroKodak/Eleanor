@@ -72,12 +72,12 @@ public class UniversalProviderManagerTest {
 
     @Test
     public void testProviderTemplates() {
-        var templates = UniversalProviderManager.getProviderTemplates();
+        java.util.List<UniversalProviderManager.ProviderTemplate> templates = UniversalProviderManager.getProviderTemplates();
         assertFalse("Should have templates", templates.isEmpty());
 
         // Check for required providers
         boolean hasOpenRouter = false, hasGroq = false, hasGemini = false;
-        for (var t : templates) {
+        for (UniversalProviderManager.ProviderTemplate t : templates) {
             if ("openrouter".equals(t.id)) hasOpenRouter = true;
             if ("groq".equals(t.id)) hasGroq = true;
             if ("gemini".equals(t.id)) hasGemini = true;
@@ -87,7 +87,7 @@ public class UniversalProviderManagerTest {
         assertTrue("Should have Gemini template", hasGemini);
 
         // Check template structure
-        for (var t : templates) {
+        for (UniversalProviderManager.ProviderTemplate t : templates) {
             assertNotNull("Template ID required", t.id);
             assertNotNull("Template name required", t.name);
             assertNotNull("Template type required", t.type);
