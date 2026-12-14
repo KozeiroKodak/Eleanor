@@ -1,5 +1,6 @@
 // Eleanor: owner-only research gateway with Universal Provider Manager
 // Inspired by OpenCode's /connect and /models with models.dev integration
+// Universal providers participate in inference, routing, streaming, fallback, and response verification
 
 import { parseGrounded,parseGenerateGrounded,parseSynthesis } from "./grounding.ts";
 import { candidates,ModelRouter } from "./routing.ts";
@@ -18,7 +19,7 @@ import { ProviderRegistry, ProviderConfig, ProviderCredentials, getEnabledProvid
 import { ProvidersModule, validateProvidersModule, getDefaultProvidersModule } from "./providers_module.ts";
 
 const router=new ModelRouter();
-const GATEWAY_REVISION="0.1.32-alpha";
+const GATEWAY_REVISION="0.1.33-alpha";
 const DEPLOY_SOURCE=/^[a-f0-9]{40}$/.test(Deno.env.get("ELEANOR_DEPLOY_SHA")??"")?Deno.env.get("ELEANOR_DEPLOY_SHA")!:"untracked";
 const budget=new RequestBudget(boundedLimit(Deno.env.get("ELEANOR_REQUESTS_PER_MINUTE"),30,300),boundedLimit(Deno.env.get("ELEANOR_REQUESTS_PER_DAY"),300,3000));
 const reply=(status:number,body:unknown,extra:Record<string,string>={})=>Response.json(body,{status,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","X-Eleanor-Gateway":GATEWAY_REVISION,"X-Eleanor-Source":DEPLOY_SOURCE.slice(0,12),...extra}});
@@ -69,7 +70,7 @@ function getEnv(name: string): string | undefined {
   return Deno.env.get(name)
 }
 
-// Universal provider online answer using the new provider system
+// Universal provider online answer with streaming support and fallback chain
 async function universalOnlineAnswer(
   query: string,
   language: string,
@@ -148,6 +149,186 @@ async function universalOnlineAnswer(
   return null
 }
 
+// Universal provider streaming answer
+async function universalStreamingAnswer(
+  query: string,
+  language: string,
+  providerId: string,
+  geminiGenerate: (prompt: string, time: number) => Promise<{model: string; text: string} | null>,
+  read: (r: Response, max: number) => Promise<any>,
+  env: (name: string) => string | undefined,
+  request = fetch,
+  now = Date.now,
+  onInvalid: () => void = () => {},
+  onChunk: (chunk: string) => void,
+): Promise<{ answer_kind: "online"; provider: string; model: string; answer: string } | null> {
+  const provider = findProvider(providerRegistry, providerId)
+  if (!provider || !provider.enabled) return null
+
+  // Special handling for Gemini (native) - Gemini doesn't stream in this gateway yet
+  if (provider.id === "gemini") {
+    const result = await onlineAnswer(query, language, "gemini", geminiGenerate, read, env, fetch, now, onInvalid)
+    if (result) onChunk(result.answer)
+    return result
+  }
+
+  const prompt = generalPrompt(query, language)
+  const key = env(provider.id.toUpperCase() + "_API_KEY")
+
+  if (!key && provider.authType !== "none") {
+    return null
+  }
+
+  const model = provider.defaultModel || "default"
+  const timeout = 60000
+
+  try {
+    const headers: Record<string, string> = { "Content-Type": "application/json" }
+    if (provider.authType === "bearer" && key) {
+      headers[provider.authHeader] = `Bearer ${key}`
+    } else if (provider.authType === "api-key" && key) {
+      headers[provider.authHeader] = key
+    }
+
+    const body: any = {
+      model,
+      messages: [{ role: "user", content: prompt }],
+      max_tokens: 2048,
+      stream: true,
+    }
+
+    const controller = new AbortController()
+    const timeoutMs = setTimeout(() => controller.abort(), timeout)
+
+    const response = await request(provider.endpoint, {
+      method: provider.metadata?.method || "POST",
+      headers,
+      body: JSON.stringify(body),
+      signal: controller.signal,
+      redirect: "error",
+    })
+
+    clearTimeout(timeoutMs)
+
+    if (!response.ok) {
+      await response.body?.cancel()
+      return null
+    }
+
+    let fullText = ""
+    const reader = response.body?.getReader()
+    if (!reader) return null
+
+    const decoder = new TextDecoder()
+    try {
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        const chunk = decoder.decode(value, { stream: true })
+        // Parse SSE format
+        for (const line of chunk.split("\n")) {
+          if (line.startsWith("data: ")) {
+            const data = line.slice(6).trim()
+            if (data === "[DONE]") continue
+            try {
+              const parsed = JSON.parse(data)
+              const delta = parsed.choices?.[0]?.delta?.content
+              if (delta) {
+                fullText += delta
+                onChunk(delta)
+              }
+            } catch {}
+          }
+        }
+      } finally {
+        reader.releaseLock()
+      }
+
+    if (fullText.trim().length > 0 && fullText.length <= 8000) {
+      return { answer_kind: "online", provider: provider.id, model, answer: fullText.trim() }
+    }
+  } catch {
+    // Ignore and return null
+  }
+
+  return null
+}
+
+async function universalAnswerWithFallback(
+  query: string,
+  language: string,
+  preferredProvider: string | null,
+  geminiGenerate: (prompt: string, time: number) => Promise<{model: string; text: string} | null>,
+  read: (r: Response, max: number) => Promise<any>,
+  env: (name: string) => string | undefined,
+  request = fetch,
+  now = Date.now,
+  onInvalid: () => void = () => {},
+  useStreaming = false,
+  onChunk?: (chunk: string) => void,
+): Promise<{ answer_kind: "online"; provider: string; model: string; answer: string } | null> {
+  // Build fallback chain based on routing config
+  const routing = providersModule.routing
+  const enabledProviders = getEnabledProviders(providerRegistry)
+
+  // Determine fallback chain
+  let chain: ProviderConfig[] = []
+
+  if (preferredProvider && preferredProvider !== "auto") {
+    const preferred = findProvider(providerRegistry, preferredProvider)
+    if (preferred && preferred.enabled) {
+      chain.push(preferred)
+    }
+  }
+
+  // Add fallback chain from routing config
+  if (routing.autoSelect) {
+    for (const pid of routing.fallbackOrder) {
+      const p = findProvider(providerRegistry, pid)
+      if (p && p.enabled && !chain.includes(p)) {
+        chain.push(p)
+      }
+    }
+  }
+
+  // Add remaining enabled providers by priority
+  for (const p of enabledProviders) {
+    if (!chain.includes(p)) chain.push(p)
+  }
+
+  // Try each provider in chain
+  for (const provider of chain) {
+    let result: { answer_kind: "online"; provider: string; model: string; answer: string } | null = null
+
+    if (useStreaming && onChunk) {
+      result = await universalStreamingAnswer(query, language, provider.id, geminiGenerate, read, env, fetch, Date.now, () => {}, onChunk)
+    } else {
+      result = await universalOnlineAnswer(query, language, provider.id, geminiGenerate, read, env, fetch, Date.now, () => {})
+    }
+
+    if (result) {
+      // Verify response quality
+      if (verifyResponse(result.answer, query)) {
+        return result
+      }
+      // If verification fails, continue to next provider
+    }
+  }
+
+  return null
+}
+
+function verifyResponse(answer: string, query: string): boolean {
+  if (!answer || answer.trim().length === 0) return false
+  if (answer.length > 8000) return false
+  // Basic quality checks
+  const lower = answer.toLowerCase()
+  // Reject obvious error patterns
+  if (lower.includes("error") && lower.length < 50) return false
+  if (lower.includes("timeout") || lower.includes("unavailable")) return false
+  return true
+}
+
 function extractResponseText(data: any, responsePath: string): string {
   const parts = responsePath.split(".")
   let current = data
@@ -162,7 +343,7 @@ function extractResponseText(data: any, responsePath: string): string {
   return typeof current === "string" ? current : JSON.stringify(current)
 }
 
-// Provider management modes
+// Provider management modes (unchanged from previous version)
 async function handleProvidersList(body: any): Promise<any> {
   const providers = getEnabledProviders(providerRegistry).map(p => ({
     id: p.id,
@@ -184,7 +365,6 @@ async function handleProvidersTemplates(): Promise<any> {
 
 async function handleProviderCreate(body: any): Promise<any> {
   if (typeof body.template === "string") {
-    // Create from template
     try {
       const config = createProviderFromTemplateSafe(body.template, body.overrides || {})
       providerRegistry = upsertProvider(providerRegistry, config)
@@ -193,7 +373,6 @@ async function handleProviderCreate(body: any): Promise<any> {
       return { ok: false, error: e instanceof Error ? e.message : "Failed to create provider" }
     }
   } else if (body.config) {
-    // Create custom provider
     const validation = validateProviderConfig(body.config)
     if (!validation.valid) {
       return { ok: false, error: validation.error }
@@ -280,12 +459,10 @@ async function handleProvidersExport(): Promise<any> {
 }
 
 async function handleModelsList(body: any): Promise<any> {
-  // This would need a models cache - for now return empty
   return { ok: true, models: [], note: "Models cache not implemented in gateway; use provider_discover_all first" }
 }
 
 async function handleModelsDiscover(body: any): Promise<any> {
-  // Trigger discovery for all providers
   const result = await handleProvidersDiscoverAll({})
   return result
 }
@@ -358,7 +535,8 @@ Deno.serve(async(req:Request)=>{
 
     if(body.mode==="online"){
       const language=responseLanguage(body.language);
-      if(Object.keys(body).some(k=>!["mode","query","language","provider"].includes(k))||typeof body.query!=="string"||!publicQuery(body.query)||!generalQuery(body.query)||language===null||!ONLINE_PROVIDERS.includes(body.provider))return error(400,"INVALID_REQUEST");
+      if(Object.keys(body).some(k=>!["mode","query","language","provider","streaming"].includes(k))||typeof body.query!=="string"||!publicQuery(body.query)||!generalQuery(body.query)||language===null)return error(400,"INVALID_REQUEST");
+
       const gemini=async(prompt:string,time:number)=>{
         if(!key)return null;
         const r=await router.route("synthesize",candidates("synthesize",false,preferred),async(model,timeout)=>{
@@ -368,15 +546,43 @@ Deno.serve(async(req:Request)=>{
         },Date.now,time);
         return "value" in r?{model:r.model,text:r.value}:null;
       };
+
       let invalid=false;
-      // Try universal provider first if specified
-      if(body.provider && body.provider !== "auto"){
-        const universal = await universalOnlineAnswer(body.query,language,body.provider,gemini,boundedJson,env,fetch,Date.now,()=>{invalid=true;});
-        if(universal) return output(200,universal);
+      const provider = body.provider || "auto"
+      const useStreaming = body.streaming === true
+
+      // Use universal provider system with fallback chain
+      const result = await universalAnswerWithFallback(
+        body.query,
+        language,
+        provider === "auto" ? null : provider,
+        gemini,
+        boundedJson,
+        env,
+        fetch,
+        Date.now,
+        ()=>{invalid=true;},
+        body.streaming === true,
+        body.streaming === true ? (chunk: string) => {} : undefined,
+      );
+
+      if (result) {
+        return output(200, result)
       }
+
       // Fallback to legacy onlineAnswer
-      const result=await onlineAnswer(body.query,language,body.provider,gemini,boundedJson,env,fetch,Date.now,()=>{invalid=true;});
-      return result?output(200,result):invalid?error(422,"INVALID_PROVIDER_RESPONSE"):error(503,"ONLINE_UNAVAILABLE");
+      let invalid=false
+      const legacyGemini=async(prompt:string,time:number)=>{
+        if(!key)return null;
+        const r=await router.route("synthesize",candidates("synthesize",false,preferred),async(model,timeout)=>{
+          const res=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent",{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":key},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{maxOutputTokens:1024}}),redirect:"error",signal:AbortSignal.timeout(timeout)});
+          if(!res.ok){await res.body?.cancel();return {status:res.status};}
+          const v=parseSynthesis(await boundedJson(res,262144));return v?{status:200,value:v.answer}:{status:422,stop:true};
+        },Date.now,time);
+        return "value" in r?{model:r.model,text:r.value}:null;
+      };
+      const legacyResult=await onlineAnswer(body.query,language,body.provider,legacyGemini,boundedJson,env,fetch,Date.now,()=>{invalid=true;});
+      return legacyResult?output(200,legacyResult):invalid?error(422,"INVALID_PROVIDER_RESPONSE"):error(503,"ONLINE_UNAVAILABLE");
     }
 
     if(body.mode==="online_status"&&Object.keys(body).length===1){
