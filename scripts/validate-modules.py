@@ -4,12 +4,6 @@ IDS=("brain","eyes","vision","voice","knowledge","providers")
 def require(ok,msg):
     if not ok: raise ValueError(msg)
 def keys(x,*k): require(type(x) is dict and set(x)==set(k),"invalid keys: "+str(k))
-def require_keys(x,required,optional=()):
-    require(type(x) is dict,"not a dict")
-    missing=[k for k in required if k not in x]
-    require(not missing,"missing keys: "+str(missing))
-    unexpected=[k for k in x if k not in required and k not in optional]
-    require(not unexpected,"unexpected keys: "+str(unexpected))
 def integer(x,k,lo,hi): require(type(x[k]) is int and lo<=x[k]<=hi,"invalid "+k)
 def number(x,k,lo,hi): require(type(x[k]) in (float,int) and math.isfinite(x[k]) and lo<=x[k]<=hi,"invalid "+k)
 def string(x,k,lo,hi): require(type(x[k]) is str and lo<=len(x[k].encode())<=hi and "\0" not in x[k],"invalid "+k)
@@ -39,7 +33,7 @@ def validate_contract(d):
         active.remove(name);done.add(name)
     done=set()
     for name in graph:visit(name,set(),done)
-UI_IDS={"home":["title","power","settings","summary","ota_status","prompt","run","cancel","response_title","response"],"settings":["brain_title","brain_select","gemma4","gemma8","qwen","model_import","voice_title","speech_select","vosk","whisper","speech_lab","voice_help","review","filters","barge","barge_help","vision_title","camera_select","face_select","points","connectors","plugins","learnings","ota_title","ota_check","revert","restore","system_title","system_info"],"robot":["robot_status","camera_status","face_status","face_metrics","robot_answer","transcript","camera","face","points","speech","hear","automatic","filters","barge","ota_status","power_off"]}
+UI_IDS={"home":["title","power","settings","summary","ota_status","prompt","run","cancel","response_title","response"],"settings":["brain_title","brain_select","gemma4","gemma8","qwen","model_import","voice_title","speech_select","vosk","whisper","speech_lab","voice_help","review","filters","barge","barge_help","vision_title","camera_select","face_select","points","connectors","plugins","learnings","ota_title","ota_check","revert","restore","system_title","system_info"],"robot":["robot_status","camera_status","face_status","face_metrics","robot_answer","transcript","camera","face","points","speech","hear","automatic","filters","barge","barge_help","ota_status","power_off"]}
 UI_OPTIONAL={"home":["summary"],"settings":["speech_lab","voice_help","barge_help"],"robot":["face_metrics","robot_answer","transcript"]}
 UI_LABELS=set(["title","power","settings","run","cancel","response_title","brain_title","gemma4","gemma8","qwen","model_import","voice_title","speech_lab","review","filters","barge","vision_title","points","connectors","plugins","learnings","ota_title","revert","restore","system_title","power_off","automatic"])
 def validate_ui(u,min_core):
@@ -137,29 +131,48 @@ def validate_catalog(c):
                 integer(x,"max_mib",1,210);integer(x,"min_ram_mib",950,2048)
 def validate_providers(p,min_core):
     require(min_core>=37,"providers module needs core 37")
-    require_keys(p,["schema","version","providers","discovery","routing"])
+    # Check required keys for providers module
+    required_module_keys = ["schema","version","providers","discovery","routing"]
+    for k in required_module_keys:
+        if k not in p:
+            raise ValueError("missing module key: "+k)
     integer(p,"schema",1,1);integer(p,"version",1,2100000000)
     require(type(p["providers"]) is list,"providers must be list")
     for prov in p["providers"]:
-        require_keys(prov,
-            ["id","name","type","endpoint","authType","authHeader","enabled","priority"],
-            ["modelsEndpoint","defaultModel","metadata"])
+        # Required keys for each provider
+        req = ["id","name","type","endpoint","authType","authHeader","enabled","priority"]
+        for k in req:
+            if k not in prov:
+                raise ValueError("provider missing key: "+k)
+        # Optional keys
+        opt = ["modelsEndpoint","defaultModel","metadata"]
+        # Validate all keys are known
+        known = set(["id","name","type","endpoint","authType","authHeader","enabled","priority","modelsEndpoint","defaultModel","metadata"])
+        for k in prov:
+            if k not in known:
+                raise ValueError("provider unexpected key: "+k)
+        # Validate required fields
         string(prov,"id",1,40);require(re.fullmatch("[a-z][a-z0-9-]{0,39}",prov["id"]),"invalid provider id")
         string(prov,"name",1,80);require(prov["name"].strip(),"empty provider name")
         require(prov["type"] in ("openai-compatible","anthropic-compatible","gemini","custom"),"invalid provider type")
         string(prov,"endpoint",1,512);require(prov["endpoint"].startswith("https://"),"endpoint must be HTTPS")
         require(prov["authType"] in ("bearer","api-key","oauth","none"),"invalid authType")
         string(prov,"authHeader",1,80)
+        integer(prov,"enabled",0,1);integer(prov,"priority",1,1000)
         if "modelsEndpoint" in prov:
             string(prov,"modelsEndpoint",1,512);require(prov["modelsEndpoint"].startswith("https://"),"modelsEndpoint must be HTTPS")
         if "defaultModel" in prov:
             string(prov,"defaultModel",1,120)
         if "metadata" in prov:
             require(type(prov["metadata"]) is dict,"metadata must be object")
-        integer(prov,"enabled",0,1);integer(prov,"priority",1,1000)
-    d=p["discovery"];require_keys(d,["enabled","intervalHours","timeoutSeconds","cacheTtlHours"])
+        integer(prov,"priority",1,1000)
+    d=p["discovery"];required_discovery=["enabled","intervalHours","timeoutSeconds","cacheTtlHours"]
+    for k in required_discovery:
+        if k not in d: raise ValueError("discovery missing key: "+k)
     integer(d,"enabled",0,1);integer(d,"intervalHours",1,168);integer(d,"timeoutSeconds",5,60);integer(d,"cacheTtlHours",1,720)
-    r=p["routing"];require_keys(r,["fallbackOrder","autoSelect","preferFree","maxRetries","timeoutSeconds"])
+    r=p["routing"];required_routing=["fallbackOrder","autoSelect","preferFree","maxRetries","timeoutSeconds"]
+    for k in required_routing:
+        if k not in r: raise ValueError("routing missing key: "+k)
     require(type(r["fallbackOrder"]) is list,"fallbackOrder must be list")
     for pid in r["fallbackOrder"]: string(pid,1,40)
     integer(r,"autoSelect",0,1);integer(r,"preferFree",0,1);integer(r,"maxRetries",0,10);integer(r,"timeoutSeconds",5,300)
