@@ -229,7 +229,7 @@
         {
           "authHeader": "Authorization",
           "authType": "bearer",
-          "defaultModel": "",
+          "defaultModel": "nvidia/nemotron-3-ultra",
           "enabled": 1,
           "endpoint": "https://integrate.api.nvidia.com/v1/chat/completions",
           "id": "nim",
@@ -245,7 +245,7 @@
         {
           "authHeader": "Authorization",
           "authType": "bearer",
-          "defaultModel": "",
+          "defaultModel": "mistral-large-latest",
           "enabled": 1,
           "endpoint": "https://api.mistral.ai/v1/chat/completions",
           "id": "mistral",
@@ -261,7 +261,7 @@
         {
           "authHeader": "Authorization",
           "authType": "bearer",
-          "defaultModel": "",
+          "defaultModel": "Meta-Llama-3.1-405B-Instruct",
           "enabled": 1,
           "endpoint": "https://api.sambanova.ai/v1/chat/completions",
           "id": "sambanova",
@@ -277,7 +277,7 @@
         {
           "authHeader": "Authorization",
           "authType": "bearer",
-          "defaultModel": "",
+          "defaultModel": "glm-4",
           "enabled": 1,
           "endpoint": "https://api.z.ai/v1/chat/completions",
           "id": "z-ai",
@@ -293,7 +293,7 @@
         {
           "authHeader": "Authorization",
           "authType": "bearer",
-          "defaultModel": "",
+          "defaultModel": "llama3.1-405b",
           "enabled": 1,
           "endpoint": "https://api.cerebras.ai/v1/chat/completions",
           "id": "cerebras",
@@ -309,7 +309,7 @@
         {
           "authHeader": "Authorization",
           "authType": "bearer",
-          "defaultModel": "",
+          "defaultModel": "gpt-4o",
           "enabled": 1,
           "endpoint": "https://api.openai.com/v1/chat/completions",
           "id": "openai",
@@ -325,6 +325,7 @@
         {
           "authHeader": "x-api-key",
           "authType": "bearer",
+          "defaultModel": "claude-3-5-sonnet-20241022",
           "enabled": 1,
           "endpoint": "https://api.anthropic.com/v1/messages",
           "id": "anthropic",
@@ -340,6 +341,7 @@
         {
           "authHeader": "Authorization",
           "authType": "bearer",
+          "defaultModel": "@cf/meta/llama-3.1-8b-instruct",
           "enabled": 1,
           "endpoint": "https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run",
           "id": "cloudflare",
