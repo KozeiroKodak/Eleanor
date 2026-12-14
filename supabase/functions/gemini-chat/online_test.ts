@@ -1,9 +1,21 @@
-import {onlineAnswer} from "./online.ts";
+import {onlineAnswer,type OnlineFailure} from "./online.ts";
 const eq=(a:unknown,b:unknown)=>{if(JSON.stringify(a)!==JSON.stringify(b))throw Error(JSON.stringify({a,b}));};
 const read=async(r:Response)=>await r.json();
 const configured=(key:string)=>({OPENROUTER_API_KEY:"test",ELEANOR_ENABLE_OPENROUTER:"true",GROQ_API_KEY:"test",ELEANOR_ENABLE_GROQ:"true"} as Record<string,string>)[key];
 const response=()=>Response.json({model:"vendor/model",choices:[{finish_reason:"stop",message:{content:"Uma resposta."}}]});
+const groqResponse=(model:string,content="Uma resposta.")=>Response.json({model,choices:[{finish_reason:"stop",message:{content}}]});
 const never=async()=>{throw Error("unexpected remote");};
+const run=(provider:string,request:typeof fetch,env:(key:string)=>string|undefined=configured,onInvalid:()=>void=()=>{},onFailure:(failure:OnlineFailure)=>void=()=>{})=>
+ onlineAnswer("Escreva um poema","pt-BR",provider,never,read,env,request,Date.now,onInvalid,onFailure);
+const recorder=(respond:(body:any,index:number)=>Response|Promise<Response>) =>{
+ const calls:{url:string,body:any}[]=[];
+ const request:typeof fetch=async(url,init)=>{
+  const body=JSON.parse(String((init as RequestInit)?.body));
+  calls.push({url:String(url),body});
+  return respond(body,calls.length-1);
+ };
+ return {calls,request};
+};
 Deno.test("online auto prioritizes public OpenRouter and sends only isolated prompt",async()=>{
  const urls:string[]=[];
  const request:typeof fetch=async(url,init)=>{urls.push(String(url));const b=JSON.parse(String((init as RequestInit)?.body));eq(b.model,"openrouter/free");eq(b.messages.length,1);eq(b.stream,false);eq("response_format" in b,false);eq("tools" in b,false);eq((init as RequestInit)?.redirect,"error");return response();};
@@ -43,22 +55,93 @@ Deno.test("explicit free model failure falls back to free router",async()=>{
  const r=await onlineAnswer("Explique o que é fotossíntese.","pt-BR","openrouter",never,read,env,async(_url,init)=>{models.push(JSON.parse(String(init?.body)).model);return models.length===1?new Response("",{status:503}):response();});
  eq(models,["vendor/model:free","openrouter/free"]);eq(r?.provider,"openrouter");
 });
-Deno.test("OSS free fallback and actual model",async()=>{
- const bodies:any[]=[];
- const r=await onlineAnswer("Escreva um poema","pt-BR","oss-auto",never,read,configured,async(_,init)=>{
-  bodies.push(JSON.parse(String((init as RequestInit).body)));
-  return bodies.length===1?new Response(null,{status:503}):Response.json({model:"openai/gpt-oss-120b",choices:[{finish_reason:"stop",message:{content:"Oi",reasoning:"private"}}]});
- });
- eq(bodies.map(b=>b.model),["openai/gpt-oss-20b:free","openai/gpt-oss-120b:free"]);
- for(const b of bodies)eq(b.provider.max_price,{prompt:0,completion:0,request:0});
- eq(r?.answer,"Oi");eq(r?.model,"openai/gpt-oss-120b");
+Deno.test("OSS auto tries Groq 120B then 20B and reports the actual model",async()=>{
+ const {calls,request}=recorder((body,index)=>index===0
+  ?new Response(JSON.stringify({error:{message:"model_not_found"}}),{status:404})
+  :groqResponse("openai/gpt-oss-20b","Resposta 20B"));
+ const r=await run("oss-auto",request);
+ eq(calls.map(c=>c.body.model),["openai/gpt-oss-120b","openai/gpt-oss-20b"]);
+ eq(calls.map(c=>c.url),["https://api.groq.com/openai/v1/chat/completions","https://api.groq.com/openai/v1/chat/completions"]);
+ for(const call of calls){eq(call.body.stream,false);eq(call.body.reasoning_effort,"low");eq(call.body.include_reasoning,false);eq("provider" in call.body,false);eq("max_price" in call.body,false);}
+ eq(r?.provider,"groq");eq(r?.model,"openai/gpt-oss-20b");eq(r?.answer,"Resposta 20B");
 });
-Deno.test("OSS no paid or unbounded retries",async()=>{
- for(const [id,status,count] of [["oss-auto",429,1],["oss-auto",401,1],["oss-auto",503,2],["oss-120b",503,1],["oss-20b",503,1],["oss-paid",503,0]] as const){
+Deno.test("OSS auto stops after Groq 120B succeeds",async()=>{
+ const {calls,request}=recorder(()=>groqResponse("openai/gpt-oss-120b","Resposta 120B"));
+ const r=await run("oss-auto",request);
+ eq(calls.length,1);eq(calls[0].body.model,"openai/gpt-oss-120b");
+ eq(r?.provider,"groq");eq(r?.model,"openai/gpt-oss-120b");eq(r?.answer,"Resposta 120B");
+});
+Deno.test("explicit OSS models never substitute another model",async()=>{
+ for(const [id,model] of [["oss-20b","openai/gpt-oss-20b"],["oss-120b","openai/gpt-oss-120b"]] as const){
+  let calls=0,failure:OnlineFailure|undefined;
+  const r=await run(id,async(_url,init)=>{calls++;eq(JSON.parse(String((init as RequestInit).body)).model,model);return new Response(JSON.stringify({error:{message:"model_not_found"}}),{status:404});},configured,()=>{},f=>{failure=f;});
+  eq(r,null);eq(calls,1);eq(failure?.code,"MODEL_UNAVAILABLE");eq(failure?.status,503);eq(failure?.provider,"groq");eq(failure?.model,model);
+ }
+});
+Deno.test("explicit OSS models return success with the real model",async()=>{
+ for(const [id,model] of [["oss-20b","openai/gpt-oss-20b"],["oss-120b","openai/gpt-oss-120b"]] as const){
+  const {calls,request}=recorder(()=>groqResponse(model,"Ok"));
+  const r=await run(id,request);
+  eq(calls.length,1);eq(calls[0].body.model,model);eq(r?.provider,"groq");eq(r?.model,model);eq(r?.answer,"Ok");
+ }
+});
+Deno.test("OSS requires explicit Groq activation and never calls without it",async()=>{
+ for(const env of [
+  (k:string)=>k==="ELEANOR_ENABLE_GROQ"?"true":undefined,
+  (k:string)=>k==="GROQ_API_KEY"?"test":undefined
+ ]){
+  let calls=0,failure:OnlineFailure|undefined;
+  const r=await run("oss-20b",async()=>{calls++;return groqResponse("openai/gpt-oss-20b");},env,()=>{},f=>{failure=f;});
+  eq(r,null);eq(calls,0);eq(failure?.code,"PROVIDER_UNAVAILABLE");eq(failure?.status,503);
+ }
+});
+Deno.test("OSS distinguishes auth, quota, unavailable, timeout and invalid response",async()=>{
+ const cases:[number,string,number][]=[
+  [401,"PROVIDER_AUTH",502],[403,"PROVIDER_AUTH",502],[402,"PROVIDER_QUOTA",429],[429,"PROVIDER_QUOTA",429],
+  [404,"MODEL_UNAVAILABLE",503],[408,"PROVIDER_TIMEOUT",504],[504,"PROVIDER_TIMEOUT",504],
+  [500,"PROVIDER_UNAVAILABLE",503],[400,"INVALID_PROVIDER_RESPONSE",422]
+ ];
+ for(const [upstream,code,status] of cases){
+  let calls=0,failure:OnlineFailure|undefined;
+  const r=await run("oss-20b",async()=>{calls++;return new Response(JSON.stringify({error:{message:"upstream"}}),{status:upstream});},configured,()=>{},f=>{failure=f;});
+  eq(r,null);eq(calls,1);eq(failure?.code,code);eq(failure?.status,status);
+ }
+ let calls=0,failure:OnlineFailure|undefined;
+ const r=await run("oss-20b",async()=>{calls++;throw new DOMException("timed out","TimeoutError");},configured,()=>{},f=>{failure=f;});
+ eq(r,null);eq(calls,1);eq(failure?.code,"PROVIDER_TIMEOUT");eq(failure?.status,504);
+});
+Deno.test("OSS auto retries only a retryable Groq failure",async()=>{
+ for(const [upstream,count] of [[404,2],[500,2],[408,2],[429,1],[402,1],[401,1],[400,1]] as const){
   let calls=0;
-  eq(await onlineAnswer("Escreva um poema","pt-BR",id,never,read,configured,async()=>{calls++;return new Response(null,{status});}),null);
+  eq(await run("oss-auto",async()=>{calls++;return new Response("{}",{status:upstream});}),null);
   eq(calls,count);
  }
+});
+Deno.test("OSS invalid output is distinct and never trusted",async()=>{
+ for(const payload of [
+  {model:"openai/gpt-oss-20b",choices:[{finish_reason:"length",message:{content:"x"}}]},
+  {model:"openai/gpt-oss-20b",choices:[{finish_reason:"stop",message:{content:""}}]},
+  {model:"other/model",choices:[{finish_reason:"stop",message:{content:"x"}}]},
+  {model:"openai/gpt-oss-20b",choices:[{finish_reason:"stop",message:{content:[{type:"reasoning",text:"hidden"}]}}]}
+ ]){
+  let invalid=false,failure:OnlineFailure|undefined;
+  const r=await run("oss-20b",async()=>Response.json(payload),configured,()=>{invalid=true;},f=>{failure=f;});
+  eq(r,null);eq(invalid,true);eq(failure?.code,"INVALID_PROVIDER_RESPONSE");eq(failure?.status,422);
+ }
+});
+Deno.test("OSS auto may move to 20B after an invalid 120B response",async()=>{
+ const {calls,request}=recorder(body=>body.model==="openai/gpt-oss-120b"
+  ?Response.json({model:"openai/gpt-oss-120b",choices:[{finish_reason:"length",message:{content:"x"}}]})
+  :groqResponse("openai/gpt-oss-20b","Ok"));
+ let invalid=false;
+ const r=await run("oss-auto",request,configured,()=>{invalid=true;});
+ eq(calls.length,2);eq(r?.model,"openai/gpt-oss-20b");eq(invalid,true);
+});
+Deno.test("OSS does not call OpenRouter or any paid fallback",async()=>{
+ const {calls,request}=recorder(()=>new Response("{}",{status:404}));
+ await run("oss-auto",request);
+ eq(calls.length,2);
+ for(const call of calls){eq(call.url,"https://api.groq.com/openai/v1/chat/completions");eq(call.body.model.startsWith("openai/gpt-oss-"),true);eq("provider" in call.body,false);eq("max_price" in call.body,false);}
 });
 Deno.test("structured final text only; no reasoning, partial or tool output",async()=>{
  for(const id of ["openrouter","oss-20b"]){

@@ -11,7 +11,7 @@ import {remoteGenerate,remoteStatus} from "./remote_models.ts";
 import {multiResearch} from "./multi_research.ts";
 import {responseLanguage,languageRule,multilingualPrivate,informativeQuestion,executionCommand} from "./language.ts";
 import {boundedLimit,RequestBudget} from "./limits.ts";
-import {onlineAnswer,ONLINE_PROVIDERS} from "./online.ts";
+import {onlineAnswer,ONLINE_PROVIDERS,type OnlineFailure} from "./online.ts";
 const router=new ModelRouter();
 const GATEWAY_REVISION="0.1.31-alpha";
 const DEPLOY_SOURCE=/^[a-f0-9]{40}$/.test(Deno.env.get("ELEANOR_DEPLOY_SHA")??"")?Deno.env.get("ELEANOR_DEPLOY_SHA")!:"untracked";
@@ -70,9 +70,11 @@ Deno.serve(async(req:Request)=>{
         },Date.now,time);
         return "value" in r?{model:r.model,text:r.value}:null;
       };
-      let invalid=false;
-      const result=await onlineAnswer(body.query,language,body.provider,gemini,boundedJson,env,fetch,Date.now,()=>{invalid=true;});
-      return result?output(200,result):invalid?error(422,"INVALID_PROVIDER_RESPONSE"):error(503,"ONLINE_UNAVAILABLE");
+      let invalid=false,failure:OnlineFailure|undefined;
+      const result=await onlineAnswer(body.query,language,body.provider,gemini,boundedJson,env,fetch,Date.now,()=>{invalid=true;},f=>{failure=f;});
+      if(result)return output(200,result);
+      if(failure)return reply(failure.status,{error:failure.code,provider:failure.provider,...(failure.model?{model:failure.model}:{})});
+      return invalid?error(422,"INVALID_PROVIDER_RESPONSE"):error(503,"ONLINE_UNAVAILABLE");
     }
     if(body.mode==="online_status"&&Object.keys(body).length===1){
       const online=remoteStatus(env);const lines=online.map(x=>x.id+": "+(x.enabled?"habilitado":x.configured?"configurado, desativado":"não configurado"));
