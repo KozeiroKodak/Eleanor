@@ -150,13 +150,17 @@ def validate_providers(p,min_core):
         string(prov,"id",1,40);require(re.fullmatch("[a-z][a-z0-9-]{0,39}",prov["id"]),"invalid provider id")
         string(prov,"name",1,80);require(prov["name"].strip(),"empty provider name")
         require(prov["type"] in ("openai-compatible","anthropic-compatible","gemini","custom"),"invalid provider type")
-        string(prov,"endpoint",1,512);require(prov["endpoint"].startsWith("https://"),"endpoint must be HTTPS")
+        string(prov,"endpoint",1,512);require(prov["endpoint"].startswith("https://"),"endpoint must be HTTPS")
         require(prov["authType"] in ("bearer","api-key","oauth","none"),"invalid authType")
         string(prov,"authHeader",1,80)
         integer(prov,"enabled",0,1);integer(prov,"priority",1,1000)
         if "modelsEndpoint" in prov:
             string(prov,"modelsEndpoint",1,512);require(prov["modelsEndpoint"].startswith("https://"),"modelsEndpoint must be HTTPS")
         if "defaultModel" in prov:
+            # Explicit debug for defaultModel validation
+            dm = prov["defaultModel"]
+            print(f"[DEBUG] Validating defaultModel for provider {prov.get('id')}: '{dm}' (type={type(dm)}, len={len(dm.encode()) if isinstance(dm,str) else 'N/A'})", file=sys.stdout)
+            sys.stdout.flush()
             string(prov,"defaultModel",1,120)
         if "metadata" in prov:
             require(type(prov["metadata"]) is dict,"metadata must be object")
@@ -173,7 +177,6 @@ def validate_providers(p,min_core):
     integer(r,"autoSelect",0,1);integer(r,"preferFree",0,1);integer(r,"maxRetries",0,10);integer(r,"timeoutSeconds",5,300)
 
 def validate(d):
-    # Debug: print providers info to stdout with clear markers
     print("=== VALIDATE DEBUG START ===")
     sys.stdout.flush()
     if "modules" in d and "providers" in d.get("modules", {}):
