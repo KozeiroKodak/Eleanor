@@ -122,9 +122,10 @@ public final class MainActivity extends Activity {
     }
     private VisionController vision;
     private LocalVoice voice;
-    private volatile boolean robotOn;private boolean autoListen,listenPending,networkSpeechApproved,networkSpeechDialog;private int microphoneRetries;
+    private volatile boolean robotOn;private boolean autoListen,listenPending,networkSpeechApproved,networkSpeechDialog;private int microphoneRetries,resumeAttempts,echoRetries;
     private int listenTicket;
-    private Switch automatic;
+    private Switch automatic;private android.widget.CompoundButton.OnCheckedChangeListener automaticListener;
+    private TextView audioConflict;
     private int robotGeneration;
     private static final int PERM_CAMERA=61,PERM_MIC=62;
     private TextView status, result;
@@ -888,9 +889,90 @@ public final class MainActivity extends Activity {
     private void refreshRobotSpeech(){
         if(robotOn&&speechMode!=null)speechMode.setEnabled(!busy&&!listenPending&&!confirmingSpeech&&(voice==null||!voice.isActive()));
     }
+    private void renderVoiceState(String state,String detail){
+        if(!robotOn)return;
+        voiceState=state;performance(false);eyes.state(state);robotStatus.setText(detail);
+        boolean finish=voice!=null&&voice.canFinish();
+        hear.setText(voice!=null&&voice.isSpeaking()?"Interromper fala":finish?"Concluir fala":"Ouvir minha voz");
+        hear.setEnabled(!busy&&!confirmingSpeech&&(finish||(voice!=null&&(!voice.isActive()||voice.isSpeaking()))));
+        refreshRobotSpeech();
+    }
+    private void voiceFailure(SpeechFailure kind,String detail){
+        if(!robotOn)return;
+        renderVoiceState("idle",detail);
+        if(kind==SpeechFailure.PERMISSION){
+            pauseAutoListen("Permissão de microfone perdida; escuta automática pausada.");
+            return;
+        }
+        if(kind==SpeechFailure.ECHO){
+            if(autoListen&&!confirmingSpeech&&!busy&&echoRetries<2){
+                echoRetries++;
+                robotStatus.setText(detail+" | nova tentativa "+echoRetries+"/2");
+                scheduleListen(800L*echoRetries);
+            }else if(autoListen){
+                pauseAutoListen("Eco da própria voz repetido; escuta automática pausada. Use Interromper fala.");
+            }
+            return;
+        }
+        boolean capture=CapturePolicy.recoverable(detail);
+        if(capture){
+            if(autoListen&&!confirmingSpeech&&!busy&&microphoneRetries<CapturePolicy.MAX_RETRIES){
+                microphoneRetries++;
+                robotStatus.append(" | Tentativa "+microphoneRetries+"/"+CapturePolicy.MAX_RETRIES);
+                scheduleListen(1500L*microphoneRetries);
+            }else if(autoListen){
+                pauseAutoListen("Microfone indisponível; escuta automática pausada. Toque para tentar novamente.");
+            }
+            return;
+        }
+        if(VoiceContinuity.resume(autoListen,confirmingSpeech,busy,listenPending,kind,detail,resumeAttempts)){
+            resumeAttempts++;
+            long delay=VoiceContinuity.retryDelayMs(resumeAttempts);
+            robotStatus.setText(detail+" | nova tentativa "+resumeAttempts+"/"+VoiceContinuity.MAX_AUTOMATIC_RETRIES+" em "+Math.max(1,delay/1000)+" s");
+            scheduleListen(delay);
+            return;
+        }
+        if(autoListen&&VoiceContinuity.retryable(kind,detail)&&resumeAttempts>=VoiceContinuity.MAX_AUTOMATIC_RETRIES){
+            pauseAutoListen("Escuta pausada após "+VoiceContinuity.MAX_AUTOMATIC_RETRIES+" tentativas automáticas. Toque para retomar.");
+        }else if(autoListen&&kind!=null&&kind.userAction){
+            pauseAutoListen("Escuta automática pausada: "+detail);
+        }
+    }
+    private void pauseAutoListen(String message){
+        autoListen=false;listenPending=false;++listenTicket;microphoneRetries=0;resumeAttempts=0;echoRetries=0;
+        if(automatic!=null){
+            automatic.setOnCheckedChangeListener(null);
+            if(automatic.isChecked())automatic.setChecked(false);
+            automatic.setOnCheckedChangeListener(automaticListener);
+        }
+        if(voice!=null)voice.stop();
+        if(hear!=null){hear.setText("Ouvir minha voz");hear.setEnabled(!busy&&!confirmingSpeech);}
+        if(eyes!=null)eyes.state("idle");
+        if(robotStatus!=null)robotStatus.setText(message);
+        refreshRobotSpeech();
+    }
+    private void localStop(String command,String recognized){
+        if(!robotOn)return;
+        microphoneRetries=0;resumeAttempts=0;echoRetries=0;
+        if(voice!=null)voice.stop();
+        lastVoiceTrace="Comando local de parada: "+command+(recognized==null||recognized.isEmpty()?"":"\nReconhecido: "+recognized)+"\n"+lastVoiceTrace;
+        renderVoiceTrace("");
+        pauseAutoListen("Comando local: "+command+". Conversação automática pausada.");
+        if(eyes!=null)eyes.state("idle");
+        refreshRobotSpeech();
+    }
+    private void updateVoiceConflict(){
+        if(audioConflict==null)return;
+        String text=VoiceContinuity.configurationConflict(
+            getPreferences(0).getBoolean("bargeIn",false),
+            config().audioFilters&&getPreferences(0).getBoolean("audioFilters",true),
+            getPreferences(0).getBoolean("recordingCompatibility",false));
+        audioConflict.setText(text);
+        audioConflict.setVisibility(text.isEmpty()?View.GONE:View.VISIBLE);
+    }
     private void enableRobot(){
         if(robotOn||busy)return;
-        researchTrace.clear();robotOn=true;robotGeneration++;autoListen=false;microphoneRetries=0;lastVoiceTrace="";lastSpokenLanguage=turnLanguage=LanguagePolicy.DEFAULT;settingsOpen=false;home.setVisibility(View.GONE);settings.setVisibility(View.GONE);
+        researchTrace.clear();robotOn=true;robotGeneration++;autoListen=false;microphoneRetries=0;resumeAttempts=0;echoRetries=0;lastVoiceTrace="";lastSpokenLanguage=turnLanguage=LanguagePolicy.DEFAULT;settingsOpen=false;home.setVisibility(View.GONE);settings.setVisibility(View.GONE);
         robot=new LinearLayout(this);robot.setOrientation(LinearLayout.VERTICAL);robot.setBackgroundColor(android.graphics.Color.BLACK);
         eyes=new EyesView(this,config());eyePerformance="Olhos: amostrando FPS";visionPerformance="";voiceState="idle";visionLimited=false;visionCritical=false;
         eyes.metrics(text->{if(robotOn){eyePerformance=text;performance(true);renderPerformance();}});
@@ -919,14 +1001,16 @@ public final class MainActivity extends Activity {
         for(int i=0;i<choices.length;i++)labels[i]=speechLabel(choices[i],false);
         speechMode.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,labels));controls.addView(speechMode);
         speechMode.setSelection(ModelCatalog.index(choices,speechChoice));
-        hear=button(controls,"Ouvir minha voz",v->{microphoneRetries=0;if(voice!=null&&voice.isSpeaking()){voice.interrupt();}else if(voice!=null&&voice.canFinish()){voice.finish();hear.setEnabled(false);robotStatus.setText("Finalizando fala...");}else requestListen();});
-        automatic=new Switch(this);automatic.setText("Conversação automática");controls.addView(automatic);automatic.setOnCheckedChangeListener((b,on)->{microphoneRetries=0;autoListen=on;if(on)requestListen();else {++listenTicket;listenPending=false;if(voice!=null)voice.stop();hear.setText("Ouvir minha voz");hear.setEnabled(!busy&&!confirmingSpeech);eyes.state("idle");robotStatus.setText("Eleonor ligada");refreshRobotSpeech();}});
+        hear=button(controls,"Ouvir minha voz",v->{microphoneRetries=0;resumeAttempts=0;echoRetries=0;if(voice!=null&&voice.isSpeaking()){voice.interrupt();}else if(voice!=null&&voice.canFinish()){voice.finish();hear.setEnabled(false);robotStatus.setText("Finalizando fala...");}else requestListen();});
+        automatic=new Switch(this);automatic.setText("Conversação automática");controls.addView(automatic);
+        automaticListener=(b,on)->{microphoneRetries=0;resumeAttempts=0;echoRetries=0;autoListen=on;if(on)requestListen();else{++listenTicket;listenPending=false;if(voice!=null)voice.stop();hear.setText("Ouvir minha voz");hear.setEnabled(!busy&&!confirmingSpeech);eyes.state("idle");robotStatus.setText("Eleonor ligada");refreshRobotSpeech();}};
+        automatic.setOnCheckedChangeListener(automaticListener);
         CheckBox filters=new CheckBox(this);filters.setText("Filtros de áudio (AEC/NS)");
         filters.setChecked(config().audioFilters&&getPreferences(0).getBoolean("audioFilters",true));filters.setEnabled(config().audioFilters);controls.addView(filters);
-        filters.setOnCheckedChangeListener((v,on)->{getPreferences(0).edit().putBoolean("audioFilters",on).apply();if(voice!=null)voice.setFilters(on);});
+        filters.setOnCheckedChangeListener((v,on)->{getPreferences(0).edit().putBoolean("audioFilters",on).apply();if(voice!=null)voice.setFilters(on);updateVoiceConflict();});
         CheckBox barge=new CheckBox(this);barge.setText("Interrupção por voz (experimental)");
         barge.setChecked(getPreferences(0).getBoolean("bargeIn",false));barge.setEnabled(config().audioFilters);controls.addView(barge);
-        barge.setOnCheckedChangeListener((v,on)->{getPreferences(0).edit().putBoolean("bargeIn",on).apply();if(voice!=null)voice.setBargeIn(on);});
+        barge.setOnCheckedChangeListener((v,on)->{getPreferences(0).edit().putBoolean("bargeIn",on).apply();if(voice!=null)voice.setBargeIn(on);updateVoiceConflict();});
         robotOta=otaLabel(controls);
         button(controls,"Desligar Eleonor",v->disableRobot());
         new UiRenderer(controls,"robot").apply(config().ui);renderOta();
@@ -941,11 +1025,13 @@ public final class MainActivity extends Activity {
         recordingMode.setOnCheckedChangeListener((v,on)->{
             getPreferences(0).edit().putBoolean("recordingCompatibility",on).apply();microphoneRetries=0;
             if(voice!=null)voice.setRecordingCompatibility(on);
+            updateVoiceConflict();
         });
         controls.addView(recordingMode,controls.indexOfChild(automatic)+1);
         TextView recordingHelp=new TextView(this);recordingHelp.setTextSize(11);
         recordingHelp.setText("Durante gravação, permite captura da fala da Eleonor e suspende interrupção por voz. Se houver disputa de microfone, use áudio interno; compartilhar microfone depende do Android.");
         controls.addView(recordingHelp,controls.indexOfChild(recordingMode)+1);
+        audioConflict=new TextView(this);audioConflict.setTextSize(11);audioConflict.setTextColor(0xffffb74d);controls.addView(audioConflict,controls.indexOfChild(recordingHelp)+1);updateVoiceConflict();
         ScrollView testControls=new ScrollView(this){
             @Override protected void onMeasure(int widthSpec,int heightSpec){
                 int max=Math.round(getResources().getDisplayMetrics().heightPixels*(config().ui.robotPct/100f));
@@ -965,12 +1051,13 @@ public final class MainActivity extends Activity {
         });
         vision.diagnostic(diagnostic.isChecked());performance(true);renderPerformance();
         voice=new LocalVoice(this,config(),sessionMode(),new LocalVoice.Listener(){
-            public void state(String state,String detail){if(robotOn){voiceState=state;performance(false);eyes.state(state);robotStatus.setText(detail);boolean finish=voice!=null&&voice.canFinish();hear.setText(voice!=null&&voice.isSpeaking()?"Interromper fala":finish?"Concluir fala":"Ouvir minha voz");hear.setEnabled(!busy&&!confirmingSpeech&&(finish||(voice!=null&&(!voice.isActive()||voice.isSpeaking()))));refreshRobotSpeech();if("idle".equals(state)){if(CapturePolicy.retry(autoListen,getPreferences(0).getBoolean("recordingCompatibility",false),microphoneRetries,detail)){microphoneRetries++;robotStatus.append(" | Tentativa "+microphoneRetries+"/"+CapturePolicy.MAX_RETRIES);scheduleListen(1500L*microphoneRetries);}else if(autoListen&&detail.startsWith("Não ouvi uma frase"))scheduleListen(1000);}}}
+            public void state(String state,String detail){renderVoiceState(state,detail);}
             public void partial(String text){if(robotOn)renderVoiceTrace("Ouvindo: "+text);}
-            public void heard(VoiceTranscript t,String diagnostics){if(robotOn){microphoneRetries=0;reviewTranscript(t,diagnostics);}}
+            public void heard(VoiceTranscript t,String diagnostics){if(robotOn){microphoneRetries=0;resumeAttempts=0;echoRetries=0;reviewTranscript(t,diagnostics);}}
             public void audioNotice(String detail){if(robotOn)renderVoiceTrace(detail);}
-            public void interrupted(){if(robotOn){robotStatus.setText("Fala interrompida — pode falar após o aviso");hear.setText("Ouvir minha voz");hear.setEnabled(true);refreshRobotSpeech();scheduleListen(450);}}
-            public void spoken(){if(robotOn){if(researchActive){voiceState="thinking";eyes.state("thinking");hear.setEnabled(false);performance(false);return;}voiceState="idle";performance(false);refreshRobotSpeech();eyes.state("idle");hear.setText("Ouvir minha voz");hear.setEnabled(true);robotStatus.setText("Eleonor ligada");if(autoListen){final int g=robotGeneration;handler.postDelayed(()->{if(robotOn&&autoListen&&g==robotGeneration)requestListen();},350);}}}
+            public void interrupted(){if(robotOn){microphoneRetries=0;resumeAttempts=0;echoRetries=0;robotStatus.setText("Fala interrompida — pode falar após o aviso");hear.setText("Ouvir minha voz");hear.setEnabled(true);refreshRobotSpeech();scheduleListen(450);}}
+            public void spoken(){if(robotOn){if(researchActive){voiceState="thinking";eyes.state("thinking");hear.setEnabled(false);performance(false);return;}microphoneRetries=0;resumeAttempts=0;echoRetries=0;voiceState="idle";performance(false);refreshRobotSpeech();eyes.state("idle");hear.setText("Ouvir minha voz");hear.setEnabled(true);robotStatus.setText("Eleonor ligada");if(autoListen)scheduleListen(400);}}
+            public void failed(SpeechFailure kind,String detail){voiceFailure(kind,detail);}
         });
         voice.setFilters(getPreferences(0).getBoolean("audioFilters",true));
         voice.setRecordingCompatibility(getPreferences(0).getBoolean("recordingCompatibility",false));
@@ -1009,7 +1096,8 @@ public final class MainActivity extends Activity {
         if(voiceTranscript!=null)voiceTranscript.setText(lastVoiceTrace+(live.isEmpty()?"":(lastVoiceTrace.isEmpty()?"":"\n")+live));
     }
     private void reviewTranscript(VoiceTranscript t,String diagnostics){
-        
+        String command=VoiceContinuity.stopCommand(t.text);
+        if(!command.isEmpty()){localStop(command,t.text);return;}
         voiceState="idle";performance(false);
         lastSpokenLanguage=LanguagePolicy.input(t.text,t.language,inputLanguage(),lastSpokenLanguage);
         lastVoiceTrace="Reconhecido: "+t.text+"\nIdioma de entrada: "+lastSpokenLanguage+" ("+(t.language.isEmpty()?"estimado ou preferência":"motor")+")\n"+t.label()+"\n"+diagnostics;
@@ -1036,6 +1124,8 @@ public final class MainActivity extends Activity {
     private void sendTranscript(String text){
         if(!robotOn)return;
         if(text.isEmpty()){robotStatus.setText("Transcrição vazia");hear.setEnabled(true);return;}
+        String command=VoiceContinuity.stopCommand(text);
+        if(!command.isEmpty()){localStop(command,text);return;}
         // A manually edited transcript can correct the language as well as the words.
         if(LanguagePolicy.AUTO.equals(inputLanguage())){String corrected=LanguagePolicy.textHint(text);if(!corrected.isEmpty()&&!lastVoiceTrace.contains("Reconhecido: "+text+"\n"))lastSpokenLanguage=corrected;}
         turnLanguage=LanguagePolicy.output(text,lastSpokenLanguage);setVoiceLanguage();
@@ -1070,11 +1160,11 @@ public final class MainActivity extends Activity {
         if(!robotOn)return;
         boolean ok=grants.length>0&&grants[0]==android.content.pm.PackageManager.PERMISSION_GRANTED;
         if(request==PERM_CAMERA){if(ok)startVision();else cameraStatus.setText("Permissão de câmera negada");}
-        if(request==PERM_MIC){if(ok)requestListen();else robotStatus.setText("Permissão de microfone negada");}
+        if(request==PERM_MIC){if(ok){microphoneRetries=0;resumeAttempts=0;echoRetries=0;requestListen();}else pauseAutoListen("Permissão de microfone negada; escuta automática pausada.");}
     }
     private void disableRobot(){
         if(!robotOn)return;
-        cognition.clear();robotOn=false;robotGeneration++;networkSpeechApproved=false;networkSpeechDialog=false;autoListen=false;listenPending=false;confirmingSpeech=false;localResearchAnalysis=false;++listenTicket;
+        cognition.clear();robotOn=false;robotGeneration++;networkSpeechApproved=false;networkSpeechDialog=false;autoListen=false;listenPending=false;confirmingSpeech=false;localResearchAnalysis=false;++listenTicket;microphoneRetries=0;resumeAttempts=0;echoRetries=0;
         if(vision!=null){vision.destroy();vision=null;}
         if(voice!=null){voice.close();voice=null;}
         if(inference){cancelRequested=true;try{NativeEngine.cancel();}catch(LinkageError ignored){}}
