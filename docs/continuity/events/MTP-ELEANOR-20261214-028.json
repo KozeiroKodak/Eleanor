@@ -1,0 +1,71 @@
+{
+  "schema_version": 1,
+  "event_id": "MTP-ELEANOR-20261214-028",
+  "timestamp_utc": "2026-12-14T01:15:00Z",
+  "project": "Eleanor",
+  "agent": "OpenCode / DeepSeek V4.1 Flash Free",
+  "level": "INFO",
+  "authorization": "MISSÃO 04 — corrigir continuidade da conversação por voz exclusivamente na branch experimental/opencode-voice-continuity, sem main, merge, OTA, deploy, banco, secrets, workflows, permissões ou serviços pagos.",
+  "objective": "Retomar automaticamente a escuta após silêncio, NO_MATCH e timeout; substituir decisões por prefixos textuais por estados/falhas estruturadas; aplicar espera progressiva com limite e anti-loop; interromper TTS preservando o início da fala; reconhecer comandos locais de parada sem IA; bloquear autoescuta e tratar AEC, NS, VAD, AudioRecord, foco, concorrência e gravação de tela.",
+  "diagnosis": "Hipóteses iniciais confirmadas por leitura estática: (1) MainActivity.state decide retomada por detail.startsWith(\"Não ouvi uma frase\"), então NO_MATCH/SPEECH_TIMEOUT do serviço Android (\"Audição: Serviço não reconheceu...\") não agenda nova escuta; (2) o monitor de interrupção para após 30 s e exige AEC, barge-in e filtros, e é desligado por recordingCompatibility; (3) o monitor descarta o PCM anterior ao gatilho; (4) não existe comando local de parada; (5) stop()/listen() dependem de epoch, mas o agendamento na Activity não tem ticket próprio nem limite progressivo; (6) o conflito gravação de tela versus interrupção por voz não é declarado ao usuário. A confirmação final exige testes host e reteste físico; nada físico foi executado ainda.",
+  "scope": {
+    "files_expected": [
+      "android/app/src/main/java/io/github/kozeirokodak/eleanor/MainActivity.java",
+      "android/app/src/main/java/io/github/kozeirokodak/eleanor/LocalVoice.java",
+      "android/app/src/main/java/io/github/kozeirokodak/eleanor/SystemSpeech.java",
+      "android/app/src/main/java/io/github/kozeirokodak/eleanor/CapturePolicy.java",
+      "android/app/src/main/java/io/github/kozeirokodak/eleanor/SpeechFailure.java",
+      "android/app/src/main/java/io/github/kozeirokodak/eleanor/VoiceContinuity.java",
+      "android/app/src/test/java/io/github/kozeirokodak/eleanor/VoiceContinuityTest.java",
+      "android/app/src/test/java/io/github/kozeirokodak/eleanor/CapturePolicyTest.java",
+      "android/app/src/test/java/io/github/kozeirokodak/eleanor/SystemSpeechTest.java",
+      "docs/voice-continuity.md",
+      "docs/continuity/events/MTP-ELEANOR-20261214-028.json"
+    ],
+    "excluded": [
+      "docs/PROJECT_STATUS.txt (reservado pela PR #55)",
+      "PR #58 e seu tratamento GPT-OSS/Groq",
+      "main, merge, OTA, deploy, banco, secrets, workflows e permissões"
+    ]
+  },
+  "decisions": [
+    "Falhas terminais passam a carregar SpeechFailure; a UI não infere retomada pelo texto.",
+    "Retomada automática usa atraso progressivo, tentativas limitadas e reset após sucesso, desligamento ou comando local.",
+    "Comandos de parada são comparados por tokens normalizados, somente quando a frase inteira é comando, evitando 'parece' e similares.",
+    "O monitor de interrupção passa a preservar PCM anterior ao gatilho para os motores locais; o motor Android é reiniciado e essa limitação será declarada.",
+    "Gravação de tela e interrupção por voz são um conflito explícito: a política informa o modo seguro em vez de falhar silenciosamente.",
+    "Nenhum áudio ou transcrição será persistido; diagnósticos guardam apenas rótulos, tempos e estados."
+  ],
+  "risks": [
+    "AEC depende do aparelho e do roteamento; sem AEC não haverá promessa de barge-in.",
+    "A prévia de PCM aumenta RAM transitória; o limite será fixado e testado.",
+    "Mudanças em MainActivity exigem compilação Android no CI; o ambiente local pode não reproduzir o aparelho físico.",
+    "Comandos ambíguos em PT/ES serão excluídos para evitar falsos positivos."
+  ],
+  "tests_planned": [
+    "host: VoiceContinuityTest (retomada, limites, anti-loop, comandos, conflitos, tickets)",
+    "host: CapturePolicyTest e SystemSpeechTest ampliados",
+    "CI: Update/foundation e android-pr no PR draft",
+    "físico: pendente de autorização e aparelho; não será alegado sem execução"
+  ],
+  "validation": {
+    "automated": "pending",
+    "physical": "not_run"
+  },
+  "ota": {
+    "status": "not_applicable",
+    "version": null,
+    "evidence": []
+  },
+  "pending": [
+    "implementar e testar as correções",
+    "executar gradle test e compilação Android no CI",
+    "reteste físico no Motorola Edge 20/Android 14",
+    "revisão independente do ChatGPT/Codex antes de qualquer integração"
+  ],
+  "rollback": "Reverter os commits desta branch; main e OTA permanecem intocadas.",
+  "evidence": [
+    "https://github.com/KozeiroKodak/Eleanor/tree/experimental/opencode-voice-continuity"
+  ],
+  "visibility": "public_sanitized"
+}
