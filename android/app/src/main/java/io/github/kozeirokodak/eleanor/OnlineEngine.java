@@ -22,13 +22,26 @@ final class OnlineEngine {
         BooleanSupplier cancelled=()->stop.getAsBoolean()||!enabled(p)||!provider.equals(provider(p));
 
         // Get credentials for the selected provider
-        final JSONObject body;
+        final JSONObject body = buildRequestBody(c, provider, q, language);
+
+        OnlineResearch.Result parsed=OnlineMode.attempt(()->enabled(p),()->SupabaseSession.present(p)&&OnlineResearch.network(c,p),cancelled,()->
+            parse(SupabaseSession.call(p,body,cancelled)));
+        if(parsed!=null)return parsed;
+        String code=OnlineMode.lastError().isEmpty()?OnlineMode.INVALID:OnlineMode.lastError();
+        return OnlineResearch.Result.fail("Online",OnlineMode.describe(code));
+    }
+    static OnlineResearch.Result parse(JSONObject j){
+        String text=j.optString("answer").trim(),model=j.optString("model"),provider=j.optString("provider");
+        if(!"online".equals(j.optString("answer_kind"))||"auto".equals(provider)||!OnlineMode.provider(provider).equals(provider)||text.isEmpty()||text.length()>4000||!model.matches("[A-Za-z0-9][A-Za-z0-9_./:-]{0,120}")||j.has("sources")||j.has("evidence")||j.has("suggestions"))return null;
+        return new OnlineResearch.Result(provider+" ("+model+") — online, não verificado",text,"","",true);
+        @NonNull
+    private static JSONObject buildRequestBody(Context c, String provider, String q, String language) {
         try {
             JSONObject b = new JSONObject()
-                .put("mode","online")
-                .put("provider",provider)
-                .put("query",q)
-                .put("language",LanguagePolicy.orDefault(language));
+                .put("mode", "online")
+                .put("provider", provider)
+                .put("query", q)
+                .put("language", LanguagePolicy.orDefault(language));
 
             // Add credentials for universal providers
             UniversalProviderManager mgr = new UniversalProviderManager(c);
@@ -45,32 +58,21 @@ final class OnlineEngine {
                     b.put("credentials", new JSONObject().put(provider, credsObj));
                 }
             }
-            body = b;
+            return b;
         } catch (Exception e) {
             // Ignore credential/JSON errors, fall back to env vars
             Log.w("OnlineEngine", "Failed to build request body for " + provider, e);
             try {
-                body = new JSONObject()
-                    .put("mode","online")
-                    .put("provider",provider)
-                    .put("query",q)
-                    .put("language",LanguagePolicy.orDefault(language));
+                return new JSONObject()
+                    .put("mode", "online")
+                    .put("provider", provider)
+                    .put("query", q)
+                    .put("language", LanguagePolicy.orDefault(language));
             } catch (org.json.JSONException je) {
                 // Should not happen, but if it does, create minimal body
-                body = new JSONObject();
                 Log.e("OnlineEngine", "Failed to create fallback body", je);
+                return new JSONObject();
             }
         }
-
-        OnlineResearch.Result parsed=OnlineMode.attempt(()->enabled(p),()->SupabaseSession.present(p)&&OnlineResearch.network(c,p),cancelled,()->
-            parse(SupabaseSession.call(p,body,cancelled)));
-        if(parsed!=null)return parsed;
-        String code=OnlineMode.lastError().isEmpty()?OnlineMode.INVALID:OnlineMode.lastError();
-        return OnlineResearch.Result.fail("Online",OnlineMode.describe(code));
-    }
-    static OnlineResearch.Result parse(JSONObject j){
-        String text=j.optString("answer").trim(),model=j.optString("model"),provider=j.optString("provider");
-        if(!"online".equals(j.optString("answer_kind"))||"auto".equals(provider)||!OnlineMode.provider(provider).equals(provider)||text.isEmpty()||text.length()>4000||!model.matches("[A-Za-z0-9][A-Za-z0-9_./:-]{0,120}")||j.has("sources")||j.has("evidence")||j.has("suggestions"))return null;
-        return new OnlineResearch.Result(provider+" ("+model+") — online, não verificado",text,"","",true);
     }
 }
