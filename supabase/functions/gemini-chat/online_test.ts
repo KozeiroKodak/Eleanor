@@ -7,7 +7,7 @@ const groqResponse=(model:string,content="Uma resposta.")=>Response.json({model,
 const never=async()=>{throw Error("unexpected remote");};
 const run=(provider:string,request:typeof fetch,env:(key:string)=>string|undefined=configured,onInvalid:()=>void=()=>{},onFailure:(failure:OnlineFailure)=>void=()=>{})=>
  onlineAnswer("Escreva um poema","pt-BR",provider,never,read,env,request,Date.now,onInvalid,onFailure);
-const recorder=(respond:(body:any,index:number)=>Response|Promise<Response>)={
+function recorder(respond:(body:any,index:number)=>Response|Promise<Response>){
  const calls:{url:string,body:any}[]=[];
  const request:typeof fetch=async(url,init)=>{
   const body=JSON.parse(String((init as RequestInit)?.body));
@@ -15,7 +15,7 @@ const recorder=(respond:(body:any,index:number)=>Response|Promise<Response>)={
   return respond(body,calls.length-1);
  };
  return {calls,request};
-};
+}
 Deno.test("online auto prioritizes public OpenRouter and sends only isolated prompt",async()=>{
  const urls:string[]=[];
  const request:typeof fetch=async(url,init)=>{urls.push(String(url));const b=JSON.parse(String((init as RequestInit)?.body));eq(b.model,"openrouter/free");eq(b.messages.length,1);eq(b.stream,false);eq("response_format" in b,false);eq("tools" in b,false);eq((init as RequestInit)?.redirect,"error");return response();};
