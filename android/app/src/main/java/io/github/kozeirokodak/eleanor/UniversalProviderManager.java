@@ -960,7 +960,7 @@ public final class UniversalProviderManager {
     }
 
     @NonNull
-    private List<String> parseCsvLine(@NonNull String line) throws IOException {
+    private List<String> parseCsvLine(@NonNull String line) {
         List<String> out = new ArrayList<>();
         StringBuilder b = new StringBuilder();
         boolean q = false;
@@ -976,7 +976,9 @@ public final class UniversalProviderManager {
                 b.setLength(0);
             } else b.append(ch);
         }
-        if (q) throw new IOException("Unclosed quotes in CSV");
+        if (q) {
+            Log.w(TAG, "Unclosed quotes in CSV line: " + line);
+        }
         out.add(b.toString());
         return out;
     }
