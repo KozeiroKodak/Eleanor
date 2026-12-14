@@ -15,6 +15,57 @@ public final class MainActivity extends Activity {
     private static final int PICK4=41, PICK8=42, PICK_VOICE=43, PICK_TINY=44,PICK_BASE=45,PICK_SMALL=46,PICK_QWEN=47,PICK_MODEL=48,PICK_SPEECH=49;
     private String pendingModelId="",pendingModelSha="",pendingSpeechId="",pendingSpeechSha="";
     private ScrollView home;
+    private ChatHome chat;
+    private void openChat(){
+        home.setVisibility(View.GONE);chat.setVisibility(View.VISIBLE);
+        chat.state(busy,stop.isEnabled(),otaDownloading);
+    }
+    private ChatHome createConversation(){
+        ChatHome ui=new ChatHome(this,new ChatHome.Host(){
+            public void submit(String question){if(!busy){prompt.setText(question);infer();}}
+            public void cancel(){
+                if(stop.isEnabled()){
+                    stop.performClick();
+                    if(!otaDownloading)chat.display("Resposta interrompida.",false);
+                }
+            }
+            public void settings(){showSettings();}
+            public void voice(){if(!busy)power.performClick();}
+            public void lab(){chat.setVisibility(View.GONE);home.setVisibility(View.VISIBLE);}
+            public void reset(){sessionContext.clear();cognition.clear();researchTrace.clear();prompt.setText("");result.setText("");}
+            public float context(){return sessionContext.fraction(android.os.SystemClock.elapsedRealtime());}
+            public String contextLabel(){return "Contexto local: "+Math.round(context()*100)+"% dos turnos de memória recente. Histórico visível separado, apenas nesta sessão.";}
+            public String local(){return autoBrain?"Automático local":selected.label;}
+            public String[] localOptions(){
+                Models.Quant[] all=config().modelCatalog.models();String[] labels=new String[all.length+1];
+                labels[0]="Automático local";
+                for(int i=0;i<all.length;i++)labels[i+1]=all[i].label+(Models.file(dir,all[i]).isFile()?"":" · importar");
+                return labels;
+            }
+            public void selectLocal(int index){
+                Models.Quant[] all=config().modelCatalog.models();
+                if(busy||index<0||index>all.length)return;
+                if(index>0&&!Models.file(dir,all[index-1]).isFile()){pickCatalogModel();return;}
+                if(index>0){selected=all[index-1];save();}
+                autoBrain=index==0;lastBrainReason=autoBrain?"Seleção automática":"Seleção manual";
+                getPreferences(0).edit().putBoolean("autoBrain",autoBrain).apply();
+                online(false);
+            }
+            public void online(boolean on){onlineToggle.setChecked(on);refresh();}
+            public void ota(){if(!busy)homeOta.performClick();}
+        },config().ui);
+        result.addTextChangedListener(new android.text.TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int a,int b,int c){}
+            public void onTextChanged(CharSequence s,int a,int b,int c){}
+            public void afterTextChanged(android.text.Editable s){
+                if(!robotOn&&!destroyed&&s.length()>0){
+                    String raw=s.toString();
+                    ui.display(raw,busy||raw.equals(onlineFailureNotice));
+                }
+            }
+        });
+        return ui;
+    }
     private LinearLayout settings;
     private boolean settingsOpen;
     private TextView homeSummary,settingsFeedback,homeOta,robotOta;
@@ -222,6 +273,10 @@ public final class MainActivity extends Activity {
         settingsUi=new UiRenderer(options,"settings");
         settings.addView(scroll(options),new LinearLayout.LayoutParams(-1,0,1f));
         container=new FrameLayout(this);
+        chat=createConversation();
+        getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        container.addView(chat,new FrameLayout.LayoutParams(-1,-1));
+        if(state!=null)chat.input.setText(state.getString("chatDraft",""));
         container.addView(home,new FrameLayout.LayoutParams(-1,-1));
         container.addView(settings,new FrameLayout.LayoutParams(-1,-1));
         setContentView(container);applyUi();renderOta();
@@ -232,6 +287,7 @@ public final class MainActivity extends Activity {
     private void applyUi(){
         bindModelCatalog();
         if(homeUi!=null)homeUi.apply(config().ui);
+        if(chat!=null)chat.theme(config().ui);
         if(run!=null)run.setText("Enviar mensagem");
         if(settingsUi!=null){settingsUi.apply(config().ui);renderOta();}
     }
@@ -245,6 +301,7 @@ public final class MainActivity extends Activity {
         if(pendingApk!=null&&!otaDownloading)msg="OTA disponível: "+pendingApk.version+(robotOn?" — desligue Eleonor para instalar":" — toque para verificar/instalar")+(otaMessage.startsWith("OTA: erro")||otaMessage.startsWith("OTA: pausado")||otaMessage.startsWith("OTA: APK verificado")||permissionApk!=null?" | "+otaMessage:"");
         if(pendingContent!=null&&robotOn)msg+=" | Conteúdo aguardando fim da sessão";
         if(homeOta!=null)homeOta.setText(msg);
+        if(chat!=null)chat.ota(msg,otaDownloading||pendingApk!=null||pendingContent!=null||otaMessage.startsWith("OTA: erro"));
         if(settingsUi!=null)settingsUi.updateOta(msg,otaDownloading,otaChannelLabel());
         if(robotOta!=null){robotOta.setText(msg);robotOta.setVisibility(pendingApk!=null||pendingContent!=null||otaMessage.startsWith("OTA: erro")?View.VISIBLE:View.GONE);}
     }
@@ -264,10 +321,10 @@ public final class MainActivity extends Activity {
     }
     private void showSettings(){
         if(robotOn)disableRobot();
-        settingsOpen=true;home.setVisibility(View.GONE);settings.setVisibility(View.VISIBLE);refresh();
+        settingsOpen=true;chat.setVisibility(View.GONE);home.setVisibility(View.GONE);settings.setVisibility(View.VISIBLE);refresh();
     }
     void showHome(){
-        settingsOpen=false;settings.setVisibility(View.GONE);home.setVisibility(View.VISIBLE);refresh();
+        settingsOpen=false;settings.setVisibility(View.GONE);openChat();refresh();
     }
     private String otaChannelLabel(){if(express==null)return "indisponível";String selected=express.selected(),label=OtaExpressLedger.PREVIEW.equals(selected)?"Preview":OtaExpressLedger.OFFICIAL.equals(selected)?"Oficial":"Legacy alpha";return label+(selected.equals(express.effectiveChannel())?"":" (preparado; ponte inativa)");}
     void selectOtaChannel(){
@@ -276,6 +333,7 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onSaveInstanceState(Bundle state){
         super.onSaveInstanceState(state);state.putBoolean("settingsOpen",settingsOpen&&!robotOn);state.putString("pendingModelId",pendingModelId);state.putString("pendingModelSha",pendingModelSha);state.putString("pendingSpeechId",pendingSpeechId);state.putString("pendingSpeechSha",pendingSpeechSha);
+        state.putString("chatDraft",boundedState(chat.input.getText(),4096));
         state.putString("promptText",boundedState(prompt==null?null:prompt.getText(),4096));state.putString("resultText",boundedState(result==null?null:result.getText(),8192));
     }
     private static String boundedState(CharSequence value,int max){String s=value==null?"":value.toString();return s.length()<=max?s:s.substring(0,max);}
@@ -373,6 +431,7 @@ public final class MainActivity extends Activity {
         status.setText("Versão "+installedVersion()+"\n"+(modules==null?"Conteúdo padrão":modules.label())+"\nCanal OTA: "+otaChannelLabel()+"\n"+selected.label+" | "+(ready?"Importado":"Importe o GGUF correspondente")+"\n"+ram()+"\nABI: "+String.join(", ",Build.SUPPORTED_ABIS)+"\n"+profile().label()+"\n"+lastBrainReason+" | Perfil "+sessionMode()+" | "+(NativeEngine.resident().isEmpty()?"Standby":"Residentes: "+NativeEngine.residentCount()+" · "+new File(NativeEngine.resident()).getName())+engines);
         import4.setEnabled(!busy); import8.setEnabled(!busy); importQwen.setEnabled(!busy); importCatalog.setEnabled(!busy); choose.setEnabled(!busy); run.setEnabled(!busy);
         stop.setText(otaDownloading?"Pausar download OTA":"Cancelar inferência");stop.setEnabled(inference||(otaDownloading&&!otaPause));stop.setVisibility(inference||otaDownloading?View.VISIBLE:View.GONE);
+        if(chat!=null)chat.state(busy,stop.isEnabled(),otaDownloading);
         ota.setEnabled(!busy);power.setEnabled(!busy);voiceImport.setEnabled(!busy);whisperImport.setEnabled(!busy);
         revertModules.setEnabled(!busy);restoreModules.setEnabled(!busy);
         speechSelect.setEnabled(!busy);cameraSelect.setEnabled(!busy);faceSelect.setEnabled(!busy);
@@ -530,6 +589,7 @@ public final class MainActivity extends Activity {
         final int turn=robotGeneration;
         if(msg.isEmpty()||msg.getBytes(StandardCharsets.UTF_8).length>4096){result.setText("Digite uma mensagem de até 4096 bytes.");if(spoken)robotStatus.setText("Mensagem inválida");return;}
         final ModuleConfig cfg=config();
+        if(!spoken&&!remoteAlreadyTried)chat.begin(msg);
         final String responseLanguage=turnLanguage;
         final String languagePrompt=LanguagePolicy.instruction(cfg.prompt,responseLanguage);
         final long routedStart=android.os.SystemClock.elapsedRealtime();
@@ -626,6 +686,7 @@ public final class MainActivity extends Activity {
         if(!p.allowed&&!remoteAlreadyTried&&OnlineResearch.auto(pluginPrefs)&&OnlineResearch.generalAllowed(pluginPrefs,cfg.integrations,original)){researchTurn(original,spoken,turn,null,true,false);return;}
         if(!p.allowed){String blocked=prefixNote(onlineNote,selected.qwen()?"Qwen requer processo 64-bit, RAM total >= 3072 MiB e livre >= "+p.minMiB+" MiB, sem pressão crítica de RAM/temperatura. Selecione Gemma para aparelhos menores.":"RAM ou temperatura fora do limite. Feche outros aplicativos ou aguarde esfriar. Selecione Gemma Q4 se disponível.");result.setText(blocked);if(spoken){eyes.state("idle");robotStatus.setText(blocked);}return;}
         final Models.Quant chosen=selected;
+        if(!spoken)chat.stage("Geração local · "+chosen.label);
         final boolean needsVerification=VerificationPolicy.requiresEvidence(original)||VerificationPolicy.requiresEvidence(routingInput);
         final File model=Models.file(dir,chosen); final String before=ram();
         ActivityManager.MemoryInfo initial=new ActivityManager.MemoryInfo();((ActivityManager)getSystemService(ACTIVITY_SERVICE)).getMemoryInfo(initial);
@@ -686,6 +747,7 @@ public final class MainActivity extends Activity {
         });
     }
     private void onlineTurn(String question,boolean spoken,int turn,String language){
+        if(!spoken)chat.stage("Tentativa online · "+OnlineEngine.provider(OnlineResearch.prefs(this)));
         busy=true;inference=true;researchActive=true;cancelRequested=false;handler.removeCallbacks(idleRelease);refresh();
         result.setText("Pensando");if(spoken&&robotOn){eyes.state("thinking");robotStatus.setText("Pensando");}
         WORK.execute(()->{
@@ -725,6 +787,7 @@ public final class MainActivity extends Activity {
         final boolean verifyRequired=VerificationPolicy.requiresEvidence(publicQuery)&&!SearchPolicy.live(question)&&!SearchPolicy.weather(question);
         final boolean permitted=OnlineResearch.allowed(researchPrefs)&&OnlineResearch.network(this,researchPrefs)&&!SearchPolicy.sensitive(question);
         String researchNotice=permitted?ResearchSpeech.started(researchLanguage,SessionPolicy.technical(question)||question.length()>180):ResearchSpeech.failed(researchLanguage);
+        if(!spoken&&permitted)chat.stage("Consulta online solicitada");
         result.setText(researchNotice);if(spoken&&robotOn){eyes.state("thinking");robotStatus.setText(researchNotice);if(permitted&&voice!=null)voice.speakNotice(researchNotice);}
         WORK.execute(()->{
             if(!keepFor(0))try{CognitiveOrchestrator.release();}catch(LinkageError ignored){}
@@ -797,6 +860,7 @@ public final class MainActivity extends Activity {
                 String elapsed="Consulta: "+(networkDone-researchStart)+" ms | Análise local: "+(analysisDone-networkDone)+" ms | Total: "+(android.os.SystemClock.elapsedRealtime()-researchStart)+" ms";
                 String detailedTiming=hit.timing.isEmpty()?remoteTiming:hit.timing;
                 String chain=hit.provider.contains(" local + ")?"Resposta: LOCAL (síntese)\nCadeia: "+hit.provider.replace(" local + "," → pesquisa via ") : "Resposta: ONLINE/PESQUISA\nPesquisa/API: "+hit.provider;
+                if(!spoken&&hit.ok&&!claimReview.units.isEmpty())chat.stage("Conferência literal · "+claimReview.confirmed()+"/"+claimReview.units.size());
                 result.setText(chain+"\nFonte: "+hit.provider+"\n"+elapsed+(detailedTiming.isEmpty()?"":"\n"+detailedTiming)+"\n\n"+answer);refresh();
                 if(spoken&&robotOn){robotAnswer.setText(answer);if(voice!=null)voice.speak(verifyRequired?answer:hit.ok?"Pesquisa auxiliar. "+hit.text:"Não consegui consultar online. "+hit.text);}
                 if(hit.ok&&!hit.suggestions.isEmpty())showSearchSuggestions(hit.suggestions);
@@ -1020,10 +1084,10 @@ public final class MainActivity extends Activity {
         showHome();
         getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);refresh();
     }
-    @Override public void onBackPressed(){if(robotOn)disableRobot();else if(settingsOpen)showHome();else super.onBackPressed();}
+    @Override public void onBackPressed(){if(robotOn)disableRobot();else if(settingsOpen)showHome();else if(home.getVisibility()==View.VISIBLE)openChat();else super.onBackPressed();}
     private void releaseLater(){handler.removeCallbacks(idleRelease);WORK.execute(()->{try{NativeEngine.release();}catch(LinkageError ignored){}});}
-    @Override protected void onStart(){super.onStart();foreground=true;if(onlineToggle!=null)onlineToggle.setChecked(OnlineEngine.enabled(OnlineResearch.prefs(this)));handler.removeCallbacks(autoOta);handler.postDelayed(autoOta,1500);handler.post(this::drainOta);}
-    @Override protected void onStop(){researchTrace.clear();foreground=false;if(researchActive){cancelRequested=true;try{NativeEngine.cancel();}catch(LinkageError ignored){}}if(searchSuggestionsDialog!=null)searchSuggestionsDialog.dismiss();handler.removeCallbacks(autoOta);if(robotOn)disableRobot();releaseLater();super.onStop();}
+    @Override protected void onStart(){super.onStart();foreground=true;if(onlineToggle!=null)onlineToggle.setChecked(OnlineEngine.enabled(OnlineResearch.prefs(this)));if(chat!=null)chat.state(busy,stop.isEnabled(),otaDownloading);handler.removeCallbacks(autoOta);handler.postDelayed(autoOta,1500);handler.post(this::drainOta);}
+    @Override protected void onStop(){if(chat!=null&&researchActive&&!robotOn)chat.display("Consulta interrompida.",false);researchTrace.clear();foreground=false;if(researchActive){cancelRequested=true;try{NativeEngine.cancel();}catch(LinkageError ignored){}}if(searchSuggestionsDialog!=null)searchSuggestionsDialog.dismiss();handler.removeCallbacks(autoOta);if(robotOn)disableRobot();releaseLater();super.onStop();}
     @Override public void onTrimMemory(int level){
         super.onTrimMemory(level);
         if(level>=TRIM_MEMORY_RUNNING_LOW){

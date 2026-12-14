@@ -72,6 +72,7 @@ final class SessionContext {
         String resolved=question+" (contexto técnico público: "+String.join(", ",tags)+")";
         return SearchPolicy.sensitive(resolved)?question:resolved;
     }
+    synchronized float fraction(long now){return expired(now)?0f:(float)turns.size()/MAX_TURNS;}
     synchronized int size(){return turns.size();}
     private boolean expired(long now){return lastAt>0&&(now<lastAt||now-lastAt>TTL_MS);}
     static boolean unsafe(String text){
