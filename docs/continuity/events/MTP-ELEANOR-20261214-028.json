@@ -2,12 +2,14 @@
   "schema_version": 1,
   "event_id": "MTP-ELEANOR-20261214-028",
   "timestamp_utc": "2026-12-14T01:15:00Z",
+  "updated_utc": "2026-12-14T01:45:00Z",
   "project": "Eleanor",
   "agent": "OpenCode / DeepSeek V4.1 Flash Free",
   "level": "INFO",
+  "status": "implemented_pending_ci_and_physical",
   "authorization": "MISSÃO 04 — corrigir continuidade da conversação por voz exclusivamente na branch experimental/opencode-voice-continuity, sem main, merge, OTA, deploy, banco, secrets, workflows, permissões ou serviços pagos.",
   "objective": "Retomar automaticamente a escuta após silêncio, NO_MATCH e timeout; substituir decisões por prefixos textuais por estados/falhas estruturadas; aplicar espera progressiva com limite e anti-loop; interromper TTS preservando o início da fala; reconhecer comandos locais de parada sem IA; bloquear autoescuta e tratar AEC, NS, VAD, AudioRecord, foco, concorrência e gravação de tela.",
-  "diagnosis": "Hipóteses iniciais confirmadas por leitura estática: (1) MainActivity.state decide retomada por detail.startsWith(\"Não ouvi uma frase\"), então NO_MATCH/SPEECH_TIMEOUT do serviço Android (\"Audição: Serviço não reconheceu...\") não agenda nova escuta; (2) o monitor de interrupção para após 30 s e exige AEC, barge-in e filtros, e é desligado por recordingCompatibility; (3) o monitor descarta o PCM anterior ao gatilho; (4) não existe comando local de parada; (5) stop()/listen() dependem de epoch, mas o agendamento na Activity não tem ticket próprio nem limite progressivo; (6) o conflito gravação de tela versus interrupção por voz não é declarado ao usuário. A confirmação final exige testes host e reteste físico; nada físico foi executado ainda.",
+  "diagnosis": "Causas confirmadas por leitura estática: (1) MainActivity.state decide retomada por detail.startsWith(\"Não ouvi uma frase\"), então NO_MATCH/SPEECH_TIMEOUT do serviço Android (\"Audição: Serviço não reconheceu...\") não agenda nova escuta; (2) MainActivity não sobrescrevia Listener.failed, perdendo o SpeechFailure estruturado; (3) o monitor de interrupção parava após 30 s, exigia AEC/filtros/barge-in e descartava o PCM anterior ao gatilho; (4) recordingCompatibility mudava o TTS para ALLOW_CAPTURE_BY_ALL e desligava o monitor sem declarar o conflito; (5) não existia comando local de parada; (6) o agendamento da Activity não tinha ticket próprio nem espera progressiva. A confirmação de áudio real ainda exige reteste físico.",
   "scope": {
     "files_expected": [
       "android/app/src/main/java/io/github/kozeirokodak/eleanor/MainActivity.java",
@@ -16,9 +18,11 @@
       "android/app/src/main/java/io/github/kozeirokodak/eleanor/CapturePolicy.java",
       "android/app/src/main/java/io/github/kozeirokodak/eleanor/SpeechFailure.java",
       "android/app/src/main/java/io/github/kozeirokodak/eleanor/VoiceContinuity.java",
+      "android/app/src/main/java/io/github/kozeirokodak/eleanor/SpeechLabTrial.java",
       "android/app/src/test/java/io/github/kozeirokodak/eleanor/VoiceContinuityTest.java",
       "android/app/src/test/java/io/github/kozeirokodak/eleanor/CapturePolicyTest.java",
       "android/app/src/test/java/io/github/kozeirokodak/eleanor/SystemSpeechTest.java",
+      "android/app/src/test/java/io/github/kozeirokodak/eleanor/SpeechLabTrialTest.java",
       "docs/voice-continuity.md",
       "docs/continuity/events/MTP-ELEANOR-20261214-028.json"
     ],
@@ -30,42 +34,89 @@
   },
   "decisions": [
     "Falhas terminais passam a carregar SpeechFailure; a UI não infere retomada pelo texto.",
-    "Retomada automática usa atraso progressivo, tentativas limitadas e reset após sucesso, desligamento ou comando local.",
-    "Comandos de parada são comparados por tokens normalizados, somente quando a frase inteira é comando, evitando 'parece' e similares.",
-    "O monitor de interrupção passa a preservar PCM anterior ao gatilho para os motores locais; o motor Android é reiniciado e essa limitação será declarada.",
-    "Gravação de tela e interrupção por voz são um conflito explícito: a política informa o modo seguro em vez de falhar silenciosamente.",
+    "Retomada automática usa atraso progressivo, no máximo 5 tentativas, e reset após sucesso, fala concluída, interrupção, troca de motor ou ação manual.",
+    "Comandos de parada são comparados por tokens normalizados, somente quando a frase inteira é comando, evitando 'parece', 'para' e similares.",
+    "O monitor de interrupção preserva 1,2 s de pré-roll e até 8 s de preamble para Vosk/Whisper; o motor Android é reiniciado e a limitação é declarada na UI.",
+    "Gravação de tela e interrupção por voz são um conflito explícito: a política informa o modo seguro e mantém o botão manual.",
+    "O filtro de eco só descarta transcrição com 4+ tokens/20 caracteres contíguos dentro de 6 s do fim da fala ou vinda do preamble; turnos posteriores não são bloqueados.",
     "Nenhum áudio ou transcrição será persistido; diagnósticos guardam apenas rótulos, tempos e estados."
   ],
-  "risks": [
-    "AEC depende do aparelho e do roteamento; sem AEC não haverá promessa de barge-in.",
-    "A prévia de PCM aumenta RAM transitória; o limite será fixado e testado.",
-    "Mudanças em MainActivity exigem compilação Android no CI; o ambiente local pode não reproduzir o aparelho físico.",
-    "Comandos ambíguos em PT/ES serão excluídos para evitar falsos positivos."
+  "implementation": [
+    "Novo VoiceContinuity puro: retry progressivo/anti-loop, comandos locais, conflito de configuração, janela de eco, janela PCM e limite de 5 min do monitor.",
+    "SpeechFailure ampliado e SystemSpeech com mapeamento granular de NO_MATCH, SPEECH_TIMEOUT, rede, ocupado, permissão e idioma.",
+    "MainActivity: ticket de escuta, retomada por SpeechFailure, contadores resetáveis, comandos antes do modelo, conflito visível, pausa explícita e encerramento seguro.",
+    "LocalVoice: foco/atributos de áudio, espera do rabo do TTS, preamble para barge-in, semente Vosk/Whisper, filtro de eco, monitor com AEC/pré-roll, aviso do motor Android e limpeza de buffers."
   ],
   "tests_planned": [
-    "host: VoiceContinuityTest (retomada, limites, anti-loop, comandos, conflitos, tickets)",
+    "host: VoiceContinuityTest (retomada, limites, anti-loop, comandos, conflitos, eco, PCM, monitor)",
     "host: CapturePolicyTest e SystemSpeechTest ampliados",
     "CI: Update/foundation e android-pr no PR draft",
     "físico: pendente de autorização e aparelho; não será alegado sem execução"
   ],
-  "validation": {
-    "automated": "pending",
+  "tests_executed": {
+    "host_junit": {
+      "result": "passed",
+      "suites": [
+        "VoiceContinuityTest (11)",
+        "SpeechLabTrialTest (3)",
+        "CapturePolicyTest (3)",
+        "SpeechCalibrationTest (2)"
+      ],
+      "total": 19,
+      "failures": 0
+    },
+    "host_systemspeech": {
+      "result": "passed",
+      "tests": 3,
+      "failures": 0
+    },
+    "android_gradle_local": {
+      "result": "passed",
+      "environment": "cópia temporária em caminho ASCII; Gradle 8.7; SDK 34; buildTools 35.0.0; scripts nativos excluídos",
+      "compile": "BUILD SUCCESSFUL",
+      "unit_test": "BUILD SUCCESSFUL; 49 suítes, 245 testes, 0 falhas, 0 erros, 1 ignorado",
+      "lint": "BUILD SUCCESSFUL; sem erros; avisos estilísticos preexistentes"
+    },
+    "ci": "pending",
     "physical": "not_run"
   },
+  "validation": {
+    "automated": "host JUnit 19/19; SystemSpeechTest 3/3; Gradle compile/test/lint local com 245 testes e 0 falhas",
+    "physical": "not_run",
+    "ci": "pending",
+    "measurement": "not_run"
+  },
+  "risks": [
+    "AEC depende do aparelho e do roteamento; sem AEC não haverá promessa de barge-in.",
+    "O preamble aumenta a RAM transitória em até ~0,6 MB; o limite é fixo e os buffers são limpos.",
+    "O motor Android/Google não aceita o PCM de pré-roll; o começo da frase pode ser perdido nesse motor.",
+    "O filtro de eco é heurístico e pode descartar uma repetição literal do usuário dentro da janela de 6 s.",
+    "Mudanças em MainActivity exigem compilação Android no CI; o ambiente local não reproduz o aparelho físico."
+  ],
+  "impact_estimate": {
+    "ram": "0,3–0,6 MB transitórios durante barge-in (pré-roll 38 KB + preamble 256 KB + cópia 256 KB)",
+    "cpu": "VAD somente durante TTS e com barge-in ligado; espera progressiva reduz wakeups; limite de 5 min",
+    "battery": "impacto concentrado em respostas longas com barge-in; gravação de tela desliga o monitor",
+    "measured": false
+  },
   "ota": {
-    "status": "not_applicable",
+    "status": "apk_required",
     "version": null,
-    "evidence": []
+    "evidence": [
+      "Alterações em bytecode Java/Android não são entregues pelo OTA modular de conteúdo; não houve deploy, OTA ou bump de versão."
+    ]
   },
   "pending": [
-    "implementar e testar as correções",
-    "executar gradle test e compilação Android no CI",
+    "executar CI foundation e android-pr na PR #60",
     "reteste físico no Motorola Edge 20/Android 14",
+    "medir CPU/RAM/bateria no aparelho",
     "revisão independente do ChatGPT/Codex antes de qualquer integração"
   ],
   "rollback": "Reverter os commits desta branch; main e OTA permanecem intocadas.",
   "evidence": [
-    "https://github.com/KozeiroKodak/Eleanor/tree/experimental/opencode-voice-continuity"
+    "https://github.com/KozeiroKodak/Eleanor/tree/experimental/opencode-voice-continuity",
+    "https://github.com/KozeiroKodak/Eleanor/pull/60",
+    "docs/voice-continuity.md"
   ],
   "visibility": "public_sanitized"
 }
