@@ -4,6 +4,12 @@ IDS=("brain","eyes","vision","voice","knowledge","providers")
 def require(ok,msg):
     if not ok: raise ValueError(msg)
 def keys(x,*k): require(type(x) is dict and set(x)==set(k),"invalid keys: "+str(k))
+def require_keys(x,required,optional=()):
+    require(type(x) is dict,"not a dict")
+    missing=[k for k in required if k not in x]
+    require(not missing,"missing keys: "+str(missing))
+    unexpected=[k for k in x if k not in required and k not in optional]
+    require(not unexpected,"unexpected keys: "+str(unexpected))
 def integer(x,k,lo,hi): require(type(x[k]) is int and lo<=x[k]<=hi,"invalid "+k)
 def number(x,k,lo,hi): require(type(x[k]) in (float,int) and math.isfinite(x[k]) and lo<=x[k]<=hi,"invalid "+k)
 def string(x,k,lo,hi): require(type(x[k]) is str and lo<=len(x[k].encode())<=hi and "\0" not in x[k],"invalid "+k)
@@ -131,11 +137,13 @@ def validate_catalog(c):
                 integer(x,"max_mib",1,210);integer(x,"min_ram_mib",950,2048)
 def validate_providers(p,min_core):
     require(min_core>=37,"providers module needs core 37")
-    keys(p,"schema","version","providers","discovery","routing")
+    require_keys(p,["schema","version","providers","discovery","routing"])
     integer(p,"schema",1,1);integer(p,"version",1,2100000000)
     require(type(p["providers"]) is list,"providers must be list")
     for prov in p["providers"]:
-        keys(prov,"id","name","type","endpoint","authType","authHeader","enabled","priority")
+        require_keys(prov,
+            ["id","name","type","endpoint","authType","authHeader","enabled","priority"],
+            ["modelsEndpoint","defaultModel","metadata"])
         string(prov,"id",1,40);require(re.fullmatch("[a-z][a-z0-9-]{0,39}",prov["id"]),"invalid provider id")
         string(prov,"name",1,80);require(prov["name"].strip(),"empty provider name")
         require(prov["type"] in ("openai-compatible","anthropic-compatible","gemini","custom"),"invalid provider type")
@@ -148,10 +156,10 @@ def validate_providers(p,min_core):
             string(prov,"defaultModel",1,120)
         if "metadata" in prov:
             require(type(prov["metadata"]) is dict,"metadata must be object")
-    integer(prov,"enabled",0,1);integer(prov,"priority",1,1000)
-    d=p["discovery"];keys(d,"enabled","intervalHours","timeoutSeconds","cacheTtlHours")
+        integer(prov,"enabled",0,1);integer(prov,"priority",1,1000)
+    d=p["discovery"];require_keys(d,["enabled","intervalHours","timeoutSeconds","cacheTtlHours"])
     integer(d,"enabled",0,1);integer(d,"intervalHours",1,168);integer(d,"timeoutSeconds",5,60);integer(d,"cacheTtlHours",1,720)
-    r=p["routing"];keys(r,"fallbackOrder","autoSelect","preferFree","maxRetries","timeoutSeconds")
+    r=p["routing"];require_keys(r,["fallbackOrder","autoSelect","preferFree","maxRetries","timeoutSeconds"])
     require(type(r["fallbackOrder"]) is list,"fallbackOrder must be list")
     for pid in r["fallbackOrder"]: string(pid,1,40)
     integer(r,"autoSelect",0,1);integer(r,"preferFree",0,1);integer(r,"maxRetries",0,10);integer(r,"timeoutSeconds",5,300)
