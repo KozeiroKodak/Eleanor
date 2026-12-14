@@ -18,7 +18,8 @@ public final class PluginsActivity extends Activity {
         // Consent and cost warning stay native and cannot be hidden or changed by content.
         label("Pesquisa online é opcional. Consultas públicas serão enviadas aos provedores habilitados. Não compartilhe dados pessoais, credenciais ou conteúdo privado. O Gemini pode gerar custos.",14);
         label(spec.label("plugins_intro","Configure somente os provedores que deseja utilizar."),14);
-        button("IMPORTAR APIS .CSV",()->startActivity(new Intent(this,ApiImportActivity.class)));
+        button("GERENCIADOR UNIVERSAL DE PROVEDORES",()->startActivity(new Intent(this,ProvidersManagerActivity.class)));
+        button("IMPORTAR APIS .CSV (LEGADO)",()->startActivity(new Intent(this,ApiImportActivity.class)));
         toggle("Eleonor online",OnlineMode.KEY,false);
         label("OFF: motores locais, sem geração, pesquisa ou audição online. ON: envia apenas perguntas públicas isoladas ao motor escolhido; sem histórico, memória, áudio ou imagens. Se falhar, usa o motor local. Chaves ficam no servidor.",14);
         button("Motor online: "+OnlineEngine.provider(prefs),()->{
