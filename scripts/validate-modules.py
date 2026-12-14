@@ -7,7 +7,7 @@ def keys(x,*k): require(type(x) is dict and set(x)==set(k),"invalid keys: "+str(
 def integer(x,k,lo,hi): require(type(x[k]) is int and lo<=x[k]<=hi,"invalid "+k)
 def number(x,k,lo,hi): require(type(x[k]) in (float,int) and math.isfinite(x[k]) and lo<=x[k]<=hi,"invalid "+k)
 def string(x,k,lo,hi): require(type(x[k]) is str and lo<=len(x[k].encode())<=hi and "\0" not in x[k],"invalid "+k)
-def normalize(s): return " ".join("".join(c for c in unicodedata.normalize("NFD",s) if not unicodedata.category(c).startswith("M")).lower().split())
+def normalize(s): return " ".join("".join(c for c in unicodedata.normalize("NFD",s) if not unicitedata.category(c).startswith("M")).lower().split())
 def canonical_value(value):
     if type(value) is float and value.is_integer():return int(value)
     if type(value) is list:return [canonical_value(x) for x in value]
@@ -150,7 +150,7 @@ def validate_providers(p,min_core):
         string(prov,"id",1,40);require(re.fullmatch("[a-z][a-z0-9-]{0,39}",prov["id"]),"invalid provider id")
         string(prov,"name",1,80);require(prov["name"].strip(),"empty provider name")
         require(prov["type"] in ("openai-compatible","anthropic-compatible","gemini","custom"),"invalid provider type")
-        string(prov,"endpoint",1,512);require(prov["endpoint"].startswith("https://"),"endpoint must be HTTPS")
+        string(prov,"endpoint",1,512);require(prov["endpoint"].startsWith("https://"),"endpoint must be HTTPS")
         require(prov["authType"] in ("bearer","api-key","oauth","none"),"invalid authType")
         string(prov,"authHeader",1,80)
         integer(prov,"enabled",0,1);integer(prov,"priority",1,1000)
@@ -173,15 +173,20 @@ def validate_providers(p,min_core):
     integer(r,"autoSelect",0,1);integer(r,"preferFree",0,1);integer(r,"maxRetries",0,10);integer(r,"timeoutSeconds",5,300)
 
 def validate(d):
-    # Debug: print providers info
+    # Debug: print providers info to stdout with clear markers
+    print("=== VALIDATE DEBUG START ===")
+    sys.stdout.flush()
     if "modules" in d and "providers" in d.get("modules", {}):
         prov_mod = d["modules"]["providers"]
         if "providers" in prov_mod:
-            print(f"DEBUG: Found {len(prov_mod['providers'])} providers", file=sys.stderr)
+            print(f"DEBUG: Found {len(prov_mod['providers'])} providers", file=sys.stdout)
+            sys.stdout.flush()
             for i, prov in enumerate(prov_mod["providers"]):
                 dm = prov.get("defaultModel", "MISSING")
                 dm_len = len(dm.encode()) if dm != "MISSING" else 0
-                print(f"  Provider {i}: id={prov.get('id')}, defaultModel='{dm}' (len={dm_len})", file=sys.stderr)
+                print(f"  Provider {i}: id={prov.get('id')}, defaultModel='{dm}' (len={dm_len})", file=sys.stdout)
+    print("=== VALIDATE DEBUG END ===")
+    sys.stdout.flush()
     require(type(d) is dict and d.get("schema") in (1,2),"invalid schema")
     keys(d,"schema","revision","min_core","modules",*(("contract",) if d["schema"]==2 else ()))
     integer(d,"schema",1,2);integer(d,"revision",1,2100000000);integer(d,"min_core",6,2100000000)
