@@ -131,7 +131,6 @@ def validate_catalog(c):
                 integer(x,"max_mib",1,210);integer(x,"min_ram_mib",950,2048)
 def validate_providers(p,min_core):
     require(min_core>=37,"providers module needs core 37")
-    # Check required keys for providers module
     required_module_keys = ["schema","version","providers","discovery","routing"]
     for k in required_module_keys:
         if k not in p:
@@ -139,19 +138,15 @@ def validate_providers(p,min_core):
     integer(p,"schema",1,1);integer(p,"version",1,2100000000)
     require(type(p["providers"]) is list,"providers must be list")
     for prov in p["providers"]:
-        # Required keys for each provider
         req = ["id","name","type","endpoint","authType","authHeader","enabled","priority"]
         for k in req:
             if k not in prov:
                 raise ValueError("provider missing key: "+k)
-        # Optional keys
         opt = ["modelsEndpoint","defaultModel","metadata"]
-        # Validate all keys are known
         known = set(["id","name","type","endpoint","authType","authHeader","enabled","priority","modelsEndpoint","defaultModel","metadata"])
         for k in prov:
             if k not in known:
                 raise ValueError("provider unexpected key: "+k)
-        # Validate required fields
         string(prov,"id",1,40);require(re.fullmatch("[a-z][a-z0-9-]{0,39}",prov["id"]),"invalid provider id")
         string(prov,"name",1,80);require(prov["name"].strip(),"empty provider name")
         require(prov["type"] in ("openai-compatible","anthropic-compatible","gemini","custom"),"invalid provider type")
