@@ -7,7 +7,7 @@ const groqResponse=(model:string,content="Uma resposta.")=>Response.json({model,
 const never=async()=>{throw Error("unexpected remote");};
 const run=(provider:string,request:typeof fetch,env:(key:string)=>string|undefined=configured,onInvalid:()=>void=()=>{},onFailure:(failure:OnlineFailure)=>void=()=>{})=>
  onlineAnswer("Escreva um poema","pt-BR",provider,never,read,env,request,Date.now,onInvalid,onFailure);
-const recorder=(respond:(body:any,index:number)=>Response|Promise<Response>) =>{
+const recorder=(respond:(body:any,index:number)=>Response|Promise<Response>)={
  const calls:{url:string,body:any}[]=[];
  const request:typeof fetch=async(url,init)=>{
   const body=JSON.parse(String((init as RequestInit)?.body));
