@@ -133,9 +133,11 @@ def validate_catalog(c):
                 require(x["family"] in ("gemma3","qwen2"),"unsupported family");integer(x,"max_bytes",1000000,1200000000 if x["family"]=="qwen2" else 350000000)
             else:
                 integer(x,"max_mib",1,210);integer(x,"min_ram_mib",950,2048)
-def validate_providers(p,min_core, strict=True):
+def validate_providers(p,min_core, strict=True, revision=None):
     if strict:
-        require(min_core>=37,"providers module needs core 37")
+        providers_intro_revision = 28
+        if revision is not None and revision > providers_intro_revision:
+            require(min_core>=37,"providers module needs core 37")
     required_module_keys = ["schema","version","providers","discovery","routing"]
     for k in required_module_keys:
         if k not in p:
@@ -191,10 +193,13 @@ def validate(d, strict=True):
     keys(m,*IDS,*all_extra)
     if strict:
         if extra_modules: require(d["min_core"]>=13,"extra modules need core 13")
-        # Providers: only enforce min_core >= 37 if min_core >= 37 (original behavior)
-        if "providers" in m and d["min_core"]>=37:
-            require(d["min_core"]>=37,"providers module needs core 37")
-            validate_providers(m["providers"],d["min_core"], strict=True)
+        # Providers module: require min_core >= 37 for new manifests (revision > 28, after providers introduction)
+        # Allow revision 28 (introduction revision) as transition period for legitimate legacy compatibility
+        if "providers" in m:
+            providers_intro_revision = 28
+            if d.get("revision", 0) > providers_intro_revision:
+                require(d["min_core"]>=37,"providers module needs core 37")
+            validate_providers(m["providers"],d["min_core"], strict=True, revision=d.get("revision"))
     else:
         # Upgrade path: validate providers structure but allow min_core < 37
         if "providers" in m:

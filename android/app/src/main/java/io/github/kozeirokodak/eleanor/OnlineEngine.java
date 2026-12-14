@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.util.Log;
 import androidx.annotation.NonNull;
+import java.util.List;
 import java.util.function.BooleanSupplier;
 import org.json.JSONObject;
 
@@ -22,8 +23,14 @@ final class OnlineEngine {
         String provider=provider(p);
         BooleanSupplier cancelled=()->stop.getAsBoolean()||!enabled(p)||!provider.equals(provider(p));
 
-        // Get credentials for the selected provider
-        final JSONObject body = buildRequestBody(c, provider, q, language);
+        // Validate provider against UniversalProviderManager (dynamic selection)
+        String validatedProvider = validateProvider(c, p, provider);
+        if (!validatedProvider.equals(provider)) {
+            provider = validatedProvider;
+        }
+
+        // Get credentials and selected model for the selected provider
+        final JSONObject body = buildRequestBody(c, provider, q, language, p);
 
         OnlineResearch.Result parsed=OnlineMode.attempt(()->enabled(p),()->SupabaseSession.present(p)&&OnlineResearch.network(c,p),cancelled,()->
             parse(SupabaseSession.call(p,body,cancelled)));
@@ -37,14 +44,38 @@ final class OnlineEngine {
         return new OnlineResearch.Result(provider+" ("+model+") — online, não verificado",text,"","",true);
     }
 
-    @NonNull
-    private static JSONObject buildRequestBody(Context c, String provider, String q, String language) {
+    /** Validates provider against UniversalProviderManager, falls back to "auto" if invalid */
+    private static String validateProvider(Context c, SharedPreferences p, String provider) {
+        if ("auto".equals(provider)) return "auto";
         try {
+            UniversalProviderManager mgr = new UniversalProviderManager(c);
+            List<UniversalProviderManager.ProviderConfig> providers = mgr.getAllProviders();
+            for (UniversalProviderManager.ProviderConfig pc : providers) {
+                if (pc.id.equals(provider) && pc.enabled) {
+                    return provider;
+                }
+            }
+        } catch (Exception e) {
+            // Fall back to legacy behavior
+        }
+        return "auto";
+    }
+
+    @NonNull
+    private static JSONObject buildRequestBody(Context c, String provider, String q, String language, SharedPreferences p) {
+        try {
+            // Get selected model for this provider
+            String selectedModel = p.getString("eleonor.model." + provider, "");
+
             JSONObject b = new JSONObject()
                 .put("mode", "online")
                 .put("provider", provider)
                 .put("query", q)
                 .put("language", LanguagePolicy.orDefault(language));
+
+            if (!selectedModel.isEmpty()) {
+                b.put("model", selectedModel);
+            }
 
             // Add credentials for universal providers
             UniversalProviderManager mgr = new UniversalProviderManager(c);
@@ -66,13 +97,17 @@ final class OnlineEngine {
             // Ignore credential/JSON errors, fall back to env vars
             Log.w("OnlineEngine", "Failed to build request body for " + provider, e);
             try {
-                return new JSONObject()
+                JSONObject b = new JSONObject()
                     .put("mode", "online")
                     .put("provider", provider)
                     .put("query", q)
                     .put("language", LanguagePolicy.orDefault(language));
+                String selectedModel = p.getString("eleonor.model." + provider, "");
+                if (!selectedModel.isEmpty()) {
+                    b.put("model", selectedModel);
+                }
+                return b;
             } catch (org.json.JSONException je) {
-                // Should not happen, but if it does, create minimal body
                 Log.e("OnlineEngine", "Failed to create fallback body", je);
                 return new JSONObject();
             }

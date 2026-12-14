@@ -34,7 +34,7 @@ final class OnlineMode {
         return code==null||code.isEmpty()?"motivo não classificado.":code;
     }
     static String provider(String value){return Arrays.asList(PROVIDERS).contains(value)?value:"auto";}
-    static <T> T attempt(BooleanSupplier enabled,BooleanSupplier ready,BooleanSupplier cancelled,Callable<T> remote){
+    static <T> T attempt(BooleanSupplier enabled,BooleanSupplier ready,BooleanSupplier cancelled,java.util.concurrent.Callable<T> remote){
         if(cancelled.getAsBoolean()){lastError=CANCELLED;return null;}
         if(!enabled.getAsBoolean()){lastError=DISABLED;return null;}
         try{
