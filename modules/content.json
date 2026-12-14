@@ -175,6 +175,191 @@
       ],
       "version": 3
     },
+    "providers": {
+      "discovery": {
+        "cacheTtlHours": 168,
+        "enabled": true,
+        "intervalHours": 24,
+        "timeoutSeconds": 15
+      },
+      "providers": [
+        {
+          "authHeader": "Authorization",
+          "authType": "bearer",
+          "defaultModel": "openrouter/free",
+          "enabled": true,
+          "endpoint": "https://openrouter.ai/api/v1/chat/completions",
+          "id": "openrouter",
+          "metadata": {
+            "method": "POST",
+            "responsePath": "choices.0.message.content"
+          },
+          "modelsEndpoint": "https://openrouter.ai/api/v1/models",
+          "name": "OpenRouter",
+          "priority": 100,
+          "type": "openai-compatible"
+        },
+        {
+          "authHeader": "Authorization",
+          "authType": "bearer",
+          "defaultModel": "openai/gpt-oss-20b",
+          "enabled": true,
+          "endpoint": "https://api.groq.com/openai/v1/chat/completions",
+          "id": "groq",
+          "metadata": {
+            "method": "POST",
+            "responsePath": "choices.0.message.content"
+          },
+          "modelsEndpoint": "https://api.groq.com/openai/v1/models",
+          "name": "Groq",
+          "priority": 90,
+          "type": "openai-compatible"
+        },
+        {
+          "authHeader": "x-goog-api-key",
+          "authType": "api-key",
+          "defaultModel": "gemini-1.5-flash",
+          "enabled": true,
+          "endpoint": "https://generativelanguage.googleapis.com/v1beta/models",
+          "id": "gemini",
+          "name": "Google Gemini",
+          "priority": 80,
+          "type": "gemini"
+        },
+        {
+          "authHeader": "Authorization",
+          "authType": "bearer",
+          "enabled": true,
+          "endpoint": "https://integrate.api.nvidia.com/v1/chat/completions",
+          "id": "nim",
+          "metadata": {
+            "method": "POST",
+            "responsePath": "choices.0.message.content"
+          },
+          "modelsEndpoint": "https://integrate.api.nvidia.com/v1/models",
+          "name": "NVIDIA NIM",
+          "priority": 70,
+          "type": "openai-compatible"
+        },
+        {
+          "authHeader": "Authorization",
+          "authType": "bearer",
+          "enabled": true,
+          "endpoint": "https://api.mistral.ai/v1/chat/completions",
+          "id": "mistral",
+          "metadata": {
+            "method": "POST",
+            "responsePath": "choices.0.message.content"
+          },
+          "modelsEndpoint": "https://api.mistral.ai/v1/models",
+          "name": "Mistral",
+          "priority": 60,
+          "type": "openai-compatible"
+        },
+        {
+          "authHeader": "Authorization",
+          "authType": "bearer",
+          "enabled": true,
+          "endpoint": "https://api.sambanova.ai/v1/chat/completions",
+          "id": "sambanova",
+          "metadata": {
+            "method": "POST",
+            "responsePath": "choices.0.message.content"
+          },
+          "modelsEndpoint": "https://api.sambanova.ai/v1/models",
+          "name": "SambaNova",
+          "priority": 50,
+          "type": "openai-compatible"
+        },
+        {
+          "authHeader": "Authorization",
+          "authType": "bearer",
+          "enabled": true,
+          "endpoint": "https://api.z.ai/v1/chat/completions",
+          "id": "z.ai",
+          "metadata": {
+            "method": "POST",
+            "responsePath": "choices.0.message.content"
+          },
+          "modelsEndpoint": "https://api.z.ai/v1/models",
+          "name": "Z.AI",
+          "priority": 40,
+          "type": "openai-compatible"
+        },
+        {
+          "authHeader": "Authorization",
+          "authType": "bearer",
+          "enabled": true,
+          "endpoint": "https://api.cerebras.ai/v1/chat/completions",
+          "id": "cerebras",
+          "metadata": {
+            "method": "POST",
+            "responsePath": "choices.0.message.content"
+          },
+          "modelsEndpoint": "https://api.cerebras.ai/v1/models",
+          "name": "Cerebras",
+          "priority": 30,
+          "type": "openai-compatible"
+        },
+        {
+          "authHeader": "Authorization",
+          "authType": "bearer",
+          "enabled": true,
+          "endpoint": "https://api.openai.com/v1/chat/completions",
+          "id": "openai",
+          "metadata": {
+            "method": "POST",
+            "responsePath": "choices.0.message.content"
+          },
+          "modelsEndpoint": "https://api.openai.com/v1/models",
+          "name": "OpenAI",
+          "priority": 20,
+          "type": "openai-compatible"
+        },
+        {
+          "authHeader": "x-api-key",
+          "authType": "bearer",
+          "enabled": true,
+          "endpoint": "https://api.anthropic.com/v1/messages",
+          "id": "anthropic",
+          "metadata": {
+            "method": "POST",
+            "responsePath": "content.0.text"
+          },
+          "modelsEndpoint": "https://api.anthropic.com/v1/models",
+          "name": "Anthropic",
+          "priority": 10,
+          "type": "anthropic-compatible"
+        },
+        {
+          "authHeader": "Authorization",
+          "authType": "bearer",
+          "enabled": true,
+          "endpoint": "https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run",
+          "id": "cloudflare",
+          "metadata": {
+            "method": "POST",
+            "responsePath": "result.response"
+          },
+          "name": "Cloudflare Workers AI",
+          "priority": 5,
+          "type": "openai-compatible"
+        }
+      ],
+      "routing": {
+        "autoSelect": true,
+        "fallbackOrder": [
+          "openrouter",
+          "groq",
+          "gemini"
+        ],
+        "maxRetries": 3,
+        "preferFree": true,
+        "timeoutSeconds": 30
+      },
+      "schema": 1,
+      "version": 1
+    },
     "runtime": {
       "batch_max": 256,
       "batch_threads_max": 6,
@@ -413,6 +598,6 @@
       "whisper_vad_dbfs": -43
     }
   },
-  "revision": 27,
+  "revision": 28,
   "schema": 1
 }
