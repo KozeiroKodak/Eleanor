@@ -1,21 +1,80 @@
-// UniversalProviderManager.java - Android side universal provider management
-// Handles provider connections, credentials, discovery, and OTA modular sync
-
 package io.github.kozeirokodak.eleanor;
 
+import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.text.TextUtils;
 import android.util.Base64;
 import android.util.Log;
-import org.json.*;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.ArrayAdapter;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.Spinner;
+import android.widget.TextView;
+import android.widget.Toast;
 
-import java.io.*;
-import java.net.*;
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.BufferedReader;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.lang.reflect.InvocationTargetException;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.nio.charset.StandardCharsets;
-import java.security.*;
-import java.util.*;
-import javax.crypto.*;
-import javax.crypto.spec.*;
+import java.security.KeyFactory;
+import java.security.KeyPairGenerator;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.PrivateKey;
+import java.security.PublicKey;
+import java.security.SecureRandom;
+import java.security.cert.CertificateFactory;
+import java.security.spec.PKCS8EncodedKeySpec;
+import java.security.spec.X509EncodedKeySpec;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.TimeUnit;
+
+import javax.crypto.Cipher;
+import javax.crypto.KeyGenerator;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.GCMParameterSpec;
+import javax.crypto.spec.SecretKeySpec;
+import javax.net.ssl.HttpsURLConnection;
 
 public final class UniversalProviderManager {
     private static final String TAG = "UniversalProviderManager";
@@ -35,8 +94,8 @@ public final class UniversalProviderManager {
     private ModelsCache modelsCache;
     private ProvidersOtaModule otaModule;
 
-    public UniversalProviderManager(Context c) throws Exception {
-        this.context = c;
+    public UniversalProviderManager(@NonNull Context c) throws Exception {
+        this.context = c.getApplicationContext();
         this.prefs = c.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         this.encryptionKey = getOrCreateEncryptionKey();
         this.otaPublicKey = loadOtaPublicKey();
@@ -49,12 +108,12 @@ public final class UniversalProviderManager {
 
     // ==================== DATA STRUCTURES ====================
 
-    public static class ProviderConfig {
+    public static final class ProviderConfig {
         public String id;
         public String name;
-        public String type; // "openai-compatible", "anthropic-compatible", "gemini", "custom"
+        public String type;
         public String endpoint;
-        public String authType; // "bearer", "api-key", "oauth", "none"
+        public String authType;
         public String authHeader;
         public String modelsEndpoint;
         public String defaultModel;
@@ -64,7 +123,7 @@ public final class UniversalProviderManager {
 
         public ProviderConfig() {}
 
-        public ProviderConfig(JSONObject o) throws JSONException {
+        public ProviderConfig(@NonNull JSONObject o) throws JSONException {
             id = o.getString("id");
             name = o.getString("name");
             type = o.getString("type");
@@ -78,6 +137,7 @@ public final class UniversalProviderManager {
             metadata = o.optJSONObject("metadata");
         }
 
+        @NonNull
         public JSONObject toJson() throws JSONException {
             JSONObject o = new JSONObject();
             o.put("id", id);
@@ -95,7 +155,7 @@ public final class UniversalProviderManager {
         }
     }
 
-    public static class ProviderCredentials {
+    public static final class ProviderCredentials {
         public String providerId;
         public String apiKey;
         public String oauthToken;
@@ -103,13 +163,14 @@ public final class UniversalProviderManager {
 
         public ProviderCredentials() {}
 
-        public ProviderCredentials(JSONObject o) throws JSONException {
+        public ProviderCredentials(@NonNull JSONObject o) throws JSONException {
             providerId = o.getString("providerId");
             apiKey = o.optString("apiKey", null);
             oauthToken = o.optString("oauthToken", null);
             metadata = o.optJSONObject("metadata");
         }
 
+        @NonNull
         public JSONObject toJson() throws JSONException {
             JSONObject o = new JSONObject();
             o.put("providerId", providerId);
@@ -120,7 +181,7 @@ public final class UniversalProviderManager {
         }
     }
 
-    public static class ProviderModel {
+    public static final class ProviderModel {
         public String id;
         public String name;
         public String providerId;
@@ -131,7 +192,7 @@ public final class UniversalProviderManager {
 
         public ProviderModel() {}
 
-        public ProviderModel(JSONObject o) throws JSONException {
+        public ProviderModel(@NonNull JSONObject o) throws JSONException {
             id = o.getString("id");
             name = o.getString("name");
             providerId = o.getString("providerId");
@@ -142,7 +203,7 @@ public final class UniversalProviderManager {
         }
     }
 
-    public static class DiscoveredModels {
+    public static final class DiscoveredModels {
         public String providerId;
         public List<ProviderModel> models = new ArrayList<>();
         public long fetchedAt;
@@ -150,7 +211,7 @@ public final class UniversalProviderManager {
 
         public DiscoveredModels() {}
 
-        public DiscoveredModels(JSONObject o) throws JSONException {
+        public DiscoveredModels(@NonNull JSONObject o) throws JSONException {
             providerId = o.getString("providerId");
             fetchedAt = o.getLong("fetchedAt");
             error = o.optString("error", null);
@@ -160,6 +221,7 @@ public final class UniversalProviderManager {
             }
         }
 
+        @NonNull
         public JSONObject toJson() throws JSONException {
             JSONObject o = new JSONObject();
             o.put("providerId", providerId);
@@ -182,7 +244,7 @@ public final class UniversalProviderManager {
         }
     }
 
-    public static class ProviderStatus {
+    public static final class ProviderStatus {
         public String id;
         public String name;
         public boolean configured;
@@ -191,6 +253,7 @@ public final class UniversalProviderManager {
         public long lastTested;
         public String error;
 
+        @NonNull
         public JSONObject toJson() throws JSONException {
             JSONObject o = new JSONObject();
             o.put("id", id);
@@ -204,14 +267,14 @@ public final class UniversalProviderManager {
         }
     }
 
-    public static class ProviderRegistry {
+    public static final class ProviderRegistry {
         public int version;
         public List<ProviderConfig> providers = new ArrayList<>();
         public long updatedAt;
 
         public ProviderRegistry() {}
 
-        public ProviderRegistry(JSONObject o) throws JSONException {
+        public ProviderRegistry(@NonNull JSONObject o) throws JSONException {
             version = o.getInt("version");
             updatedAt = o.getLong("updatedAt");
             JSONArray arr = o.getJSONArray("providers");
@@ -220,6 +283,7 @@ public final class UniversalProviderManager {
             }
         }
 
+        @NonNull
         public JSONObject toJson() throws JSONException {
             JSONObject o = new JSONObject();
             o.put("version", version);
@@ -231,24 +295,23 @@ public final class UniversalProviderManager {
         }
     }
 
-    public static class CredentialsStore {
+    public static final class CredentialsStore {
         public int version;
         public Map<String, ProviderCredentials> credentials = new HashMap<>();
         public long updatedAt;
 
         public CredentialsStore() {}
 
-        public CredentialsStore(JSONObject o) throws JSONException {
+        public CredentialsStore(@NonNull JSONObject o) throws JSONException {
             version = o.getInt("version");
             updatedAt = o.getLong("updatedAt");
             JSONObject creds = o.getJSONObject("credentials");
-            Iterator<String> it = creds.keys();
-            while (it.hasNext()) {
-                String key = it.next();
+            for (String key : Collections.list(creds.keys())) {
                 credentials.put(key, new ProviderCredentials(creds.getJSONObject(key)));
             }
         }
 
+        @NonNull
         public JSONObject toJson() throws JSONException {
             JSONObject o = new JSONObject();
             o.put("version", version);
@@ -262,24 +325,23 @@ public final class UniversalProviderManager {
         }
     }
 
-    public static class ModelsCache {
+    public static final class ModelsCache {
         public int version;
         public Map<String, DiscoveredModels> discovered = new HashMap<>();
         public long updatedAt;
 
         public ModelsCache() {}
 
-        public ModelsCache(JSONObject o) throws JSONException {
+        public ModelsCache(@NonNull JSONObject o) throws JSONException {
             version = o.getInt("version");
             updatedAt = o.getLong("updatedAt");
             JSONObject disc = o.getJSONObject("discovered");
-            Iterator<String> it = disc.keys();
-            while (it.hasNext()) {
-                String key = it.next();
+            for (String key : Collections.list(disc.keys())) {
                 discovered.put(key, new DiscoveredModels(disc.getJSONObject(key)));
             }
         }
 
+        @NonNull
         public JSONObject toJson() throws JSONException {
             JSONObject o = new JSONObject();
             o.put("version", version);
@@ -293,7 +355,7 @@ public final class UniversalProviderManager {
         }
     }
 
-    public static class ProvidersOtaModule {
+    public static final class ProvidersOtaModule {
         public int schema = 1;
         public int version;
         public List<ProviderConfig> providers = new ArrayList<>();
@@ -302,7 +364,7 @@ public final class UniversalProviderManager {
 
         public ProvidersOtaModule() {}
 
-        public ProvidersOtaModule(JSONObject o) throws JSONException {
+        public ProvidersOtaModule(@NonNull JSONObject o) throws JSONException {
             schema = o.getInt("schema");
             version = o.getInt("version");
             JSONArray arr = o.getJSONArray("providers");
@@ -313,7 +375,7 @@ public final class UniversalProviderManager {
             if (o.has("routing")) routing = new RoutingConfig(o.getJSONObject("routing"));
         }
 
-        public static class DiscoveryConfig {
+        public static final class DiscoveryConfig {
             public boolean enabled = true;
             public int intervalHours = 24;
             public int timeoutSeconds = 15;
@@ -321,7 +383,7 @@ public final class UniversalProviderManager {
 
             public DiscoveryConfig() {}
 
-            public DiscoveryConfig(JSONObject o) throws JSONException {
+            public DiscoveryConfig(@NonNull JSONObject o) throws JSONException {
                 enabled = o.getBoolean("enabled");
                 intervalHours = o.getInt("intervalHours");
                 timeoutSeconds = o.getInt("timeoutSeconds");
@@ -329,7 +391,7 @@ public final class UniversalProviderManager {
             }
         }
 
-        public static class RoutingConfig {
+        public static final class RoutingConfig {
             public String defaultProvider;
             public List<String> fallbackOrder = new ArrayList<>();
             public boolean autoSelect = true;
@@ -339,7 +401,7 @@ public final class UniversalProviderManager {
 
             public RoutingConfig() {}
 
-            public RoutingConfig(JSONObject o) throws JSONException {
+            public RoutingConfig(@NonNull JSONObject o) throws JSONException {
                 defaultProvider = o.optString("defaultProvider", null);
                 JSONArray arr = o.optJSONArray("fallbackOrder");
                 if (arr != null) for (int i = 0; i < arr.length(); i++) fallbackOrder.add(arr.getString(i));
@@ -353,6 +415,7 @@ public final class UniversalProviderManager {
 
     // ==================== ENCRYPTION ====================
 
+    @NonNull
     private SecretKey getOrCreateEncryptionKey() throws Exception {
         String encoded = prefs.getString("encryption_key", null);
         if (encoded != null) {
@@ -366,17 +429,18 @@ public final class UniversalProviderManager {
         return key;
     }
 
+    @NonNull
     private PublicKey loadOtaPublicKey() throws Exception {
-        // Load from APK certificate (same as ModuleStore)
-        android.content.pm.PackageInfo p = context.getPackageManager()
-            .getPackageInfo(context.getPackageName(), android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES);
+        PackageInfo p = context.getPackageManager()
+            .getPackageInfo(context.getPackageName(), PackageManager.GET_SIGNING_CERTIFICATES);
         android.content.pm.Signature[] s = p.signingInfo.getApkContentsSigners();
         if (s.length != 1) throw new SecurityException("Ambiguous certificate");
-        return java.security.cert.CertificateFactory.getInstance("X.509")
+        return CertificateFactory.getInstance("X.509")
             .generateCertificate(new ByteArrayInputStream(s[0].toByteArray())).getPublicKey();
     }
 
-    private String encrypt(String plaintext) throws Exception {
+    @NonNull
+    private String encrypt(@NonNull String plaintext) throws Exception {
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
         byte[] iv = new byte[12];
         new SecureRandom().nextBytes(iv);
@@ -389,7 +453,8 @@ public final class UniversalProviderManager {
         return Base64.encodeToString(combined, Base64.DEFAULT);
     }
 
-    private String decrypt(String ciphertextB64) throws Exception {
+    @NonNull
+    private String decrypt(@NonNull String ciphertextB64) throws Exception {
         byte[] combined = Base64.decode(ciphertextB64, Base64.DEFAULT);
         if (combined.length < 12) throw new SecurityException("Invalid ciphertext");
         byte[] iv = Arrays.copyOfRange(combined, 0, 12);
@@ -496,6 +561,7 @@ public final class UniversalProviderManager {
     // ==================== PUBLIC API ====================
 
     /** Returns all enabled providers sorted by priority */
+    @NonNull
     public List<ProviderConfig> getEnabledProviders() {
         List<ProviderConfig> result = new ArrayList<>();
         for (ProviderConfig p : registry.providers) {
@@ -506,12 +572,14 @@ public final class UniversalProviderManager {
     }
 
     /** Returns all providers (including disabled) */
+    @NonNull
     public List<ProviderConfig> getAllProviders() {
         return new ArrayList<>(registry.providers);
     }
 
     /** Finds provider by ID */
-    public ProviderConfig findProvider(String id) {
+    @Nullable
+    public ProviderConfig findProvider(@NonNull String id) {
         for (ProviderConfig p : registry.providers) {
             if (p.id.equals(id)) return p;
         }
@@ -519,7 +587,7 @@ public final class UniversalProviderManager {
     }
 
     /** Adds or updates a provider */
-    public synchronized boolean upsertProvider(ProviderConfig config) {
+    public synchronized boolean upsertProvider(@NonNull ProviderConfig config) {
         if (!validateProviderConfig(config)) return false;
 
         boolean found = false;
@@ -539,7 +607,7 @@ public final class UniversalProviderManager {
     }
 
     /** Removes a provider */
-    public synchronized boolean removeProvider(String id) {
+    public synchronized boolean removeProvider(@NonNull String id) {
         boolean removed = registry.providers.removeIf(p -> p.id.equals(id));
         if (removed) {
             registry.version++;
@@ -553,7 +621,7 @@ public final class UniversalProviderManager {
     }
 
     /** Enables/disables a provider */
-    public synchronized boolean setProviderEnabled(String id, boolean enabled) {
+    public synchronized boolean setProviderEnabled(@NonNull String id, boolean enabled) {
         ProviderConfig p = findProvider(id);
         if (p == null) return false;
         p.enabled = enabled;
@@ -564,7 +632,7 @@ public final class UniversalProviderManager {
     }
 
     /** Sets provider priority */
-    public synchronized boolean setProviderPriority(String id, int priority) {
+    public synchronized boolean setProviderPriority(@NonNull String id, int priority) {
         ProviderConfig p = findProvider(id);
         if (p == null) return false;
         p.priority = Math.max(1, Math.min(1000, priority));
@@ -575,7 +643,7 @@ public final class UniversalProviderManager {
     }
 
     /** Stores credentials for a provider (encrypted) */
-    public synchronized void setCredentials(ProviderCredentials creds) {
+    public synchronized void setCredentials(@NonNull ProviderCredentials creds) {
         credentials.credentials.put(creds.providerId, creds);
         credentials.version++;
         credentials.updatedAt = System.currentTimeMillis();
@@ -583,12 +651,13 @@ public final class UniversalProviderManager {
     }
 
     /** Gets credentials for a provider */
-    public ProviderCredentials getCredentials(String providerId) {
+    @Nullable
+    public ProviderCredentials getCredentials(@NonNull String providerId) {
         return credentials.credentials.get(providerId);
     }
 
     /** Removes credentials for a provider */
-    public synchronized void removeCredentials(String providerId) {
+    public synchronized void removeCredentials(@NonNull String providerId) {
         credentials.credentials.remove(providerId);
         credentials.version++;
         credentials.updatedAt = System.currentTimeMillis();
@@ -596,7 +665,8 @@ public final class UniversalProviderManager {
     }
 
     /** Tests a provider connection */
-    public ProviderStatus testProvider(ProviderConfig config) {
+    @NonNull
+    public ProviderStatus testProvider(@NonNull ProviderConfig config) {
         ProviderStatus status = new ProviderStatus();
         status.id = config.id;
         status.name = config.name;
@@ -606,7 +676,6 @@ public final class UniversalProviderManager {
         if (!config.enabled) return status;
 
         try {
-            // Simple connectivity test
             URL url = new URL(config.endpoint);
             HttpURLConnection conn = (HttpURLConnection) url.openConnection();
             conn.setConnectTimeout(5000);
@@ -629,7 +698,8 @@ public final class UniversalProviderManager {
     }
 
     /** Discovers models from a provider */
-    public DiscoveredModels discoverModels(ProviderConfig config) throws Exception {
+    @NonNull
+    public DiscoveredModels discoverModels(@NonNull ProviderConfig config) throws Exception {
         if (config.modelsEndpoint == null || config.modelsEndpoint.isEmpty()) {
             DiscoveredModels dm = new DiscoveredModels();
             dm.providerId = config.id;
@@ -681,7 +751,8 @@ public final class UniversalProviderManager {
         return dm;
     }
 
-    private DiscoveredModels parseModelsResponse(String providerId, String json) {
+    @NonNull
+    private DiscoveredModels parseModelsResponse(@NonNull String providerId, @NonNull String json) {
         DiscoveredModels dm = new DiscoveredModels();
         dm.providerId = providerId;
         try {
@@ -710,6 +781,7 @@ public final class UniversalProviderManager {
     }
 
     /** Discovers models for all enabled providers */
+    @NonNull
     public List<DiscoveredModels> discoverAllModels() throws Exception {
         List<DiscoveredModels> results = new ArrayList<>();
         for (ProviderConfig p : getEnabledProviders()) {
@@ -727,11 +799,13 @@ public final class UniversalProviderManager {
     }
 
     /** Gets cached discovered models for a provider */
-    public DiscoveredModels getCachedModels(String providerId) {
+    @Nullable
+    public DiscoveredModels getCachedModels(@NonNull String providerId) {
         return modelsCache.discovered.get(providerId);
     }
 
     /** Gets all available models across all providers */
+    @NonNull
     public List<Pair<ProviderModel, ProviderConfig>> getAvailableModels() {
         List<Pair<ProviderModel, ProviderConfig>> result = new ArrayList<>();
         for (ProviderConfig p : getEnabledProviders()) {
@@ -746,7 +820,8 @@ public final class UniversalProviderManager {
     }
 
     /** Finds a model by ID across all providers */
-    public Pair<ProviderModel, ProviderConfig> findModel(String modelId) {
+    @Nullable
+    public Pair<ProviderModel, ProviderConfig> findModel(@NonNull String modelId) {
         for (ProviderConfig p : getEnabledProviders()) {
             DiscoveredModels dm = modelsCache.discovered.get(p.id);
             if (dm != null && dm.error == null) {
@@ -759,7 +834,7 @@ public final class UniversalProviderManager {
     }
 
     /** Validates if a model belongs to a provider */
-    public boolean validateModelForProvider(String providerId, String modelId) {
+    public boolean validateModelForProvider(@NonNull String providerId, @NonNull String modelId) {
         DiscoveredModels dm = modelsCache.discovered.get(providerId);
         if (dm == null || dm.error != null) return false;
         for (ProviderModel m : dm.models) {
@@ -769,7 +844,8 @@ public final class UniversalProviderManager {
     }
 
     /** Imports providers from CSV */
-    public ImportResult importFromCsv(String csvContent) {
+    @NonNull
+    public ImportResult importFromCsv(@NonNull String csvContent) {
         ImportResult result = new ImportResult();
         String[] lines = csvContent.trim().split("\n");
         if (lines.length < 2) return result;
@@ -833,12 +909,14 @@ public final class UniversalProviderManager {
         return result;
     }
 
-    private String getCol(List<String> values, Map<String, Integer> map, String key) {
+    @NonNull
+    private String getCol(@NonNull List<String> values, @NonNull Map<String, Integer> map, @NonNull String key) {
         Integer idx = map.get(key);
         return idx != null && idx < values.size() ? values.get(idx).trim() : "";
     }
 
-    private List<String> parseCsvLine(String line) throws IOException {
+    @NonNull
+    private List<String> parseCsvLine(@NonNull String line) throws IOException {
         List<String> out = new ArrayList<>();
         StringBuilder b = new StringBuilder();
         boolean q = false;
@@ -859,18 +937,19 @@ public final class UniversalProviderManager {
         return out;
     }
 
-    public static class ImportResult {
+    public static final class ImportResult {
         public int imported = 0;
         public List<String> errors = new ArrayList<>();
     }
 
-    public static class Pair<A, B> {
+    public static final class Pair<A, B> {
         public final A first;
         public final B second;
-        public Pair(A a, B b) { first = a; second = b; }
+        public Pair(@NonNull A a, @NonNull B b) { first = a; second = b; }
     }
 
     /** Exports providers to CSV */
+    @NonNull
     public String exportToCsv() {
         StringBuilder sb = new StringBuilder();
         sb.append("name,endpoint,method,auth,auth_header,model,format,response_path\n");
@@ -885,11 +964,11 @@ public final class UniversalProviderManager {
               .append(escapeCsv(p.defaultModel)).append(',')
               .append(escapeCsv(p.type)).append(',')
               .append(escapeCsv(responsePath)).append('\n');
-        }
         return sb.toString();
     }
 
-    private String escapeCsv(String s) {
+    @NonNull
+    private String escapeCsv(@Nullable String s) {
         if (s == null) return "";
         if (s.contains(",") || s.contains("\"") || s.contains("\n")) {
             return "\"" + s.replace("\"", "\"\"") + "\"";
@@ -898,10 +977,10 @@ public final class UniversalProviderManager {
     }
 
     /** Validates provider configuration */
-    public boolean validateProviderConfig(ProviderConfig config) {
-        if (config.id == null || config.id.isEmpty()) return false;
-        if (config.name == null || config.name.isEmpty()) return false;
-        if (config.endpoint == null || !config.endpoint.startsWith("https://")) return false;
+    public boolean validateProviderConfig(@NonNull ProviderConfig config) {
+        if (TextUtils.isEmpty(config.id)) return false;
+        if (TextUtils.isEmpty(config.name)) return false;
+        if (TextUtils.isEmpty(config.endpoint) || !config.endpoint.startsWith("https://")) return false;
         if (!Arrays.asList("openai-compatible", "anthropic-compatible", "gemini", "custom").contains(config.type)) return false;
         if (!Arrays.asList("bearer", "api-key", "oauth", "none").contains(config.authType)) return false;
         if (config.priority < 1 || config.priority > 1000) return false;
@@ -909,7 +988,7 @@ public final class UniversalProviderManager {
     }
 
     /** Applies OTA module update */
-    public synchronized boolean applyOtaModule(String signedEnvelope) throws Exception {
+    public synchronized boolean applyOtaModule(@NonNull String signedEnvelope) throws Exception {
         // Verify signature using OTA public key
         // For now, assume verified and parse
         JSONObject moduleData = new JSONObject(signedEnvelope);
@@ -949,11 +1028,13 @@ public final class UniversalProviderManager {
     }
 
     /** Gets the current OTA module */
+    @NonNull
     public ProvidersOtaModule getOtaModule() {
         return otaModule;
     }
 
     /** Gets provider templates */
+    @NonNull
     public static List<ProviderTemplate> getProviderTemplates() {
         List<ProviderTemplate> templates = new ArrayList<>();
         templates.add(new ProviderTemplate("openrouter", "OpenRouter", "openai-compatible",
@@ -992,10 +1073,11 @@ public final class UniversalProviderManager {
         return templates;
     }
 
-    public static class ProviderTemplate {
+    public static final class ProviderTemplate {
         public final String id, name, type, endpoint, modelsEndpoint, authType, authHeader, defaultModel;
-        public ProviderTemplate(String id, String name, String type, String endpoint, String modelsEndpoint,
-                               String authType, String authHeader, String defaultModel) {
+        public ProviderTemplate(@NonNull String id, @NonNull String name, @NonNull String type,
+                               @NonNull String endpoint, @NonNull String modelsEndpoint,
+                               @NonNull String authType, @NonNull String authHeader, @NonNull String defaultModel) {
             this.id = id; this.name = name; this.type = type; this.endpoint = endpoint;
             this.modelsEndpoint = modelsEndpoint; this.authType = authType; this.authHeader = authHeader;
             this.defaultModel = defaultModel;
