@@ -1,6 +1,6 @@
 import json, sys, re, math, unicodedata, hashlib
 from pathlib import Path
-IDS=("brain","eyes","vision","voice","knowledge")
+IDS=("brain","eyes","vision","voice","knowledge","providers")
 def require(ok,msg):
     if not ok: raise ValueError(msg)
 def keys(x,*k): require(type(x) is dict and set(x)==set(k),"invalid keys: "+str(k))
@@ -129,15 +129,45 @@ def validate_catalog(c):
                 require(x["family"] in ("gemma3","qwen2"),"unsupported family");integer(x,"max_bytes",1000000,1200000000 if x["family"]=="qwen2" else 350000000)
             else:
                 integer(x,"max_mib",1,210);integer(x,"min_ram_mib",950,2048)
+def validate_providers(p,min_core):
+    require(min_core>=37,"providers module needs core 37")
+    keys(p,"schema","version","providers","discovery","routing")
+    integer(p,"schema",1,1);integer(p,"version",1,2100000000)
+    require(type(p["providers"]) is list,"providers must be list")
+    for prov in p["providers"]:
+        keys(prov,"id","name","type","endpoint","authType","authHeader","enabled","priority")
+        string(prov,"id",1,40);require(re.fullmatch("[a-z][a-z0-9-]{0,39}",prov["id"]),"invalid provider id")
+        string(prov,"name",1,80);require(prov["name"].strip(),"empty provider name")
+        require(prov["type"] in ("openai-compatible","anthropic-compatible","gemini","custom"),"invalid provider type")
+        string(prov,"endpoint",1,512);require(prov["endpoint"].startswith("https://"),"endpoint must be HTTPS")
+        require(prov["authType"] in ("bearer","api-key","oauth","none"),"invalid authType")
+        string(prov,"authHeader",1,80)
+        if "modelsEndpoint" in prov:
+            string(prov,"modelsEndpoint",1,512);require(prov["modelsEndpoint"].startswith("https://"),"modelsEndpoint must be HTTPS")
+        if "defaultModel" in prov:
+            string(prov,"defaultModel",1,120)
+        if "metadata" in prov:
+            require(type(prov["metadata"]) is dict,"metadata must be object")
+    integer(prov,"enabled",0,1);integer(prov,"priority",1,1000)
+    d=p["discovery"];keys(d,"enabled","intervalHours","timeoutSeconds","cacheTtlHours")
+    integer(d,"enabled",0,1);integer(d,"intervalHours",1,168);integer(d,"timeoutSeconds",5,60);integer(d,"cacheTtlHours",1,720)
+    r=p["routing"];keys(r,"fallbackOrder","autoSelect","preferFree","maxRetries","timeoutSeconds")
+    require(type(r["fallbackOrder"]) is list,"fallbackOrder must be list")
+    for pid in r["fallbackOrder"]: string(pid,1,40)
+    integer(r,"autoSelect",0,1);integer(r,"preferFree",0,1);integer(r,"maxRetries",0,10);integer(r,"timeoutSeconds",5,300)
+
 def validate(d):
     require(type(d) is dict and d.get("schema") in (1,2),"invalid schema")
     keys(d,"schema","revision","min_core","modules",*(("contract",) if d["schema"]==2 else ()))
     integer(d,"schema",1,2);integer(d,"revision",1,2100000000);integer(d,"min_core",6,2100000000)
     if d["schema"]==2:require(d["min_core"]>=36,"contract needs core 36")
     m=d["modules"]
-    extra=[k for k in ("ui","runtime","integrations","catalog") if k in m]
+    extra=[k for k in ("ui","runtime","integrations","catalog","providers") if k in m]
     keys(m,*IDS,*extra)
     if extra: require(d["min_core"]>=13,"extra modules need core 13")
+    if "providers" in m:
+        require(d["min_core"]>=37,"providers module needs core 37")
+        validate_providers(m["providers"],d["min_core"])
     if "ui" in m: validate_ui(m["ui"],d["min_core"])
     if "runtime" in m:
         validate_runtime(m["runtime"])
@@ -202,7 +232,7 @@ def upgrade(old,new):
     validate(old);validate(new);require(new["revision"]>old["revision"],"revision must increase")
     require(new["min_core"]>=old["min_core"],"core floor cannot decrease")
     if new["schema"]==2:require(new["contract"]["base_revision"]==old["revision"],"contract base mismatch")
-    for k in ("ui","runtime","integrations","catalog"):
+    for k in ("ui","runtime","integrations","catalog","providers"):
         if k in old["modules"]:
             require(k in new["modules"],"module downgrade "+k)
             a,b=old["modules"][k],new["modules"][k]
