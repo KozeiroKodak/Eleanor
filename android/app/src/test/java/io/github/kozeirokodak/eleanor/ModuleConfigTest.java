@@ -2,6 +2,7 @@ package io.github.kozeirokodak.eleanor;
 import org.junit.Test;
 import static org.junit.Assert.*;
 import org.json.JSONObject;
+import org.json.JSONException;
 import java.security.*;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
