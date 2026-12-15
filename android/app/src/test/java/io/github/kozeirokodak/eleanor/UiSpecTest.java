@@ -40,16 +40,17 @@ public class UiSpecTest{
     }
     @Test public void revisionsAndRollbackCompatibility()throws Exception{
         // Test revision/rollback with min_core=37 (providers required)
-        // Use data() helper to create valid JSON with providers module
-        String baseJson=data().toString();
+        // Create completely independent JSON objects for each config
         
         // Old config: revision 5, all versions 1
-        JSONObject oldJson=new JSONObject(baseJson);
+        String oldBaseJson=data().toString();
+        JSONObject oldJson=new JSONObject(oldBaseJson);
         oldJson.put("revision",5);
         ModuleConfig oldConfig=ModuleConfig.parse(oldJson.toString());
         
         // Failing new config: revision 6, ui padding changed, versions NOT incremented (should fail)
-        JSONObject failJson=new JSONObject(baseJson);
+        String failBaseJson=data().toString();
+        JSONObject failJson=new JSONObject(failBaseJson);
         failJson.put("revision",6);
         failJson.getJSONObject("modules").getJSONObject("ui").put("padding_dp",20);
         try{oldConfig.validateUpgrade(ModuleConfig.parse(failJson.toString()));fail();}catch(JSONException expected){}
