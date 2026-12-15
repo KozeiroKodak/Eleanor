@@ -20,14 +20,8 @@ final class OnlineEngine {
         if(!eligible(q,true,false)){OnlineMode.note(OnlineMode.ROUTING);return OnlineResearch.Result.fail("Online",OnlineMode.describe(OnlineMode.ROUTING));}
         if(!SupabaseSession.present(p)){OnlineMode.note(OnlineMode.AUTH);return OnlineResearch.Result.fail("Online",OnlineMode.describe(OnlineMode.AUTH));}
         if(!OnlineResearch.network(c,p)){OnlineMode.note(OnlineMode.CONNECTIVITY);return OnlineResearch.Result.fail("Online",OnlineMode.describe(OnlineMode.CONNECTIVITY));}
-        String provider=provider(p);
+        final String provider = validateProvider(c, p, provider(p));
         BooleanSupplier cancelled=()->stop.getAsBoolean()||!enabled(p)||!provider.equals(provider(p));
-
-        // Validate provider against UniversalProviderManager (dynamic selection)
-        String validatedProvider = validateProvider(c, p, provider);
-        if (!validatedProvider.equals(provider)) {
-            provider = validatedProvider;
-        }
 
         // Get credentials and selected model for the selected provider
         final JSONObject body = buildRequestBody(c, provider, q, language, p);
