@@ -42,10 +42,12 @@ public class UiSpecTest{
         failJson.getJSONObject("modules").getJSONObject("ui").put("padding_dp",20);
         try{oldConfig.validateUpgrade(ModuleConfig.parse(failJson.toString()));fail();}catch(JSONException expected){}
         
-        // Passing new config: revision 6, ui padding changed, ALL versions incremented to 2 (should pass)
-        JSONObject passJson=new JSONObject(baseJson);
+        // Passing new config: create fresh from data() to ensure valid structure
+        String passBaseJson=data().toString();
+        JSONObject passJson=new JSONObject(passBaseJson);
         passJson.put("revision",6);
         passJson.getJSONObject("modules").getJSONObject("ui").put("padding_dp",20);
+        // Increment versions for all modules that exist
         for(String id:new String[]{"brain","eyes","vision","voice","knowledge","providers","ui"}){
             if(passJson.getJSONObject("modules").has(id)){
                 long v=passJson.getJSONObject("modules").getJSONObject(id).getLong("version");
