@@ -28,30 +28,16 @@ public class UiSpecTest{
     }
     @Test public void revisionsAndRollbackCompatibility()throws Exception{
         // Test fixture with min_core=37, providers module present (required for core >= 37)
-        // Create base fixture JSON string to avoid shared mutable JSONObject issues
-        String baseJson=new JSONObject(ModuleConfig.defaults().data.toString()).put("revision",5).put("min_core",37).toString();
-        JSONObject d=new JSONObject(baseJson);
-        for(String id:new String[]{"brain","eyes","vision","voice","knowledge","providers"}){
-            d.getJSONObject("modules").getJSONObject(id).put("version",1);
-        }
-        JSONObject u=new JSONObject().put("version",1).put("padding_dp",16).put("section_sp",19).put("robot_controls_pct",70);
-        JSONObject order=new JSONObject(),hidden=new JSONObject();
-        for(int i=0;i<UiSpec.SCREENS.length;i++){order.put(UiSpec.SCREENS[i],new JSONArray(java.util.Arrays.stream(UiSpec.IDS[i]).filter(id->!id.equals("connectors")&&!id.equals("plugins")&&!id.equals("model_import")&&!id.equals("speech_lab")&&!id.equals("learnings")).collect(java.util.stream.Collectors.toList())));hidden.put(UiSpec.SCREENS[i],new JSONArray());}
-        u.put("order",order).put("hidden",hidden).put("labels",new JSONObject());
-        d.getJSONObject("modules").put("ui",u);
-        // Parse old config from a COPY of the JSON to avoid mutation issues
-        ModuleConfig a=ModuleConfig.parse(new JSONObject(d.toString()).toString());
-        // Create new config by modifying a fresh copy
-        JSONObject d2=new JSONObject(d.toString());
-        d2.put("revision",6);
-        d2.getJSONObject("modules").getJSONObject("ui").put("padding_dp",20);
-        try{a.validateUpgrade(ModuleConfig.parse(d2.toString()));fail();}catch(JSONException expected){}
-        // Increment versions for ALL modules to satisfy validateUpgrade requirement
-        for(String id:new String[]{"brain","eyes","vision","voice","knowledge","providers","ui"}){
-            if(d2.getJSONObject("modules").has(id)){
-                d2.getJSONObject("modules").getJSONObject(id).put("version",2);
-            }
-        }
-        a.validateUpgrade(ModuleConfig.parse(d2.toString()));
+        // Use explicit JSON strings to avoid any mutable JSONObject sharing issues
+        String oldJson="{\"schema\":1,\"revision\":5,\"min_core\":37,\"modules\":{\"brain\":{\"version\":1,\"prompt\":\"Responda somente à pergunta abaixo, em português brasileiro. Seja breve. Não invente fatos. Se não souber, diga que não sabe. Não se apresente sem ser perguntada.\"},\"eyes\":{\"version\":1,\"smoothing\":0.24,\"blink_ms\":5100,\"hold_ms\":2500,\"travel_x\":0.48,\"travel_y\":0.42,\"color\":\"#52dcff\"},\"vision\":{\"version\":1,\"interval_ms\":200,\"face_hold_ms\":1500,\"alternate_ms\":8000},\"voice\":{\"version\":1,\"listen_ms\":12000,\"rate\":1,\"pitch\":1},\"knowledge\":{\"version\":1,\"entries\":[]},\"providers\":{\"schema\":1,\"version\":1,\"providers\":[],\"discovery\":{\"enabled\":true,\"intervalHours\":24,\"timeoutSeconds\":15,\"cacheTtlHours\":168},\"routing\":{\"fallbackOrder\":[],\"autoSelect\":true,\"preferFree\":true,\"maxRetries\":3,\"timeoutSeconds\":30}},\"ui\":{\"version\":1,\"padding_dp\":16,\"section_sp\":19,\"robot_controls_pct\":70,\"order\":{},\"hidden\":{},\"labels\":{}}}}";
+        ModuleConfig a=ModuleConfig.parse(oldJson);
+        
+        // New config: revision bumped, ui padding changed, but versions NOT incremented (should fail)
+        String newJsonFail="{\"schema\":1,\"revision\":6,\"min_core\":37,\"modules\":{\"brain\":{\"version\":1,\"prompt\":\"Responda somente à pergunta abaixo, em português brasileiro. Seja breve. Não invente fatos. Se não souber, diga que não sabe. Não se apresente sem ser perguntada.\"},\"eyes\":{\"version\":1,\"smoothing\":0.24,\"blink_ms\":5100,\"hold_ms\":2500,\"travel_x\":0.48,\"travel_y\":0.42,\"color\":\"#52dcff\"},\"vision\":{\"version\":1,\"interval_ms\":200,\"face_hold_ms\":1500,\"alternate_ms\":8000},\"voice\":{\"version\":1,\"listen_ms\":12000,\"rate\":1,\"pitch\":1},\"knowledge\":{\"version\":1,\"entries\":[]},\"providers\":{\"schema\":1,\"version\":1,\"providers\":[],\"discovery\":{\"enabled\":true,\"intervalHours\":24,\"timeoutSeconds\":15,\"cacheTtlHours\":168},\"routing\":{\"fallbackOrder\":[],\"autoSelect\":true,\"preferFree\":true,\"maxRetries\":3,\"timeoutSeconds\":30}},\"ui\":{\"version\":1,\"padding_dp\":20,\"section_sp\":19,\"robot_controls_pct\":70,\"order\":{},\"hidden\":{},\"labels\":{}}}}";
+        try{a.validateUpgrade(ModuleConfig.parse(newJsonFail));fail();}catch(JSONException expected){}
+        
+        // New config: revision bumped, ui padding changed, ALL versions incremented (should pass)
+        String newJsonPass="{\"schema\":1,\"revision\":6,\"min_core\":37,\"modules\":{\"brain\":{\"version\":2,\"prompt\":\"Responda somente à pergunta abaixo, em português brasileiro. Seja breve. Não invente fatos. Se não souber, diga que não sabe. Não se apresente sem ser perguntada.\"},\"eyes\":{\"version\":2,\"smoothing\":0.24,\"blink_ms\":5100,\"hold_ms\":2500,\"travel_x\":0.48,\"travel_y\":0.42,\"color\":\"#52dcff\"},\"vision\":{\"version\":2,\"interval_ms\":200,\"face_hold_ms\":1500,\"alternate_ms\":8000},\"voice\":{\"version\":2,\"listen_ms\":12000,\"rate\":1,\"pitch\":1},\"knowledge\":{\"version\":2,\"entries\":[]},\"providers\":{\"schema\":1,\"version\":2,\"providers\":[],\"discovery\":{\"enabled\":true,\"intervalHours\":24,\"timeoutSeconds\":15,\"cacheTtlHours\":168},\"routing\":{\"fallbackOrder\":[],\"autoSelect\":true,\"preferFree\":true,\"maxRetries\":3,\"timeoutSeconds\":30}},\"ui\":{\"version\":2,\"padding_dp\":20,\"section_sp\":19,\"robot_controls_pct\":70,\"order\":{},\"hidden\":{},\"labels\":{}}}}";
+        a.validateUpgrade(ModuleConfig.parse(newJsonPass));
     }
 }
