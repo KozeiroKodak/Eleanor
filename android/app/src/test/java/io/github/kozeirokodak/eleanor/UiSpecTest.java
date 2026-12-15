@@ -5,6 +5,8 @@ import static org.junit.Assert.*;
 public class UiSpecTest{
     private JSONObject data()throws Exception{
         JSONObject d=new JSONObject(ModuleConfig.defaults().data.toString());d.put("revision",5);d.put("min_core",13);
+        // Remove providers module for min_core < 37 (required by ModuleConfig constructor)
+        d.getJSONObject("modules").remove("providers");
         JSONObject u=new JSONObject().put("version",1).put("padding_dp",16).put("section_sp",19).put("robot_controls_pct",70);
         JSONObject order=new JSONObject(),hidden=new JSONObject();
         for(int i=0;i<UiSpec.SCREENS.length;i++){order.put(UiSpec.SCREENS[i],new JSONArray(java.util.Arrays.stream(UiSpec.IDS[i]).filter(id->!id.equals("connectors")&&!id.equals("plugins")&&!id.equals("model_import")&&!id.equals("speech_lab")&&!id.equals("learnings")).collect(java.util.stream.Collectors.toList())));hidden.put(UiSpec.SCREENS[i],new JSONArray());}
