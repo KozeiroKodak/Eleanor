@@ -24,7 +24,7 @@ public class UiSpecTest{
         try{ModuleConfig.parse(d.toString());fail();}catch(JSONException expected){}
     }
     @Test public void revisionsAndRollbackCompatibility()throws Exception{
-        // Test fixture with min_core=37 (required for providers module)
+        // Test fixture with min_core=37, providers module present (required for core >= 37)
         JSONObject d=new JSONObject(ModuleConfig.defaults().data.toString());d.put("revision",5);d.put("min_core",37);
         JSONObject u=new JSONObject().put("version",1).put("padding_dp",16).put("section_sp",19).put("robot_controls_pct",70);
         JSONObject order=new JSONObject(),hidden=new JSONObject();
