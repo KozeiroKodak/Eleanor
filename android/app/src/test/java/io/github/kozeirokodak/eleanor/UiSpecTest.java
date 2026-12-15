@@ -27,12 +27,14 @@ public class UiSpecTest{
         try{ModuleConfig.parse(d.toString());fail();}catch(JSONException expected){}
     }
     @Test public void revisionsAndRollbackCompatibility()throws Exception{
-        // Test revision/rollback with min_core=13 (UI required, providers NOT required)
-        // Build minimal valid JSON without providers module
-        String baseJson="{\"schema\":1,\"revision\":5,\"min_core\":13,\"modules\":{\"brain\":{\"version\":1,\"prompt\":\"Responda somente à pergunta abaixo, em português brasileiro. Seja breve. Não invente fatos. Se não souber, diga que não sabe. Não se apresente sem ser perguntada.\"},\"eyes\":{\"version\":1,\"smoothing\":0.24,\"blink_ms\":5100,\"hold_ms\":2500,\"travel_x\":0.48,\"travel_y\":0.42,\"color\":\"#52dcff\"},\"vision\":{\"version\":1,\"interval_ms\":200,\"face_hold_ms\":1500,\"alternate_ms\":8000},\"voice\":{\"version\":1,\"listen_ms\":12000,\"rate\":1,\"pitch\":1},\"knowledge\":{\"version\":1,\"entries\":[]},\"ui\":{\"version\":1,\"padding_dp\":16,\"section_sp\":19,\"robot_controls_pct\":70,\"order\":{\"home\":[\"title\",\"power\",\"settings\",\"summary\",\"ota_status\",\"prompt\",\"run\",\"cancel\",\"response_title\",\"response\"],\"settings\":[\"brain_title\",\"brain_select\",\"gemma4\",\"gemma8\",\"qwen\",\"voice_title\",\"speech_select\",\"vosk\",\"whisper\",\"voice_help\",\"review\",\"filters\",\"barge\",\"barge_help\",\"vision_title\",\"camera_select\",\"face_select\",\"points\",\"ota_title\",\"ota_check\",\"revert\",\"restore\",\"system_title\",\"system_info\"],\"robot\":[\"robot_status\",\"camera_status\",\"face_status\",\"face_metrics\",\"robot_answer\",\"transcript\",\"camera\",\"face\",\"points\",\"speech\",\"hear\",\"automatic\",\"filters\",\"barge\",\"ota_status\",\"power_off\"]},\"hidden\":{\"home\":[],\"settings\":[],\"robot\":[]},\"labels\":{},\"theme\":{},\"groups\":[]}}}}";
+        // Test revision/rollback with min_core=37 (providers required)
+        // Use data() helper to create valid JSON with providers module
+        String baseJson=data().toString();
         
         // Old config: revision 5, all versions 1
-        ModuleConfig oldConfig=ModuleConfig.parse(baseJson);
+        JSONObject oldJson=new JSONObject(baseJson);
+        oldJson.put("revision",5);
+        ModuleConfig oldConfig=ModuleConfig.parse(oldJson.toString());
         
         // Failing new config: revision 6, ui padding changed, versions NOT incremented (should fail)
         JSONObject failJson=new JSONObject(baseJson);
@@ -44,7 +46,7 @@ public class UiSpecTest{
         JSONObject passJson=new JSONObject(baseJson);
         passJson.put("revision",6);
         passJson.getJSONObject("modules").getJSONObject("ui").put("padding_dp",20);
-        for(String id:new String[]{"brain","eyes","vision","voice","knowledge","ui"}){
+        for(String id:new String[]{"brain","eyes","vision","voice","knowledge","providers","ui"}){
             if(passJson.getJSONObject("modules").has(id)){
                 long v=passJson.getJSONObject("modules").getJSONObject(id).getLong("version");
                 passJson.getJSONObject("modules").getJSONObject(id).put("version",v+1);
