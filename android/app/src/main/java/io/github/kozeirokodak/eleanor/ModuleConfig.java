@@ -82,12 +82,13 @@ final class ModuleConfig {
         if(next.revision<=revision||next.minCore<minCore)throw new JSONException("Revisão incompatível");
         if(next.contract!=null&&next.contract.baseRevision!=revision)throw new JSONException("Base modular incompatível");
         for(String id:new String[]{"ui","runtime","integrations","catalog","providers"}){
-            if(!hasModule(id)||!next.hasModule(id)) continue;
-            if(version(id)>next.version(id)||(version(id)>0&&version(id)==next.version(id)&&!same(data.getJSONObject("modules").getJSONObject(id),next.data.getJSONObject("modules").getJSONObject(id))))throw new JSONException("Revisão inválida "+id);
+            try{if(!hasModule(id)||!next.hasModule(id)) continue;
+                if(version(id)>next.version(id)||(version(id)>0&&version(id)==next.version(id)&&!same(data.getJSONObject("modules").getJSONObject(id),next.data.getJSONObject("modules").getJSONObject(id))))throw new JSONException("Revisão inválida "+id);
+            }catch(JSONException e){throw new JSONException("Revisão inválida "+id+": "+e.getMessage());}
         }
         for(String id:IDS){long a=version(id),b=next.version(id);if(b<a)throw new JSONException("Downgrade "+id);if(b==a&&!same(data.getJSONObject("modules").getJSONObject(id),next.data.getJSONObject("modules").getJSONObject(id)))throw new JSONException("Versão não incrementada: "+id);}
     }
-    private boolean hasModule(String id)throws JSONException{return data.has("modules")&&data.getJSONObject("modules").has(id);}
+    private boolean hasModule(String id){try{return data.has("modules")&&data.getJSONObject("modules").has(id);}catch(JSONException e){return false;}}
     Set<String> changedModules(ModuleConfig next)throws JSONException{LinkedHashSet<String> changed=new LinkedHashSet<>();JSONObject a=data.getJSONObject("modules"),b=next.data.getJSONObject("modules");Iterator<String> it=b.keys();while(it.hasNext()){String id=it.next();if(!a.has(id)||!same(a.get(id),b.get(id)))changed.add(id);}return Collections.unmodifiableSet(changed);}
     private static boolean same(Object a,Object b)throws JSONException{
         if(a instanceof JSONObject&&b instanceof JSONObject){JSONObject x=(JSONObject)a,y=(JSONObject)b;if(x.length()!=y.length())return false;Iterator<String> it=x.keys();while(it.hasNext()){String k=it.next();if(!y.has(k)||!same(x.get(k),y.get(k)))return false;}return true;}
