@@ -40,9 +40,12 @@ public class UiSpecTest{
         ModuleConfig a=ModuleConfig.parse(d.toString());
         d.put("revision",6);d.getJSONObject("modules").getJSONObject("ui").put("padding_dp",20);
         try{a.validateUpgrade(ModuleConfig.parse(d.toString()));fail();}catch(JSONException expected){}
-        d.getJSONObject("modules").getJSONObject("ui").put("version",2);
-        // Ensure providers module version is incremented for upgrade validation
-        d.getJSONObject("modules").getJSONObject("providers").put("version",2);
+        // Increment versions for ALL modules to satisfy validateUpgrade requirement
+        for(String id:new String[]{"brain","eyes","vision","voice","knowledge","providers","ui"}){
+            if(d.getJSONObject("modules").has(id)){
+                d.getJSONObject("modules").getJSONObject(id).put("version",2);
+            }
+        }
         a.validateUpgrade(ModuleConfig.parse(d.toString()));
     }
 }
