@@ -28,7 +28,9 @@ public class UiSpecTest{
     }
     @Test public void revisionsAndRollbackCompatibility()throws Exception{
         // Test fixture with min_core=37, providers module present (required for core >= 37)
-        JSONObject d=new JSONObject(ModuleConfig.defaults().data.toString());d.put("revision",5);d.put("min_core",37);
+        // Create base fixture JSON string to avoid shared mutable JSONObject issues
+        String baseJson=new JSONObject(ModuleConfig.defaults().data.toString()).put("revision",5).put("min_core",37).toString();
+        JSONObject d=new JSONObject(baseJson);
         for(String id:new String[]{"brain","eyes","vision","voice","knowledge","providers"}){
             d.getJSONObject("modules").getJSONObject(id).put("version",1);
         }
@@ -37,15 +39,19 @@ public class UiSpecTest{
         for(int i=0;i<UiSpec.SCREENS.length;i++){order.put(UiSpec.SCREENS[i],new JSONArray(java.util.Arrays.stream(UiSpec.IDS[i]).filter(id->!id.equals("connectors")&&!id.equals("plugins")&&!id.equals("model_import")&&!id.equals("speech_lab")&&!id.equals("learnings")).collect(java.util.stream.Collectors.toList())));hidden.put(UiSpec.SCREENS[i],new JSONArray());}
         u.put("order",order).put("hidden",hidden).put("labels",new JSONObject());
         d.getJSONObject("modules").put("ui",u);
-        ModuleConfig a=ModuleConfig.parse(d.toString());
-        d.put("revision",6);d.getJSONObject("modules").getJSONObject("ui").put("padding_dp",20);
-        try{a.validateUpgrade(ModuleConfig.parse(d.toString()));fail();}catch(JSONException expected){}
+        // Parse old config from a COPY of the JSON to avoid mutation issues
+        ModuleConfig a=ModuleConfig.parse(new JSONObject(d.toString()).toString());
+        // Create new config by modifying a fresh copy
+        JSONObject d2=new JSONObject(d.toString());
+        d2.put("revision",6);
+        d2.getJSONObject("modules").getJSONObject("ui").put("padding_dp",20);
+        try{a.validateUpgrade(ModuleConfig.parse(d2.toString()));fail();}catch(JSONException expected){}
         // Increment versions for ALL modules to satisfy validateUpgrade requirement
         for(String id:new String[]{"brain","eyes","vision","voice","knowledge","providers","ui"}){
-            if(d.getJSONObject("modules").has(id)){
-                d.getJSONObject("modules").getJSONObject(id).put("version",2);
+            if(d2.getJSONObject("modules").has(id)){
+                d2.getJSONObject("modules").getJSONObject(id).put("version",2);
             }
         }
-        a.validateUpgrade(ModuleConfig.parse(d.toString()));
+        a.validateUpgrade(ModuleConfig.parse(d2.toString()));
     }
 }
