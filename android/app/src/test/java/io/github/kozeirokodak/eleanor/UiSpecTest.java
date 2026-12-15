@@ -40,27 +40,26 @@ public class UiSpecTest{
     }
     @Test public void revisionsAndRollbackCompatibility()throws Exception{
         // Test revision/rollback with min_core=37 (providers required)
-        // Build each config independently from data() helper to ensure valid structure
+        // Use single base JSON for all configs to ensure object identity consistency
+        String baseJson=data().toString();
         
         // Old config: revision 5, all versions 1
-        String baseJson1=data().toString();
-        JSONObject oldJson=new JSONObject(baseJson1);
+        JSONObject oldJson=new JSONObject(baseJson);
         oldJson.put("revision",5);
         ModuleConfig oldConfig=ModuleConfig.parse(oldJson.toString());
         
         // Failing new config: revision 6, ui padding changed, versions NOT incremented
-        String baseJson2=data().toString();
-        JSONObject failJson=new JSONObject(baseJson2);
+        JSONObject failJson=new JSONObject(baseJson);
         failJson.put("revision",6);
         failJson.getJSONObject("modules").getJSONObject("ui").put("padding_dp",20);
         try{oldConfig.validateUpgrade(ModuleConfig.parse(failJson.toString()));fail();}catch(JSONException expected){}
         
-        // Passing new config: revision 6, ui padding changed, ALL versions incremented to 2
-        String baseJson3=data().toString();
-        JSONObject passJson=new JSONObject(baseJson3);
+        // Passing new config: revision 6, ui padding changed, ALL IDS versions incremented to 2
+        // providers version left at 1 - validateUpgrade only requires no downgrade for providers
+        JSONObject passJson=new JSONObject(baseJson);
         passJson.put("revision",6);
         passJson.getJSONObject("modules").getJSONObject("ui").put("padding_dp",20);
-        for(String id:new String[]{"brain","eyes","vision","voice","knowledge","providers","ui"}){
+        for(String id:new String[]{"brain","eyes","vision","voice","knowledge","ui"}){
             if(passJson.getJSONObject("modules").has(id)){
                 long v=passJson.getJSONObject("modules").getJSONObject(id).getLong("version");
                 passJson.getJSONObject("modules").getJSONObject(id).put("version",v+1);
