@@ -4,13 +4,9 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 public class UiSpecTest{
     private JSONObject data()throws Exception{
-        JSONObject d=new JSONObject(ModuleConfig.defaults().data.toString());
-        d.put("revision",5);
-        d.put("min_core",13);
+        JSONObject d=new JSONObject(ModuleConfig.defaults().data.toString());d.put("revision",5);d.put("min_core",13);
         // Remove providers module for min_core < 37
-        if(d.getJSONObject("modules").has("providers")){
-            d.getJSONObject("modules").remove("providers");
-        }
+        d.getJSONObject("modules").remove("providers");
         // Ensure all required modules have version=1
         for(String id:new String[]{"brain","eyes","vision","voice","knowledge"}){
             d.getJSONObject("modules").getJSONObject(id).put("version",1);
@@ -22,8 +18,7 @@ public class UiSpecTest{
             hidden.put(UiSpec.SCREENS[i],new JSONArray());
         }
         u.put("order",order).put("hidden",hidden).put("labels",new JSONObject());
-        d.getJSONObject("modules").put("ui",u);
-        return d;
+        d.getJSONObject("modules").put("ui",u);return d;
     }
     @Test public void legacyAndNew()throws Exception{
         ModuleConfig old=ModuleConfig.defaults(),next=ModuleConfig.parse(data().toString());old.validateUpgrade(next);
