@@ -95,6 +95,6 @@ final class ModuleConfig {
         if(a instanceof Number&&b instanceof Number)return Double.compare(((Number)a).doubleValue(),((Number)b).doubleValue())==0;
         return a.equals(b);
     }
-    String label(){StringBuilder s=new StringBuilder("Conteúdo r"+revision);for(String id:IDS)try{s.append(" | ").append(id).append(" v").append(version(id));}catch(JSONException ignored){}return s.append(" | ui v").append(extraVersion("ui")).append(" | runtime v").append(extraVersion("runtime")).append(" | integrations v").append(extraVersion("integrations")).append(" | catalog v").append(extraVersion("catalog")).append(" | providers v").append(extraVersion("providers")).toString();}
-    private long extraVersion(String id){try{return version(id);}catch(JSONException e){return 0;}}
+    String label(){StringBuilder s=new StringBuilder("Conteúdo r"+revision);for(String id:IDS)s.append(" | ").append(id).append(" v").append(version(id));return s.append(" | ui v").append(extraVersion("ui")).append(" | runtime v").append(extraVersion("runtime")).append(" | integrations v").append(extraVersion("integrations")).append(" | catalog v").append(extraVersion("catalog")).append(" | providers v").append(extraVersion("providers")).toString();}
+    private long extraVersion(String id){return version(id);}
 }
