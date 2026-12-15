@@ -29,6 +29,9 @@ public class UiSpecTest{
     @Test public void revisionsAndRollbackCompatibility()throws Exception{
         // Test fixture with min_core=37, providers module present (required for core >= 37)
         JSONObject d=new JSONObject(ModuleConfig.defaults().data.toString());d.put("revision",5);d.put("min_core",37);
+        for(String id:new String[]{"brain","eyes","vision","voice","knowledge","providers"}){
+            d.getJSONObject("modules").getJSONObject(id).put("version",1);
+        }
         JSONObject u=new JSONObject().put("version",1).put("padding_dp",16).put("section_sp",19).put("robot_controls_pct",70);
         JSONObject order=new JSONObject(),hidden=new JSONObject();
         for(int i=0;i<UiSpec.SCREENS.length;i++){order.put(UiSpec.SCREENS[i],new JSONArray(java.util.Arrays.stream(UiSpec.IDS[i]).filter(id->!id.equals("connectors")&&!id.equals("plugins")&&!id.equals("model_import")&&!id.equals("speech_lab")&&!id.equals("learnings")).collect(java.util.stream.Collectors.toList())));hidden.put(UiSpec.SCREENS[i],new JSONArray());}
@@ -38,6 +41,8 @@ public class UiSpecTest{
         d.put("revision",6);d.getJSONObject("modules").getJSONObject("ui").put("padding_dp",20);
         try{a.validateUpgrade(ModuleConfig.parse(d.toString()));fail();}catch(JSONException expected){}
         d.getJSONObject("modules").getJSONObject("ui").put("version",2);
+        // Ensure providers module has version=1 for the upgrade validation
+        d.getJSONObject("modules").getJSONObject("providers").put("version",1);
         a.validateUpgrade(ModuleConfig.parse(d.toString()));
     }
 }
