@@ -45,6 +45,20 @@ public class ModuleConfigTest{
         ModuleConfig c=ModuleConfig.defaults();assertEquals(37,c.minCore);assertTrue(c.providersModule.providers.isEmpty());
     }
 
+    @Test public void optionalProviderRemovalAndDowngradeRejected()throws Exception{
+        ModuleConfig old=ModuleConfig.defaults();
+        JSONObject removed=next();removed.getJSONObject("modules").remove("providers");
+        try{old.validateUpgrade(ModuleConfig.parse(removed.toString()));fail("provider removal accepted");}catch(JSONException expected){}
+        JSONObject downgraded=next();downgraded.getJSONObject("modules").getJSONObject("providers").put("version",0);
+        try{old.validateUpgrade(ModuleConfig.parse(downgraded.toString()));fail("provider downgrade accepted");}catch(JSONException expected){}
+    }
+
+    @Test public void optionalProviderCanBeIntroducedWithoutLegacyRemoval()throws Exception{
+        JSONObject legacy=new JSONObject(ModuleConfig.defaults().data.toString());legacy.getJSONObject("modules").remove("providers");
+        ModuleConfig old=ModuleConfig.parse(legacy.toString());
+        old.validateUpgrade(ModuleConfig.parse(next().toString()));
+    }
+
     @Test public void validateUpgradeRejectsSameRevision()throws Exception{
         ModuleConfig c=ModuleConfig.defaults();
         try{c.validateUpgrade(c);fail();}catch(JSONException expected){}

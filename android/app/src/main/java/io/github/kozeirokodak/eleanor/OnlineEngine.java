@@ -58,8 +58,12 @@ final class OnlineEngine {
     @NonNull
     private static JSONObject buildRequestBody(Context c, String provider, String q, String language, SharedPreferences p) {
         try {
+            UniversalProviderManager mgr = new UniversalProviderManager(c);
+            // Apply the signed OTA module before selecting engines or credentials.
+            mgr.applyModuleConfig(new ModuleStore(c).config().providersModule);
+
             // Get selected model for this provider
-            String selectedModel = p.getString("eleonor.model." + provider, "");
+            String selectedModel = p.getString("eleonor.model." + provider, mgr.getDefaultModel(provider) == null ? "" : mgr.getDefaultModel(provider));
 
             JSONObject b = new JSONObject()
                 .put("mode", "online")
@@ -71,8 +75,7 @@ final class OnlineEngine {
                 b.put("model", selectedModel);
             }
 
-            // Add credentials for universal providers
-            UniversalProviderManager mgr = new UniversalProviderManager(c);
+            // Add credentials and OTA registry for universal providers
             UniversalProviderManager.ProviderCredentials creds = mgr.getCredentials(provider);
             if (creds != null) {
                 JSONObject credsObj = new JSONObject();
@@ -86,6 +89,7 @@ final class OnlineEngine {
                     b.put("credentials", new JSONObject().put(provider, credsObj));
                 }
             }
+            b.put("providerRegistry", mgr.getOtaModule().toJson());
             return b;
         } catch (Exception e) {
             // Ignore credential/JSON errors, fall back to env vars

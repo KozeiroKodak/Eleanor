@@ -82,7 +82,9 @@ final class ModuleConfig {
         if(next.revision<=revision||next.minCore<minCore)throw new JSONException("Revisão incompatível");
         if(next.contract!=null&&next.contract.baseRevision!=revision)throw new JSONException("Base modular incompatível");
         for(String id:new String[]{"ui","runtime","integrations","catalog","providers"}){
-            if(!hasModule(id)||!next.hasModule(id)) continue;
+            boolean present=hasModule(id),nextPresent=next.hasModule(id);
+            if(present&&!nextPresent)throw new JSONException("Módulo removido: "+id);
+            if(!present||!nextPresent) continue;
             if(version(id)>next.version(id)||(version(id)>0&&version(id)==next.version(id)&&!same(data.getJSONObject("modules").getJSONObject(id),next.data.getJSONObject("modules").getJSONObject(id))))throw new JSONException("Revisão inválida "+id);
         }
         for(String id:IDS){long a=version(id),b=next.version(id);if(b<a)throw new JSONException("Downgrade "+id);if(b==a&&!same(data.getJSONObject("modules").getJSONObject(id),next.data.getJSONObject("modules").getJSONObject(id)))throw new JSONException("Versão não incrementada: "+id);}

@@ -97,6 +97,43 @@ public class UniversalProviderManagerTest {
     }
 
     @Test
+    public void testSsrfEndpointValidation() {
+        assertTrue(UniversalProviderManager.isPublicEndpoint("https://api.example.com/v1/chat/completions"));
+        assertFalse(UniversalProviderManager.isPublicEndpoint("http://api.example.com/v1/chat/completions"));
+        assertFalse(UniversalProviderManager.isPublicEndpoint("https://localhost/v1/chat/completions"));
+        assertFalse(UniversalProviderManager.isPublicEndpoint("https://127.0.0.1/v1/chat/completions"));
+        assertFalse(UniversalProviderManager.isPublicEndpoint("https://[::1]/v1/chat/completions"));
+        assertFalse(UniversalProviderManager.isPublicEndpoint("https://192.168.1.1/v1/chat/completions"));
+        assertFalse(UniversalProviderManager.isPublicEndpoint("https://169.254.169.254/latest/meta-data"));
+        assertFalse(UniversalProviderManager.isPublicEndpoint("https://user:pass@api.example.com/v1/chat/completions"));
+    }
+
+    @Test
+    public void testProtocolAdaptersRejectInvalidResponses() throws Exception {
+        UniversalProviderManager.ProviderConfig config = new UniversalProviderManager.ProviderConfig();
+        config.endpoint = "https://api.example.com/v1/chat/completions";
+        config.defaultModel = "test-model";
+
+        UniversalProviderManager.ProtocolAdapter openAi = UniversalProviderManager.ProtocolAdapter.forType("openai-compatible");
+        assertTrue(openAi.body(config).contains("TESTE_OK"));
+        assertTrue(openAi.extract(new org.json.JSONObject("{\"choices\":[{\"message\":{\"content\":\"TESTE_OK\"}}]}"), null).contains("TESTE_OK"));
+        assertFalse(openAi.extract(new org.json.JSONObject("{\"unexpected\":true}"), null).contains("TESTE_OK"));
+
+        UniversalProviderManager.ProtocolAdapter anthropic = UniversalProviderManager.ProtocolAdapter.forType("anthropic-compatible");
+        assertTrue(anthropic.extract(new org.json.JSONObject("{\"content\":[{\"text\":\"TESTE_OK\"}]}"), null).contains("TESTE_OK"));
+        assertFalse(anthropic.extract(new org.json.JSONObject("{\"content\":[]}"), null).contains("TESTE_OK"));
+
+        UniversalProviderManager.ProtocolAdapter gemini = UniversalProviderManager.ProtocolAdapter.forType("gemini");
+        config.endpoint = "https://generativelanguage.googleapis.com/v1beta/models";
+        assertTrue(gemini.endpoint(config).endsWith("/models/test-model:generateContent"));
+        assertTrue(gemini.extract(new org.json.JSONObject("{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"TESTE_OK\"}]}}]}"), null).contains("TESTE_OK"));
+
+        UniversalProviderManager.ProtocolAdapter custom = UniversalProviderManager.ProtocolAdapter.forType("custom");
+        assertTrue(custom.extract(new org.json.JSONObject("{\"result\":{\"text\":\"TESTE_OK\"}}"), "result.text").contains("TESTE_OK"));
+        assertFalse(custom.extract(new org.json.JSONObject("{\"result\":{\"text\":\"invalid\"}}"), "result.text").contains("TESTE_OK"));
+    }
+
+    @Test
     public void testCsvPreviewValidation() throws Exception {
         String validCsv = "name,endpoint\nTest,https://api.test.com\n";
         String invalidCsv = "name,endpoint\nTest,http://not-https.com\n";

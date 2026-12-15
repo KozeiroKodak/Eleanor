@@ -1,7 +1,7 @@
 // Universal Provider Manager tests for Supabase gateway
 import { assert, assertEquals, assertExists } from "https://deno.land/std@0.224.0/testing/asserts.ts"
-import { validateProviderConfig, validateCsvEntry, csvToProviderConfig, parseCsvProviders, listProviderTemplates, createProviderFromTemplate, PROVIDER_TEMPLATES, type ProviderConfig } from "./universal_provider.ts"
-import { getEnabledProviders, findProvider, upsertProvider, removeProvider, setProviderEnabled, parseProviderRegistry, serializeProviderRegistry, importCsvProviders, previewCsvImport, exportProvidersToCsv, ProviderRegistry } from "./provider_manager.ts"
+import { validateProviderConfig, validateCsvEntry, csvToProviderConfig, parseCsvProviders, parseCsvProvidersBatches, listProviderTemplates, createProviderFromTemplate, PROVIDER_TEMPLATES, testProvider, discoverModels, getProviderProtocolAdapter, assertSafeEndpoint, type ProviderConfig } from "./universal_provider.ts"
+import { getEnabledProviders, findProvider, upsertProvider, removeProvider, setProviderEnabled, parseProviderRegistry, serializeProviderRegistry, importCsvProviders, previewCsvImport, exportProvidersToCsv, generateWithRegisteredProvider, loadProviderRegistry, ProviderRegistry } from "./provider_manager.ts"
 import { ProvidersModule, getDefaultProvidersModule, validateProvidersModule } from "./providers_module.ts"
 
 Deno.test("universal_provider: validateProviderConfig - valid openai-compatible", () => {
@@ -490,4 +490,123 @@ Deno.test("providers_module: validateProvidersModule - rejects missing fields", 
     providers: [{ id: "p1", name: "Test", endpoint: "https://api.example.com" }], // missing type, authType, authHeader
   }
   assertEquals(validateProvidersModule(module), false)
+})
+
+const providerEnv = () => undefined
+const publicDns = async () => ["93.184.216.34"]
+const testConfig = (type: ProviderConfig["type"] = "openai-compatible"): ProviderConfig => ({
+  id: "test",
+  name: "Test",
+  type,
+  endpoint: "https://api.example.com/v1/chat/completions",
+  modelsEndpoint: "https://api.example.com/v1/models",
+  authType: "bearer",
+  authHeader: "Authorization",
+  defaultModel: "test-model",
+  enabled: true,
+  priority: 100,
+})
+
+Deno.test("testProvider: HTTP 200 with invalid body is rejected", async () => {
+  const result = await testProvider(testConfig(), { providerId: "test", apiKey: "secret" }, providerEnv,
+    async () => Response.json({ unexpected: true }), 10000, publicDns)
+  assertEquals(result.success, false)
+  assertEquals(result.error, "Invalid provider response")
+})
+
+Deno.test("testProvider: protocol adapters generate and validate protocol-specific responses", async () => {
+  const openAi = await testProvider(testConfig(), { providerId: "test", apiKey: "secret" }, providerEnv,
+    async () => Response.json({ choices: [{ message: { content: "TESTE_OK" } }] }), 10000, publicDns)
+  assertEquals(openAi.success, true)
+
+  const anthropic = testConfig("anthropic-compatible")
+  anthropic.authHeader = "x-api-key"
+  let anthropicAuth = ""
+  const anthropicResult = await testProvider(anthropic, { providerId: "test", apiKey: "secret" }, providerEnv,
+    async (_url, init) => {
+      const headers = new Headers(init?.headers)
+      anthropicAuth = headers.get("x-api-key") || ""
+      assertEquals(headers.get("anthropic-version"), "2023-06-01")
+      return Response.json({ content: [{ text: "TESTE_OK" }] })
+    }, 10000, publicDns)
+  assertEquals(anthropicResult.success, true)
+  assertEquals(anthropicAuth, "secret")
+
+  const gemini = testConfig("gemini")
+  gemini.endpoint = "https://generativelanguage.googleapis.com/v1beta/models"
+  gemini.authHeader = "x-goog-api-key"
+  const geminiResult = await testProvider(gemini, { providerId: "test", apiKey: "secret" }, providerEnv,
+    async (url) => {
+      assertEquals(String(url).endsWith("/models/test-model:generateContent"), true)
+      return Response.json({ candidates: [{ content: { parts: [{ text: "TESTE_OK" }] } }] })
+    }, 10000, publicDns)
+  assertEquals(geminiResult.success, true)
+
+  const custom = testConfig("custom")
+  custom.metadata = { responsePath: "result.text" }
+  const customResult = await testProvider(custom, { providerId: "test", apiKey: "secret" }, providerEnv,
+    async () => Response.json({ result: { text: "TESTE_OK" } }), 10000, publicDns)
+  assertEquals(customResult.success, true)
+})
+
+Deno.test("provider SSRF: validates model endpoints and DNS results", async () => {
+  const config = testConfig()
+  config.modelsEndpoint = "https://127.0.0.1/models"
+  assertEquals(validateProviderConfig(config).valid, false)
+
+  await assertSafeEndpoint("https://api.example.com/v1/models", async () => ["93.184.216.34"])
+  let rejected = false
+  try {
+    await assertSafeEndpoint("https://api.example.com/v1/models", async () => ["127.0.0.1"])
+  } catch {
+    rejected = true
+  }
+  assertEquals(rejected, true)
+
+  let calls = 0
+  const discovered = await discoverModels(testConfig(), { providerId: "test", apiKey: "secret" }, providerEnv,
+    async () => { calls++; return new Response("", { status: 302 }) }, 15000, publicDns)
+  assertEquals(calls, 1)
+  assertEquals(discovered.error, "HTTP 302")
+})
+
+Deno.test("discoverModels parses Gemini and OpenAI model catalogs", async () => {
+  const openAi = await discoverModels(testConfig(), { providerId: "test", apiKey: "secret" }, providerEnv,
+    async () => Response.json({ data: [{ id: "test-model", name: "Test Model" }] }), 15000, publicDns)
+  assertEquals(openAi.error, undefined)
+  assertEquals(openAi.models[0].id, "test-model")
+
+  const gemini = testConfig("gemini")
+  const geminiResult = await discoverModels(gemini, { providerId: "test", apiKey: "secret" }, providerEnv,
+    async () => Response.json({ models: [{ name: "models/gemini-1.5-flash", displayName: "Gemini Flash" }] }), 15000, publicDns)
+  assertEquals(geminiResult.error, undefined)
+  assertEquals(geminiResult.models[0].id, "gemini-1.5-flash")
+})
+
+Deno.test("CSV import processes all rows in bounded batches", () => {
+  const rows = ["name,endpoint"]
+  for (let i = 0; i < 550; i++) rows.push(`Provider ${i},https://provider-${i}.example.com`)
+  const csv = rows.join("\n")
+  const batches = [...parseCsvProvidersBatches(csv)]
+  assertEquals(batches.map(b => b.length), [100, 100, 100, 100, 100, 50])
+  assertEquals(parseCsvProviders(csv).length, 550)
+  const imported = importCsvProviders(csv, { version: 1, providers: [], updatedAt: 0 })
+  assertEquals(imported.imported, 550)
+  assertEquals(imported.errors.length, 0)
+})
+
+Deno.test("registry selection integrates manager, engine selection and gateway generation", async () => {
+  const config = testConfig()
+  const registry = { version: 1, providers: [config], updatedAt: 0 }
+  const env = (name: string) => name === "ELEANOR_PROVIDERS_REGISTRY_JSON" ? JSON.stringify(registry) : undefined
+  const loaded = loadProviderRegistry(env)
+  const generated = await generateWithRegisteredProvider(loaded, "test", { model: "test-model", credentials: { test: { providerId: "test", apiKey: "secret" } } }, env,
+    "Responda apenas TESTE_OK",
+    async (_url, init) => {
+      const headers = new Headers(init?.headers)
+      assertEquals(headers.get("authorization"), "Bearer secret")
+      return Response.json({ model: "test-model", choices: [{ message: { content: "TESTE_OK" } }] })
+    }, publicDns)
+  assertEquals(generated?.model, "test-model")
+  assertEquals(generated?.text, "TESTE_OK")
 })

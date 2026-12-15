@@ -1,13 +1,13 @@
 // Provider Manager — Handles provider connections, credentials, and lifecycle
 // Inspired by OpenCode's Integration and Credential systems
 
-import { ProviderConfig, ProviderCredentials, ProviderModel, ProviderStatus, DiscoveredModels, CsvProviderEntry, listProviderTemplates, createProviderFromTemplate, validateProviderConfig, validateCsvEntry, csvToProviderConfig, parseCsvProviders, discoverModels, testProvider, PROVIDER_TEMPLATES } from "./universal_provider.ts"
+import { ProviderConfig, ProviderCredentials, ProviderModel, ProviderStatus, DiscoveredModels, CsvProviderEntry, listProviderTemplates, createProviderFromTemplate, validateProviderConfig, validateCsvEntry, csvToProviderConfig, parseCsvProviders, parseCsvProvidersBatches, discoverModels, testProvider, generateWithProvider, PROVIDER_TEMPLATES, type DnsResolver } from "./universal_provider.ts"
 
 // Re-export types from universal_provider
 export type { ProviderConfig, ProviderCredentials, ProviderStatus, DiscoveredModels, ProviderModel, CsvProviderEntry }
 
 // Re-export functions from universal_provider
-export { validateProviderConfig, discoverModels, createProviderFromTemplate, listProviderTemplates, validateCsvEntry, csvToProviderConfig, parseCsvProviders, testProvider, PROVIDER_TEMPLATES } from "./universal_provider.ts"
+export { validateProviderConfig, discoverModels, createProviderFromTemplate, listProviderTemplates, validateCsvEntry, csvToProviderConfig, parseCsvProviders, parseCsvProvidersBatches, testProvider, generateWithProvider, PROVIDER_TEMPLATES } from "./universal_provider.ts"
 
 type Env = (name: string) => string | undefined
 
@@ -142,27 +142,27 @@ export function setProviderPriority(registry: ProviderRegistry, id: string, prio
  * Parses CSV and imports providers into registry
  */
 export function importCsvProviders(csvContent: string, registry: ProviderRegistry): { registry: ProviderRegistry; imported: number; errors: string[] } {
-  const entries = parseCsvProviders(csvContent)
   let currentRegistry = registry
   const errors: string[] = []
   let imported = 0
 
-  for (const entry of entries) {
-    const validation = validateCsvEntry(entry)
-    if (!validation.valid) {
-      errors.push(`${entry.name}: ${validation.error}`)
-      continue
-    }
+  for (const batch of parseCsvProvidersBatches(csvContent)) {
+    for (const entry of batch) {
+      const validation = validateCsvEntry(entry)
+      if (!validation.valid) {
+        errors.push(`${entry.name}: ${validation.error}`)
+        continue
+      }
 
-    const config = csvToProviderConfig(entry)
-    // Check for duplicate endpoint
-    if (currentRegistry.providers.some(p => p.endpoint === config.endpoint)) {
-      errors.push(`${entry.name}: duplicate endpoint`)
-      continue
-    }
+      const config = csvToProviderConfig(entry)
+      if (currentRegistry.providers.some(p => p.endpoint === config.endpoint)) {
+        errors.push(`${entry.name}: duplicate endpoint`)
+        continue
+      }
 
-    currentRegistry = upsertProvider(currentRegistry, config)
-    imported++
+      currentRegistry = upsertProvider(currentRegistry, config)
+      imported++
+    }
   }
 
   return { registry: currentRegistry, imported, errors }
@@ -341,4 +341,34 @@ export function validateModelForProvider(cache: ModelsCache, providerId: string,
   const discovered = cache.discovered[providerId]
   if (!discovered || discovered.error) return false
   return discovered.models.some(m => m.id === modelId)
+}
+
+export type ProviderSelection = {
+  model?: string
+  credentials?: Record<string, ProviderCredentials>
+  registry?: ProviderRegistry
+}
+
+/** Loads the OTA-signed provider registry supplied to the gateway. */
+export function loadProviderRegistry(env: Env): ProviderRegistry {
+  const raw = env("ELEANOR_PROVIDERS_REGISTRY_JSON") || env("ELEANOR_PROVIDERS_OTA_MODULE")
+  if (!raw) return { version: 1, providers: [], updatedAt: 0 }
+  return parseProviderRegistry(raw)
+}
+
+/** Executes generation through the registry-selected provider, model and credentials. */
+export async function generateWithRegisteredProvider(
+  registry: ProviderRegistry,
+  providerId: string,
+  selection: ProviderSelection | undefined,
+  env: Env,
+  prompt: string,
+  request = fetch,
+  resolveDns?: DnsResolver,
+): Promise<{ model: string; text: string } | null> {
+  const config = findProvider(registry, providerId)
+  if (!config?.enabled) return null
+  const credentials = selection?.credentials?.[providerId] || { providerId }
+  const model = selection?.model || config.defaultModel
+  return generateWithProvider(config, credentials, env, prompt, request, 30000, resolveDns, model)
 }

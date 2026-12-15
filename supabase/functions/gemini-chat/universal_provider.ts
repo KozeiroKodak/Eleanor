@@ -182,55 +182,92 @@ export const PROVIDER_TEMPLATES: Record<string, Partial<ProviderConfig>> = {
   },
 }
 
+export type DnsResolver = (hostname: string) => Promise<string[]>
+
+function isPrivateOrReservedAddress(address: string): boolean {
+  const ip = address.trim().toLowerCase().replace(/^\[|\]$/g, "")
+  if (ip === "::" || ip === "::1" || ip.startsWith("fc") || ip.startsWith("fd") || ip.startsWith("fe8") || ip.startsWith("fe9") || ip.startsWith("fea") || ip.startsWith("feb") || ip.startsWith("ff")) return true
+  if (ip.startsWith("::ffff:")) return isPrivateOrReservedAddress(ip.slice(7))
+  if (!/^\d{1,3}(?:\.\d{1,3}){3}$/.test(ip)) return false
+  const parts = ip.split(".").map(Number)
+  if (parts.some(n => !Number.isInteger(n) || n < 0 || n > 255)) return true
+  const [a, b] = parts
+  return a === 0 || a === 10 || a === 127 || (a === 100 && b >= 64 && b <= 127) ||
+    (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168) || (a === 192 && b === 0) ||
+    (a === 198 && (b === 18 || b === 19 || b === 51)) || a >= 224
+}
+
+function isPrivateHostname(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/\.$/, "")
+  return host === "localhost" || host === "localhost.localdomain" || host === "metadata.google.internal" ||
+    host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal") ||
+    host.endsWith(".lan") || host.endsWith(".home") || host.endsWith(".corp")
+}
+
+/** Validates a URL used by a provider, including optional model discovery URLs. */
+export function validateEndpointUrl(endpoint: string): { valid: boolean; error?: string } {
+  if (!endpoint.startsWith("https://")) return { valid: false, error: "Endpoint must use HTTPS" }
+  try {
+    const url = new URL(endpoint)
+    if (url.username || url.password) return { valid: false, error: "Credentials in endpoint URL are not allowed" }
+    const host = url.hostname.toLowerCase().replace(/\.$/, "")
+    if (!host || isPrivateHostname(host) || isPrivateOrReservedAddress(host)) {
+      return { valid: false, error: "Private/local endpoints are not allowed" }
+    }
+    return { valid: true }
+  } catch {
+    return { valid: false, error: "Invalid endpoint URL" }
+  }
+}
+
+async function defaultResolveDns(hostname: string): Promise<string[]> {
+  if (typeof Deno.resolveDns !== "function") return []
+  try {
+    const a = await Deno.resolveDns(hostname, "A")
+    const aaaa = await Deno.resolveDns(hostname, "AAAA").catch(() => [])
+    const addresses = [...a, ...aaaa]
+    if (addresses.length === 0) throw new Error("No public DNS records")
+    return addresses
+  } catch (e) {
+    throw new Error("DNS resolution failed: " + (e instanceof Error ? e.message : "unknown error"))
+  }
+}
+
+/** Resolves provider hosts and rejects DNS answers that point at non-public networks. */
+export async function assertSafeEndpoint(endpoint: string, resolveDns: DnsResolver = defaultResolveDns): Promise<void> {
+  const validation = validateEndpointUrl(endpoint)
+  if (!validation.valid) throw new Error(validation.error)
+  const hostname = new URL(endpoint).hostname.replace(/^\[|\]$/g, "")
+  if (isPrivateOrReservedAddress(hostname)) throw new Error("Private/local endpoints are not allowed")
+  const addresses = await resolveDns(hostname)
+  for (const address of addresses) {
+    if (isPrivateOrReservedAddress(address)) throw new Error("Endpoint resolves to a private/local address")
+  }
+}
+
+async function assertSafeProviderEndpoints(config: ProviderConfig, resolveDns?: DnsResolver): Promise<void> {
+  await assertSafeEndpoint(config.endpoint, resolveDns)
+  if (config.modelsEndpoint) await assertSafeEndpoint(config.modelsEndpoint, resolveDns)
+}
+
 /**
  * Validates and sanitizes a provider configuration
  * Prevents SSRF by enforcing HTTPS and blocking private IPs
  */
 export function validateProviderConfig(config: ProviderConfig): { valid: boolean; error?: string } {
-  // Must use HTTPS
-  if (!config.endpoint.startsWith("https://")) {
-    return { valid: false, error: "Endpoint must use HTTPS" }
+  const endpoint = validateEndpointUrl(config.endpoint)
+  if (!endpoint.valid) return endpoint
+  if (config.modelsEndpoint) {
+    const models = validateEndpointUrl(config.modelsEndpoint)
+    if (!models.valid) return models
   }
-
-  try {
-    const url = new URL(config.endpoint)
-    // Block private/local IPs (SSRF protection)
-    const hostname = url.hostname
-    if (
-      hostname === "localhost" ||
-      hostname === "127.0.0.1" ||
-      hostname.startsWith("10.") ||
-      hostname.startsWith("192.168.") ||
-      hostname.startsWith("172.16.") ||
-      hostname.startsWith("172.17.") ||
-      hostname.startsWith("172.18.") ||
-      hostname.startsWith("172.19.") ||
-      hostname.startsWith("172.20.") ||
-      hostname.startsWith("172.21.") ||
-      hostname.startsWith("172.22.") ||
-      hostname.startsWith("172.23.") ||
-      hostname.startsWith("172.24.") ||
-      hostname.startsWith("172.25.") ||
-      hostname.startsWith("172.26.") ||
-      hostname.startsWith("172.27.") ||
-      hostname.startsWith("172.28.") ||
-      hostname.startsWith("172.29.") ||
-      hostname.startsWith("172.30.") ||
-      hostname.startsWith("172.31.") ||
-      hostname.endsWith(".local") ||
-      hostname.endsWith(".internal")
-    ) {
-      return { valid: false, error: "Private/local endpoints are not allowed" }
-    }
-  } catch {
-    return { valid: false, error: "Invalid endpoint URL" }
+  if (!["openai-compatible", "anthropic-compatible", "gemini", "custom"].includes(config.type)) {
+    return { valid: false, error: "Invalid provider type" }
   }
-
-  // Validate auth type
   if (!["bearer", "api-key", "oauth", "none"].includes(config.authType)) {
     return { valid: false, error: "Invalid auth type" }
   }
-
   return { valid: true }
 }
 
@@ -271,6 +308,93 @@ export function csvToProviderConfig(entry: CsvProviderEntry): ProviderConfig {
   }
 }
 
+export type ProviderProtocolAdapter = {
+  protocol: ProviderConfig["type"]
+  endpoint(config: ProviderConfig): string
+  body(config: ProviderConfig, prompt: string, testOnly: boolean): unknown
+  extractText(data: unknown, responsePath?: string): string
+  authHeaders(config: ProviderConfig, key?: string): Record<string, string>
+}
+
+function openAiBody(config: ProviderConfig, prompt: string, testOnly: boolean) {
+  return {
+    model: config.defaultModel || "test",
+    messages: [{ role: "user", content: prompt }],
+    max_tokens: testOnly ? 10 : 1024,
+    stream: false,
+  }
+}
+
+function textAtPath(data: unknown, path: string): string {
+  let current = data as any
+  for (const part of path.split(".")) {
+    if (!current || typeof current !== "object") return ""
+    const index = /^\d+$/.test(part) ? Number(part) : part
+    current = current[index]
+  }
+  return typeof current === "string" ? current : ""
+}
+
+const openAiAdapter: ProviderProtocolAdapter = {
+  protocol: "openai-compatible",
+  endpoint: config => config.endpoint,
+  body: openAiBody,
+  extractText: data => {
+    const content = (data as any)?.choices?.[0]?.message?.content
+    return typeof content === "string" ? content : ""
+  },
+  authHeaders: (config, key) => key ? { [config.authHeader]: config.authType === "api-key" ? key : `Bearer ${key}` } : {},
+}
+
+const anthropicAdapter: ProviderProtocolAdapter = {
+  protocol: "anthropic-compatible",
+  endpoint: config => config.endpoint,
+  body: openAiBody,
+  extractText: data => {
+    const content = (data as any)?.content
+    return Array.isArray(content) && typeof content[0]?.text === "string" ? content[0].text : ""
+  },
+  authHeaders: (config, key) => key ? { [config.authHeader || "x-api-key"]: key, "anthropic-version": "2023-06-01" } : { "anthropic-version": "2023-06-01" },
+}
+
+const geminiAdapter: ProviderProtocolAdapter = {
+  protocol: "gemini",
+  endpoint: config => {
+    if (config.endpoint.endsWith(":generateContent")) return config.endpoint
+    const model = config.defaultModel || "gemini-1.5-flash"
+    return config.endpoint.replace(/\/models\/?$/, `/models/${model}:generateContent`)
+  },
+  body: (config, prompt, testOnly) => ({
+    contents: [{ role: "user", parts: [{ text: prompt }] }],
+    generationConfig: { maxOutputTokens: testOnly ? 10 : 1024 },
+  }),
+  extractText: data => {
+    const parts = (data as any)?.candidates?.[0]?.content?.parts
+    return Array.isArray(parts) && typeof parts[0]?.text === "string" ? parts[0].text : ""
+  },
+  authHeaders: (config, key) => key ? { [config.authHeader || "x-goog-api-key"]: key } : {},
+}
+
+const customAdapter: ProviderProtocolAdapter = {
+  ...openAiAdapter,
+  protocol: "custom",
+  extractText: (data, responsePath) => responsePath ? textAtPath(data, responsePath) : openAiAdapter.extractText(data),
+}
+
+export function getProviderProtocolAdapter(type: ProviderConfig["type"]): ProviderProtocolAdapter {
+  switch (type) {
+    case "openai-compatible": return openAiAdapter
+    case "anthropic-compatible": return anthropicAdapter
+    case "gemini": return geminiAdapter
+    case "custom": return customAdapter
+    default: throw new Error(`Unsupported provider protocol: ${type}`)
+  }
+}
+
+function providerKey(config: ProviderConfig, credentials: ProviderCredentials, env: Env): string | undefined {
+  return credentials.apiKey || credentials.oauthToken || env(config.id.toUpperCase() + "_API_KEY")
+}
+
 /**
  * Fetches models from a provider's models endpoint
  */
@@ -280,6 +404,7 @@ export async function discoverModels(
   env: Env,
   request = fetch,
   timeoutMs = 15000,
+  resolveDns?: DnsResolver,
 ): Promise<DiscoveredModels> {
   const modelsUrl = config.modelsEndpoint
   if (!modelsUrl) {
@@ -287,14 +412,12 @@ export async function discoverModels(
   }
 
   try {
-    const headers: Record<string, string> = { "Content-Type": "application/json" }
-    const key = credentials.apiKey || env(config.id.toUpperCase() + "_API_KEY")
+    const validation = validateProviderConfig(config)
+    if (!validation.valid) return { providerId: config.id, models: [], fetchedAt: Date.now(), error: validation.error }
+    await assertSafeProviderEndpoints(config, resolveDns)
 
-    if (config.authType === "bearer" && key) {
-      headers[config.authHeader] = `Bearer ${key}`
-    } else if (config.authType === "api-key" && key) {
-      headers[config.authHeader] = key
-    }
+    const adapter = getProviderProtocolAdapter(config.type)
+    const headers: Record<string, string> = { "Content-Type": "application/json", ...adapter.authHeaders(config, providerKey(config, credentials, env)) }
 
     const controller = new AbortController()
     const timeout = setTimeout(() => controller.abort(), timeoutMs)
@@ -313,7 +436,7 @@ export async function discoverModels(
     }
 
     const data = await response.json()
-    const models = parseModelsResponse(config.id, data)
+    const models = parseModelsResponse(config.id, data, config.type)
 
     return { providerId: config.id, models, fetchedAt: Date.now() }
   } catch (e) {
@@ -324,8 +447,24 @@ export async function discoverModels(
 /**
  * Parses provider-specific models response
  */
-function parseModelsResponse(providerId: string, data: any): ProviderModel[] {
+function parseModelsResponse(providerId: string, data: any, protocol: ProviderConfig["type"] = "openai-compatible"): ProviderModel[] {
   const models: ProviderModel[] = []
+
+  if (protocol === "gemini" && Array.isArray(data.models)) {
+    for (const model of data.models) {
+      const name = typeof model.name === "string" ? model.name.replace(/^models\//, "") : ""
+      if (name) {
+        models.push({
+          id: name,
+          name: model.displayName || name,
+          providerId,
+          capabilities: { tools: true, reasoning: false, temperature: true, modalities: { input: ["text"], output: ["text"] } },
+          status: "active",
+        })
+      }
+    }
+    return models
+  }
 
   // OpenAI-compatible format
   if (Array.isArray(data.data)) {
@@ -387,37 +526,25 @@ export async function testProvider(
   env: Env,
   request = fetch,
   timeoutMs = 10000,
+  resolveDns?: DnsResolver,
 ): Promise<{ success: boolean; error?: string; model?: string }> {
-  if (!config.endpoint.startsWith("https://")) {
-    return { success: false, error: "Invalid endpoint" }
-  }
+  const validation = validateProviderConfig(config)
+  if (!validation.valid) return { success: false, error: validation.error }
 
-  const testPrompt = "Responda apenas: TESTE_OK"
-  const key = credentials.apiKey || env(config.id.toUpperCase() + "_API_KEY")
-
-  if (!key && config.authType !== "none") {
-    return { success: false, error: "Missing credentials" }
-  }
+  const key = providerKey(config, credentials, env)
+  if (!key && config.authType !== "none") return { success: false, error: "Missing credentials" }
 
   try {
-    const headers: Record<string, string> = { "Content-Type": "application/json" }
-    if (config.authType === "bearer" && key) {
-      headers[config.authHeader] = `Bearer ${key}`
-    } else if (config.authType === "api-key" && key) {
-      headers[config.authHeader] = key
-    }
-
-    const body: any = {
-      model: config.defaultModel || "test",
-      messages: [{ role: "user", content: testPrompt }],
-      max_tokens: 10,
-      stream: false,
-    }
+    await assertSafeProviderEndpoints(config, resolveDns)
+    const adapter = getProviderProtocolAdapter(config.type)
+    const headers: Record<string, string> = { "Content-Type": "application/json", ...adapter.authHeaders(config, key) }
+    const testPrompt = "Responda apenas: TESTE_OK"
+    const body = adapter.body(config, testPrompt, true)
 
     const controller = new AbortController()
     const timeout = setTimeout(() => controller.abort(), timeoutMs)
 
-    const response = await request(config.endpoint, {
+    const response = await request(adapter.endpoint(config), {
       method: config.metadata?.method || "POST",
       headers,
       body: JSON.stringify(body),
@@ -427,18 +554,57 @@ export async function testProvider(
 
     clearTimeout(timeout)
 
-    if (response.ok) {
-      const data = await response.json()
-      const text = extractResponseText(data, config.metadata?.responsePath)
-      if (text?.includes("TESTE_OK")) {
-        return { success: true, model: config.defaultModel }
-      }
-      return { success: true, model: config.defaultModel }
-    }
+    if (!response.ok) return { success: false, error: `HTTP ${response.status}` }
 
-    return { success: false, error: `HTTP ${response.status}` }
+    const data = await response.json()
+    const text = adapter.extractText(data, config.metadata?.responsePath)
+    if (!text.includes("TESTE_OK")) return { success: false, error: "Invalid provider response" }
+    return { success: true, model: config.defaultModel }
   } catch (e) {
     return { success: false, error: e instanceof Error ? e.message : "Connection failed" }
+  }
+}
+
+/** Generates text using the selected provider protocol adapter. */
+export async function generateWithProvider(
+  config: ProviderConfig,
+  credentials: ProviderCredentials,
+  env: Env,
+  prompt: string,
+  request = fetch,
+  timeoutMs = 30000,
+  resolveDns?: DnsResolver,
+  modelOverride?: string,
+): Promise<{ model: string; text: string } | null> {
+  const validation = validateProviderConfig(config)
+  if (!validation.valid) return null
+  const key = providerKey(config, credentials, env)
+  if (!key && config.authType !== "none") return null
+
+  try {
+    await assertSafeProviderEndpoints(config, resolveDns)
+    const effective = modelOverride ? { ...config, defaultModel: modelOverride } : config
+    const adapter = getProviderProtocolAdapter(effective.type)
+    const headers: Record<string, string> = { "Content-Type": "application/json", ...adapter.authHeaders(effective, key) }
+    const body = adapter.body(effective, prompt, false)
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), timeoutMs)
+    const response = await request(adapter.endpoint(effective), {
+      method: effective.metadata?.method || "POST",
+      headers,
+      body: JSON.stringify(body),
+      signal: controller.signal,
+      redirect: "error",
+    })
+    clearTimeout(timeout)
+    if (!response.ok) return null
+    const data = await response.json()
+    const text = adapter.extractText(data, effective.metadata?.responsePath).trim()
+    if (!text || text.length > 4000) return null
+    const actual = typeof (data as any)?.model === "string" ? (data as any).model : effective.defaultModel || "custom"
+    return { model: actual, text }
+  } catch {
+    return null
   }
 }
 
@@ -511,18 +677,19 @@ export function normalizePriority(priority: number): number {
 /**
  * Parses CSV content into provider entries
  */
-export function parseCsvProviders(csvContent: string): CsvProviderEntry[] {
+export function* parseCsvProvidersBatches(csvContent: string, batchSize = 100): Generator<CsvProviderEntry[]> {
   const lines = csvContent.trim().split("\n")
-  if (lines.length < 2) return []
+  if (lines.length < 2) return
 
   const header = lines[0]
   const cols = parseCsvLine(header).map(c => c.trim().toLowerCase())
   const colMap = new Map<string, number>()
   cols.forEach((col, i) => colMap.set(col, i))
 
-  const entries: CsvProviderEntry[] = []
+  let batch: CsvProviderEntry[] = []
+  const size = Math.max(1, Math.floor(batchSize))
 
-  for (let i = 1; i < lines.length && entries.length < 500; i++) {
+  for (let i = 1; i < lines.length; i++) {
     const line = lines[i].trim()
     if (!line) continue
 
@@ -534,10 +701,8 @@ export function parseCsvProviders(csvContent: string): CsvProviderEntry[] {
       return idx !== undefined && idx < values.length ? values[idx].trim() : ""
     }
 
-    // Detect schema
     const isProviderSchema = colMap.has("name") && colMap.has("endpoint")
     const isFinderSchema = colMap.has("tipo") && colMap.has("valor")
-
     if (!isProviderSchema && !isFinderSchema) continue
 
     const entry: CsvProviderEntry = {
@@ -554,23 +719,29 @@ export function parseCsvProviders(csvContent: string): CsvProviderEntry[] {
     if (isFinderSchema && entry.endpoint) {
       try {
         const url = new URL(entry.endpoint)
-        if (url.protocol !== "https:" || !url.hostname) {
-          continue
-        }
-        if (!entry.name || entry.name === "API") {
-          entry.name = "API — " + url.hostname
-        }
+        if (url.protocol !== "https:" || !url.hostname) continue
+        if (!entry.name || entry.name === "API") entry.name = "API — " + url.hostname
       } catch {
         continue
       }
     }
 
-    // Include all entries with at least some data; validation happens later
     if (entry.name || entry.endpoint) {
-      entries.push(entry)
+      batch.push(entry)
+      if (batch.length >= size) {
+        yield batch
+        batch = []
+      }
     }
   }
 
+  if (batch.length) yield batch
+}
+
+/** Parses every CSV row in bounded batches; no silent row limit is applied. */
+export function parseCsvProviders(csvContent: string): CsvProviderEntry[] {
+  const entries: CsvProviderEntry[] = []
+  for (const batch of parseCsvProvidersBatches(csvContent)) entries.push(...batch)
   return entries
 }
 

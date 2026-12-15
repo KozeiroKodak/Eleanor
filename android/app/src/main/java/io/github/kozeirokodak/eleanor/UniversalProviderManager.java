@@ -46,6 +46,7 @@ import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.lang.reflect.InvocationTargetException;
 import java.net.HttpURLConnection;
+import java.net.InetAddress;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.Iterator;
@@ -708,6 +709,105 @@ public final class UniversalProviderManager {
         saveCredentials();
     }
 
+    static boolean isPublicEndpoint(@Nullable String endpoint) {
+        if (endpoint == null || !endpoint.startsWith("https://")) return false;
+        try {
+            URL url = new URL(endpoint);
+            if (url.getUserInfo() != null && !url.getUserInfo().isEmpty()) return false;
+            String host = url.getHost().toLowerCase(Locale.ROOT);
+            if (host.isEmpty() || host.equals("localhost") || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal") || host.endsWith(".lan") || host.endsWith(".home") || host.endsWith(".corp")) return false;
+            return !isPrivateAddressLiteral(host);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private static boolean isPrivateAddressLiteral(@NonNull String address) {
+        String ip = address.toLowerCase(Locale.ROOT).replaceAll("^\\[|\\]$", "");
+        if (ip.equals("::") || ip.equals("::1") || ip.startsWith("fc") || ip.startsWith("fd") || ip.startsWith("fe8") || ip.startsWith("fe9") || ip.startsWith("fea") || ip.startsWith("feb") || ip.startsWith("ff")) return true;
+        if (ip.startsWith("::ffff:")) return isPrivateAddressLiteral(ip.substring(7));
+        if (!ip.matches("\\d{1,3}(?:\\.\\d{1,3}){3}")) return false;
+        String[] parts = ip.split("\\.");
+        if (parts.length != 4) return true;
+        int a = Integer.parseInt(parts[0]), b = Integer.parseInt(parts[1]);
+        return a == 0 || a == 10 || a == 127 || (a == 100 && b >= 64 && b <= 127) ||
+            (a == 169 && b == 254) || (a == 172 && b >= 16 && b <= 31) ||
+            (a == 192 && b == 168) || (a == 192 && b == 0) ||
+            (a == 198 && (b == 18 || b == 19 || b == 51)) || a >= 224;
+    }
+
+    private static void assertSafeEndpoint(@NonNull String endpoint) throws Exception {
+        if (!isPublicEndpoint(endpoint)) throw new SecurityException("Private/local endpoints are not allowed");
+        String host = new URL(endpoint).getHost().replaceAll("^\\[|\\]$", "");
+        if (isPrivateAddressLiteral(host)) throw new SecurityException("Private/local endpoints are not allowed");
+        for (InetAddress address : InetAddress.getAllByName(host)) {
+            if (address.isAnyLocalAddress() || address.isLoopbackAddress() || address.isLinkLocalAddress() || address.isSiteLocalAddress() || address.isMulticastAddress() || isPrivateAddressLiteral(address.getHostAddress())) {
+                throw new SecurityException("Endpoint resolves to a private/local address");
+            }
+        }
+    }
+
+    private static String readLimited(@NonNull InputStream input, int max) throws IOException {
+        try (InputStream in = input; ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[4096];
+            int total = 0, n;
+            while ((n = in.read(buffer)) != -1) {
+                total += n;
+                if (total > max) throw new IOException("Provider response too large");
+                out.write(buffer, 0, n);
+            }
+            return out.toString(StandardCharsets.UTF_8.name());
+        }
+    }
+
+    static final class ProtocolAdapter {
+        final String type;
+        ProtocolAdapter(String type) { this.type = type; }
+        static ProtocolAdapter forType(@NonNull String type) { return new ProtocolAdapter(type); }
+        String endpoint(@NonNull ProviderConfig config) {
+            if (!"gemini".equals(type) || config.endpoint.endsWith(":generateContent")) return config.endpoint;
+            String model = config.defaultModel == null || config.defaultModel.isEmpty() ? "gemini-1.5-flash" : config.defaultModel;
+            return config.endpoint.replaceAll("/models/?$", "/models/" + model + ":generateContent");
+        }
+        String body(@NonNull ProviderConfig config) {
+            if ("gemini".equals(type)) return "{\"contents\":[{\"role\":\"user\",\"parts\":[{\"text\":\"Responda apenas: TESTE_OK\"}]}],\"generationConfig\":{\"maxOutputTokens\":10}";
+            String model = config.defaultModel == null || config.defaultModel.isEmpty() ? "test" : config.defaultModel;
+            return "{\"model\":" + JSONObject.quote(model) + ",\"messages\":[{\"role\":\"user\",\"content\":\"Responda apenas: TESTE_OK\"}],\"max_tokens\":10,\"stream\":false}";
+        }
+        void authenticate(@NonNull HttpURLConnection conn, @NonNull ProviderConfig config, @Nullable ProviderCredentials creds) {
+            String key = creds != null && creds.apiKey != null ? creds.apiKey : creds != null ? creds.oauthToken : null;
+            if (key == null) return;
+            if ("anthropic-compatible".equals(type)) {
+                conn.setRequestProperty(config.authHeader, key);
+                conn.setRequestProperty("anthropic-version", "2023-06-01");
+            } else if ("gemini".equals(type)) conn.setRequestProperty(config.authHeader, key);
+            else conn.setRequestProperty(config.authHeader, "api-key".equals(config.authType) ? key : "Bearer " + key);
+        }
+        String extract(@NonNull JSONObject data, @Nullable String responsePath) throws JSONException {
+            if (responsePath != null && !responsePath.isEmpty()) {
+                Object current = data;
+                for (String part : responsePath.split("\\.")) {
+                    if (current instanceof JSONObject) current = ((JSONObject) current).get(part);
+                    else if (current instanceof JSONArray) current = ((JSONArray) current).get(Integer.parseInt(part));
+                    else return "";
+                }
+                return current instanceof String ? (String) current : "";
+            }
+            if ("anthropic-compatible".equals(type)) {
+                JSONArray content = data.optJSONArray("content");
+                return content != null && content.length() > 0 ? content.getJSONObject(0).optString("text", "") : "";
+            }
+            if ("gemini".equals(type)) {
+                JSONArray candidates = data.optJSONArray("candidates");
+                if (candidates == null || candidates.length() == 0) return "";
+                JSONArray parts = candidates.getJSONObject(0).getJSONObject("content").optJSONArray("parts");
+                return parts != null && parts.length() > 0 ? parts.getJSONObject(0).optString("text", "") : "";
+            }
+            JSONArray choices = data.optJSONArray("choices");
+            return choices != null && choices.length() > 0 ? choices.getJSONObject(0).getJSONObject("message").optString("content", "") : "";
+        }
+    }
+
     /** Tests a provider connection */
     @NonNull
     public ProviderStatus testProvider(@NonNull ProviderConfig config) {
@@ -720,19 +820,36 @@ public final class UniversalProviderManager {
         if (!config.enabled) return status;
 
         try {
-            URL url = new URL(config.endpoint);
-            HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+            if (!validateProviderConfig(config)) throw new SecurityException("Invalid provider configuration");
+            assertSafeEndpoint(config.endpoint);
+            ProtocolAdapter adapter = ProtocolAdapter.forType(config.type);
+            HttpURLConnection conn = (HttpURLConnection) new URL(adapter.endpoint(config)).openConnection();
+            conn.setInstanceFollowRedirects(false);
             conn.setConnectTimeout(5000);
             conn.setReadTimeout(5000);
-            conn.setRequestMethod("HEAD");
-            conn.connect();
+            conn.setRequestMethod(config.metadata != null ? config.metadata.optString("method", "POST") : "POST");
+            conn.setRequestProperty("Content-Type", "application/json");
+            ProviderCredentials creds = getCredentials(config.id);
+            if (!"none".equals(config.authType) && (creds == null || (creds.apiKey == null && creds.oauthToken == null))) {
+                status.error = "Missing credentials";
+                status.lastTested = System.currentTimeMillis();
+                return status;
+            }
+            adapter.authenticate(conn, config, creds);
+            byte[] body = adapter.body(config).getBytes(StandardCharsets.UTF_8);
+            conn.setDoOutput(true);
+            try (OutputStream out = conn.getOutputStream()) { out.write(body); }
 
             int responseCode = conn.getResponseCode();
-            status.authenticated = (responseCode >= 200 && responseCode < 500);
-            status.lastTested = System.currentTimeMillis();
-            if (!status.authenticated) {
+            if (responseCode >= 200 && responseCode < 300) {
+                String text = adapter.extract(new JSONObject(readLimited(conn.getInputStream(), 65536)), config.metadata != null ? config.metadata.optString("responsePath", null) : null);
+                status.authenticated = text.contains("TESTE_OK");
+                if (!status.authenticated) status.error = "Invalid provider response";
+            } else {
                 status.error = "HTTP " + responseCode;
             }
+            status.lastTested = System.currentTimeMillis();
+            conn.disconnect();
         } catch (Exception e) {
             status.authenticated = false;
             status.error = e.getMessage();
@@ -752,21 +869,27 @@ public final class UniversalProviderManager {
             return dm;
         }
 
+        if (!validateProviderConfig(config)) {
+            DiscoveredModels dm = new DiscoveredModels();
+            dm.providerId = config.id;
+            dm.error = "Invalid provider configuration";
+            dm.fetchedAt = System.currentTimeMillis();
+            return dm;
+        }
+        assertSafeEndpoint(config.endpoint);
+        assertSafeEndpoint(config.modelsEndpoint);
+
         ProviderCredentials creds = getCredentials(config.id);
-        String apiKey = creds != null ? creds.apiKey : null;
+        ProtocolAdapter adapter = ProtocolAdapter.forType(config.type);
 
         URL url = new URL(config.modelsEndpoint);
         HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+        conn.setInstanceFollowRedirects(false);
         conn.setRequestMethod("GET");
         conn.setConnectTimeout(otaModule.discovery.timeoutSeconds * 1000);
         conn.setReadTimeout(otaModule.discovery.timeoutSeconds * 1000);
         conn.setRequestProperty("Accept", "application/json");
-
-        if (config.authType.equals("bearer") && apiKey != null) {
-            conn.setRequestProperty(config.authHeader, "Bearer " + apiKey);
-        } else if (config.authType.equals("api-key") && apiKey != null) {
-            conn.setRequestProperty(config.authHeader, apiKey);
-        }
+        adapter.authenticate(conn, config, creds);
 
         int responseCode = conn.getResponseCode();
         if (responseCode != 200) {
@@ -783,7 +906,7 @@ public final class UniversalProviderManager {
         while ((line = reader.readLine()) != null) sb.append(line);
         reader.close();
 
-        DiscoveredModels dm = parseModelsResponse(config.id, sb.toString());
+        DiscoveredModels dm = parseModelsResponse(config, sb.toString());
         dm.fetchedAt = System.currentTimeMillis();
 
         // Cache the discovered models
@@ -796,13 +919,28 @@ public final class UniversalProviderManager {
     }
 
     @NonNull
-    private DiscoveredModels parseModelsResponse(@NonNull String providerId, @NonNull String json) {
+    private DiscoveredModels parseModelsResponse(@NonNull ProviderConfig config, @NonNull String json) {
         DiscoveredModels dm = new DiscoveredModels();
-        dm.providerId = providerId;
+        dm.providerId = config.id;
         try {
             JSONObject data = new JSONObject(json);
-            // OpenAI-compatible format
-            if (data.has("data") && data.get("data") instanceof JSONArray) {
+            if ("gemini".equals(config.type) && data.has("models") && data.get("models") instanceof JSONArray) {
+                JSONArray arr = data.getJSONArray("models");
+                for (int i = 0; i < arr.length(); i++) {
+                    JSONObject m = arr.getJSONObject(i);
+                    String id = m.optString("name", "").replaceFirst("^models/", "");
+                    if (!id.isEmpty()) {
+                        ProviderModel model = new ProviderModel();
+                        model.id = id;
+                        model.name = m.optString("displayName", id);
+                        model.providerId = config.id;
+                        model.capabilities = new JSONObject().put("tools", true).put("reasoning", false).put("temperature", true)
+                            .put("modalities", new JSONObject().put("input", new JSONArray().put("text")).put("output", new JSONArray().put("text")));
+                        model.status = "active";
+                        dm.models.add(model);
+                    }
+                }
+            } else if (data.has("data") && data.get("data") instanceof JSONArray) {
                 JSONArray arr = data.getJSONArray("data");
                 for (int i = 0; i < arr.length(); i++) {
                     JSONObject m = arr.getJSONObject(i);
@@ -810,7 +948,7 @@ public final class UniversalProviderManager {
                         ProviderModel model = new ProviderModel();
                         model.id = m.getString("id");
                         model.name = m.optString("name", model.id);
-                        model.providerId = providerId;
+                        model.providerId = config.id;
                         model.capabilities = new JSONObject().put("tools", true).put("reasoning", false).put("temperature", true)
                             .put("modalities", new JSONObject().put("input", new JSONArray().put("text")).put("output", new JSONArray().put("text")));
                         model.status = "active";
@@ -905,49 +1043,53 @@ public final class UniversalProviderManager {
             return result;
         }
 
-        for (int i = 1; i < lines.length && result.imported < 500; i++) {
-            String line = lines[i].trim();
-            if (line.isEmpty()) continue;
+        final int batchSize = 100;
+        for (int batchStart = 1; batchStart < lines.length; batchStart += batchSize) {
+            int batchEnd = Math.min(lines.length, batchStart + batchSize);
+            for (int i = batchStart; i < batchEnd; i++) {
+                String line = lines[i].trim();
+                if (line.isEmpty()) continue;
 
-            List<String> values = parseCsvLine(line);
-            if (values.size() < cols.size()) continue;
+                List<String> values = parseCsvLine(line);
+                if (values.size() < cols.size()) continue;
 
-            String name = getCol(values, colMap, "name");
-            String endpoint = getCol(values, colMap, "endpoint");
-            String method = getCol(values, colMap, "method");
-            String auth = getCol(values, colMap, "auth");
-            String authHeader = getCol(values, colMap, "auth_header");
-            String model = getCol(values, colMap, "model");
-            String format = getCol(values, colMap, "format");
-            String responsePath = getCol(values, colMap, "response_path");
+                String name = getCol(values, colMap, "name");
+                String endpoint = getCol(values, colMap, "endpoint");
+                String method = getCol(values, colMap, "method");
+                String auth = getCol(values, colMap, "auth");
+                String authHeader = getCol(values, colMap, "auth_header");
+                String model = getCol(values, colMap, "model");
+                String format = getCol(values, colMap, "format");
+                String responsePath = getCol(values, colMap, "response_path");
 
-            if (name.isEmpty() || endpoint.isEmpty()) continue;
-            if (!endpoint.startsWith("https://")) continue;
-            if (registry.providers.stream().anyMatch(p -> p.endpoint.equals(endpoint))) {
-                result.errors.add(name + ": duplicate endpoint");
-                continue;
-            }
+                if (name.isEmpty() || endpoint.isEmpty()) continue;
+                if (!endpoint.startsWith("https://")) continue;
+                if (registry.providers.stream().anyMatch(p -> p.endpoint.equals(endpoint))) {
+                    result.errors.add(name + ": duplicate endpoint");
+                    continue;
+                }
 
-            ProviderConfig config = new ProviderConfig();
-            config.id = name.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "-");
-            config.name = name;
-            config.type = format != null && !format.isEmpty() ? format : "custom";
-            config.endpoint = endpoint;
-            config.authType = auth != null && !auth.isEmpty() ? auth : "bearer";
-            config.authHeader = authHeader != null && !authHeader.isEmpty() ? authHeader : "Authorization";
-            config.defaultModel = model;
-            config.enabled = true;
-            config.priority = 100;
-            try {
-                config.metadata = new JSONObject()
-                    .put("method", method != null && !method.isEmpty() ? method : "POST")
-                    .put("responsePath", responsePath != null && !responsePath.isEmpty() ? responsePath : "choices.0.message.content");
-            } catch (JSONException ignored) {}
+                ProviderConfig config = new ProviderConfig();
+                config.id = name.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "-");
+                config.name = name;
+                config.type = format != null && !format.isEmpty() ? format : "custom";
+                config.endpoint = endpoint;
+                config.authType = auth != null && !auth.isEmpty() ? auth : "bearer";
+                config.authHeader = authHeader != null && !authHeader.isEmpty() ? authHeader : "Authorization";
+                config.defaultModel = model;
+                config.enabled = true;
+                config.priority = 100;
+                try {
+                    config.metadata = new JSONObject()
+                        .put("method", method != null && !method.isEmpty() ? method : "POST")
+                        .put("responsePath", responsePath != null && !responsePath.isEmpty() ? responsePath : "choices.0.message.content");
+                } catch (JSONException ignored) {}
 
-            if (upsertProvider(config)) {
-                result.imported++;
-            } else {
-                result.errors.add(name + ": invalid configuration");
+                if (upsertProvider(config)) {
+                    result.imported++;
+                } else {
+                    result.errors.add(name + ": invalid configuration");
+                }
             }
         }
         return result;
@@ -1027,7 +1169,8 @@ public final class UniversalProviderManager {
     public boolean validateProviderConfig(@NonNull ProviderConfig config) {
         if (TextUtils.isEmpty(config.id)) return false;
         if (TextUtils.isEmpty(config.name)) return false;
-        if (TextUtils.isEmpty(config.endpoint) || !config.endpoint.startsWith("https://")) return false;
+        if (!isPublicEndpoint(config.endpoint)) return false;
+        if (config.modelsEndpoint != null && !config.modelsEndpoint.isEmpty() && !isPublicEndpoint(config.modelsEndpoint)) return false;
         if (!Arrays.asList("openai-compatible", "anthropic-compatible", "gemini", "custom").contains(config.type)) return false;
         if (!Arrays.asList("bearer", "api-key", "oauth", "none").contains(config.authType)) return false;
         if (config.priority < 1 || config.priority > 1000) return false;
@@ -1072,6 +1215,54 @@ public final class UniversalProviderManager {
         saveRegistry();
         saveOtaModule();
         return true;
+    }
+
+    /** Synchronizes the signed OTA provider module used by the engine selector and gateway. */
+    public synchronized boolean applyModuleConfig(@NonNull ProvidersModule module) throws Exception {
+        JSONObject data = new JSONObject();
+        data.put("schema", module.schema);
+        data.put("version", module.version);
+        JSONArray providers = new JSONArray();
+        for (ProvidersModule.ProviderConfig p : module.providers) {
+            JSONObject item = new JSONObject();
+            item.put("id", p.id);
+            item.put("name", p.name);
+            item.put("type", p.type);
+            item.put("endpoint", p.endpoint);
+            item.put("authType", p.authType);
+            item.put("authHeader", p.authHeader);
+            item.put("modelsEndpoint", p.modelsEndpoint);
+            item.put("defaultModel", p.defaultModel);
+            item.put("enabled", p.enabled);
+            item.put("priority", p.priority);
+            if (p.metadata != null) item.put("metadata", p.metadata);
+            providers.put(item);
+        }
+        data.put("providers", providers);
+        JSONObject discovery = new JSONObject();
+        discovery.put("enabled", module.discovery.enabled);
+        discovery.put("intervalHours", module.discovery.intervalHours);
+        discovery.put("timeoutSeconds", module.discovery.timeoutSeconds);
+        discovery.put("cacheTtlHours", module.discovery.cacheTtlHours);
+        data.put("discovery", discovery);
+        JSONObject routing = new JSONObject();
+        routing.put("defaultProvider", module.routing.defaultProvider);
+        routing.put("fallbackOrder", new JSONArray(module.routing.fallbackOrder));
+        routing.put("autoSelect", module.routing.autoSelect);
+        routing.put("preferFree", module.routing.preferFree);
+        routing.put("maxRetries", module.routing.maxRetries);
+        routing.put("timeoutSeconds", module.routing.timeoutSeconds);
+        data.put("routing", routing);
+        return applyOtaModule(data.toString());
+    }
+
+    /** Returns the selected model from provider configuration or discovered cache. */
+    @Nullable
+    public String getDefaultModel(@NonNull String providerId) {
+        ProviderConfig provider = findProvider(providerId);
+        if (provider != null && provider.defaultModel != null && !provider.defaultModel.isEmpty()) return provider.defaultModel;
+        DiscoveredModels discovered = modelsCache.discovered.get(providerId);
+        return discovered != null && discovered.error == null && !discovered.models.isEmpty() ? discovered.models.get(0).id : null;
     }
 
     /** Gets the current OTA module */
