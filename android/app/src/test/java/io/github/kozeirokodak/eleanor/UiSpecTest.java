@@ -28,17 +28,22 @@ public class UiSpecTest{
     }
     @Test public void revisionsAndRollbackCompatibility()throws Exception{
         // Test fixture with min_core=37, providers module present (required for core >= 37)
-        // Use data() helper to create valid old config, then build new configs from it
-        ModuleConfig oldConfig=ModuleConfig.parse(data().toString());
+        // Create base JSON from data() helper
+        String baseJson=data().toString();
         
-        // Build failing new config: revision bumped, ui padding changed, but versions NOT incremented
-        JSONObject failJson=new JSONObject(oldConfig.data.toString());
+        // Old config: revision 5, all versions 1
+        JSONObject oldJson=new JSONObject(baseJson);
+        oldJson.put("revision",5);
+        ModuleConfig oldConfig=ModuleConfig.parse(oldJson.toString());
+        
+        // Failing new config: revision 6, ui padding changed, versions NOT incremented (should fail)
+        JSONObject failJson=new JSONObject(baseJson);
         failJson.put("revision",6);
         failJson.getJSONObject("modules").getJSONObject("ui").put("padding_dp",20);
         try{oldConfig.validateUpgrade(ModuleConfig.parse(failJson.toString()));fail();}catch(JSONException expected){}
         
-        // Build passing new config: revision bumped, ui padding changed, ALL versions incremented
-        JSONObject passJson=new JSONObject(oldConfig.data.toString());
+        // Passing new config: revision 6, ui padding changed, ALL versions incremented to 2 (should pass)
+        JSONObject passJson=new JSONObject(baseJson);
         passJson.put("revision",6);
         passJson.getJSONObject("modules").getJSONObject("ui").put("padding_dp",20);
         for(String id:new String[]{"brain","eyes","vision","voice","knowledge","providers","ui"}){
