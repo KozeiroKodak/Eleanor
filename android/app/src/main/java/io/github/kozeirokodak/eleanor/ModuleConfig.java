@@ -3,7 +3,7 @@ import org.json.*;
 import java.util.*;
 import java.nio.charset.StandardCharsets;
 final class ModuleConfig {
-    static final String[] IDS={"brain","eyes","vision","voice","knowledge","providers"};
+    static final String[] IDS={"brain","eyes","vision","voice","knowledge"};
     final long revision;final int minCore;final String prompt;
     final boolean plainGemma,cognitiveRetry;final int memoryTurns;
     final float smoothing,travelX,travelY,rate,pitch,confidenceMin,whisperVadDb,vadThreshold,bargeThreshold;

@@ -41,7 +41,24 @@ public class ModuleConfigTest{
         JSONObject expired=contracted(now-60000,now-1);String signed=sign(expired,k);try{ModuleEnvelope.verify(signed,k.getPublic(),37);fail("expired contract accepted");}catch(org.json.JSONException expected){}assertEquals(1,ModuleEnvelope.verifyStored(signed,k.getPublic(),37).revision);
     }
     @Test public void defaultsParsesAndValidates()throws Exception{
-        ModuleConfig c=ModuleConfig.defaults();assertEquals(37,c.minCore);assertTrue(c.providersModule.providers.isEmpty());c.validateUpgrade(c);
+        ModuleConfig c=ModuleConfig.defaults();assertEquals(37,c.minCore);assertTrue(c.providersModule.providers.isEmpty());
+    }
+
+    @Test public void validateUpgradeRejectsSameRevision()throws Exception{
+        ModuleConfig c=ModuleConfig.defaults();
+        try{c.validateUpgrade(c);fail();}catch(JSONException expected){}
+    }
+
+    @Test public void validateUpgradeAcceptsValidRevision()throws Exception{
+        ModuleConfig c=ModuleConfig.defaults();
+        JSONObject d=ModuleConfig.defaults().data;
+        JSONObject next=new JSONObject(d.toString());
+        next.put("revision",2);
+        for(String id:ModuleConfig.IDS){
+            next.getJSONObject("modules").getJSONObject(id).put("version",2);
+        }
+        ModuleConfig nextConfig=ModuleConfig.parse(next.toString());
+        ModuleConfig.defaults().validateUpgrade(nextConfig);
     }
     private static String repeat(char c,int n){StringBuilder out=new StringBuilder();while(n-->0)out.append(c);return out.toString();}
 }

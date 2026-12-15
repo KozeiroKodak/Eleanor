@@ -28,7 +28,8 @@ public class UiSpecTest{
         d.put("revision",6);d.getJSONObject("modules").getJSONObject("ui").put("padding_dp",20);
         try{a.validateUpgrade(ModuleConfig.parse(d.toString()));fail();}catch(JSONException expected){}
         d.getJSONObject("modules").getJSONObject("ui").put("version",2);
-        d.put("min_core",15);d.getJSONObject("modules").getJSONObject("ui").getJSONObject("order").getJSONArray("settings").put("connectors");
+        d.put("min_core",15);
+        d.getJSONObject("modules").remove("providers");
         a.validateUpgrade(ModuleConfig.parse(d.toString()));
     }
 }
