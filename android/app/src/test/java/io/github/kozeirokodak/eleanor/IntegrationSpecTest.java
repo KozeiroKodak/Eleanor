@@ -20,9 +20,8 @@ public class IntegrationSpecTest {
         }
     }
     @Test public void versionAndCoreGate()throws Exception{
-        JSONObject d=new JSONObject(ModuleConfig.defaults().data.toString());d.put("revision",1);d.put("min_core",19);
+        JSONObject d=new JSONObject(ModuleConfig.defaults().data.toString());d.put("revision",1);d.put("min_core",37);
         d.getJSONObject("modules").put("integrations",spec());
-        d.getJSONObject("modules").remove("providers");
         ModuleConfig old=ModuleConfig.parse(d.toString());
         d.put("revision",2);d.getJSONObject("modules").getJSONObject("integrations").put("read_ms",8000);
         try{old.validateUpgrade(ModuleConfig.parse(d.toString()));fail();}catch(JSONException expected){}
