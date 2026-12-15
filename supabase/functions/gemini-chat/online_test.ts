@@ -143,6 +143,44 @@ Deno.test("OSS does not call OpenRouter or any paid fallback",async()=>{
  eq(calls.length,2);
  for(const call of calls){eq(call.url,"https://api.groq.com/openai/v1/chat/completions");eq(call.body.model.startsWith("openai/gpt-oss-"),true);eq("provider" in call.body,false);eq("max_price" in call.body,false);}
 });
+Deno.test("OSS logs preserve code, model and HTTP status without upstream details",async()=>{
+ const messages:string[]=[];
+ const original=console.warn;
+ console.warn=(...args:any[])=>{messages.push(args.map(String).join(" "));};
+ try{
+  const result=await run("oss-20b",async()=>new Response(JSON.stringify({error:{message:"SECRET_UPSTREAM_DETAIL"}}),{status:500}));
+  eq(result,null);
+  const logs=messages.join("\n");
+  eq(logs.includes("SECRET_UPSTREAM_DETAIL"),false);
+  eq(logs.includes('"code":"PROVIDER_UNAVAILABLE"'),true);
+  eq(logs.includes('"status":500'),true);
+  eq(logs.includes('"model":"openai/gpt-oss-20b"'),true);
+ }finally{console.warn=original;}
+});
+Deno.test("OSS JSON decoding failure is an invalid response, not a transport failure",async()=>{
+ let failure:OnlineFailure|undefined;
+ const result=await run("oss-20b",async()=>new Response("not-json",{status:200}),configured,()=>{},f=>{failure=f;});
+ eq(result,null);
+ eq(failure?.code,"INVALID_PROVIDER_RESPONSE");
+ eq(failure?.status,422);
+});
+Deno.test("OSS auto retries JSON decoding failure as an invalid response",async()=>{
+ const {calls,request}=recorder(index=>index===0?new Response("not-json",{status:200}):groqResponse("openai/gpt-oss-20b","Ok"));
+ const result=await run("oss-auto",request);
+ eq(calls.length,2);
+ eq(result?.model,"openai/gpt-oss-20b");
+});
+Deno.test("OSS auto fallback is limited to explicitly recoverable failures",async()=>{
+ let calls=0,failure:OnlineFailure|undefined;
+ const result=await run("oss-auto",async()=>{calls++;throw new TypeError("offline");},configured,()=>{},f=>{failure=f;});
+ eq(calls,1);
+ eq(result,null);
+ eq(failure?.code,"PROVIDER_UNAVAILABLE");
+ let timeoutCalls=0;
+ const timeoutResult=await run("oss-auto",async()=>{timeoutCalls++;throw new DOMException("timed out","TimeoutError");});
+ eq(timeoutCalls,2);
+ eq(timeoutResult,null);
+});
 Deno.test("structured final text only; no reasoning, partial or tool output",async()=>{
  for(const id of ["openrouter","oss-20b"]){
   for(const [content,finish,expected] of [

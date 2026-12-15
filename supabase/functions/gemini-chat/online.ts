@@ -43,7 +43,7 @@ function ossFailure(status:number):{code:OnlineFailureCode,status:number,retry:b
  if(status===404)return {code:"MODEL_UNAVAILABLE",status:503,retry:true};
  if(status===408||status===504)return {code:"PROVIDER_TIMEOUT",status:504,retry:true};
  if(status===400||status===422)return {code:"INVALID_PROVIDER_RESPONSE",status:422,retry:false};
- return {code:"PROVIDER_UNAVAILABLE",status:503,retry:true};
+ return {code:"PROVIDER_UNAVAILABLE",status:503,retry:status>=500&&status<600};
 }
 async function ossAnswer(id:string,prompt:string,read:JsonReader,env:Env,request:typeof fetch,onInvalid:()=>void,onFailure:(failure:OnlineFailure)=>void){
  const key=env("GROQ_API_KEY")?.trim();
@@ -63,18 +63,21 @@ async function ossAnswer(id:string,prompt:string,read:JsonReader,env:Env,request
     body:JSON.stringify({model,stream:false,messages:[{role:"user",content:prompt}],max_completion_tokens:2048,reasoning_effort:"low",include_reasoning:false})
    });
    if(!r.ok){
-    let detail="";
-    try{
-     const body=await read(r,8192);
-     detail=String(body?.error?.message??body?.error??body?.message??"").replace(/[\u0000-\u001f\u007f]/g," ").slice(0,200);
-    }catch{try{await r.body?.cancel();}catch{}}
     const f=ossFailure(r.status);
     failure={code:f.code,status:f.status,provider:"groq",model};
-    console.warn(JSON.stringify({event:"oss_groq_http",provider:"groq",model,status:r.status,code:f.code,detail}));
+    console.warn(JSON.stringify({event:"oss_groq_http",provider:"groq",model,status:r.status,code:f.code}));
     if(!(id==="oss-auto"&&f.retry))break;
     continue;
    }
-   const data=await read(r,262144),choice=data?.choices?.[0],msg=choice?.message,actual=data?.model;
+   let data:any;
+   try{data=await read(r,262144);}catch{
+    failure={code:"INVALID_PROVIDER_RESPONSE",status:422,provider:"groq",model};
+    onInvalid();
+    console.warn(JSON.stringify({event:"oss_groq_decode",provider:"groq",model,status:422,code:"INVALID_PROVIDER_RESPONSE"}));
+    if(id==="oss-auto")continue;
+    break;
+   }
+   const choice=data?.choices?.[0],msg=choice?.message,actual=data?.model;
    if(data?.error||choice?.finish_reason!=="stop"||(Array.isArray(msg?.tool_calls)&&msg.tool_calls.length>0)||msg?.refusal){
     onInvalid();
     failure={code:"INVALID_PROVIDER_RESPONSE",status:422,provider:"groq",model};
@@ -95,7 +98,7 @@ async function ossAnswer(id:string,prompt:string,read:JsonReader,env:Env,request
    const timedOut=e instanceof DOMException&&(e.name==="TimeoutError"||e.name==="AbortError");
    failure={code:timedOut?"PROVIDER_TIMEOUT":"PROVIDER_UNAVAILABLE",status:timedOut?504:503,provider:"groq",model};
    console.warn(JSON.stringify({event:"oss_groq_transport",provider:"groq",model,code:failure.code}));
-   if(id==="oss-auto")continue;
+   if(id==="oss-auto"&&timedOut)continue;
    break;
   }
  }
