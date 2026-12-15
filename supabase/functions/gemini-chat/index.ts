@@ -11,8 +11,7 @@ import {remoteGenerate,remoteStatus} from "./remote_models.ts";
 import {multiResearch} from "./multi_research.ts";
 import {responseLanguage,languageRule,multilingualPrivate,informativeQuestion,executionCommand} from "./language.ts";
 import {boundedLimit,RequestBudget} from "./limits.ts";
-import {onlineAnswer} from "./online.ts";
-import {parseProviderRegistry} from "./provider_manager.ts";
+import {onlineAnswer,ONLINE_PROVIDERS} from "./online.ts";
 const router=new ModelRouter();
 const GATEWAY_REVISION="0.1.31-alpha";
 const DEPLOY_SOURCE=/^[a-f0-9]{40}$/.test(Deno.env.get("ELEANOR_DEPLOY_SHA")??"")?Deno.env.get("ELEANOR_DEPLOY_SHA")!:"untracked";
@@ -61,14 +60,7 @@ Deno.serve(async(req:Request)=>{
     const env=(name:string)=>Deno.env.get(name);
     if(body.mode==="online"){
       const language=responseLanguage(body.language);
-      if(Object.keys(body).some(k=>!["mode","query","language","provider","model","credentials","providerRegistry"].includes(k))||typeof body.query!=="string"||!publicQuery(body.query)||!generalQuery(body.query)||language===null||typeof body.provider!=="string"||!/^[a-z][a-z0-9_.:-]{0,80}$/.test(body.provider))return error(400,"INVALID_REQUEST");
-      if(body.model!==undefined&&(typeof body.model!=="string"||!/^[A-Za-z0-9][A-Za-z0-9_./:-]{0,120}$/.test(body.model)))return error(400,"INVALID_REQUEST");
-      if(body.credentials!==undefined&&(!body.credentials||typeof body.credentials!=="object"||Array.isArray(body.credentials)||Object.values(body.credentials).some((v:any)=>!v||typeof v!=="object"||Array.isArray(v)||(v.apiKey!==undefined&&typeof v.apiKey!=="string")||(v.oauthToken!==undefined&&typeof v.oauthToken!=="string"))))return error(400,"INVALID_REQUEST");
-      let providerRegistry;
-      if(body.providerRegistry!==undefined){
-        if(!body.providerRegistry||typeof body.providerRegistry!=="object"||Array.isArray(body.providerRegistry))return error(400,"INVALID_PROVIDER_REGISTRY");
-        try{providerRegistry=parseProviderRegistry(JSON.stringify(body.providerRegistry));}catch{return error(400,"INVALID_PROVIDER_REGISTRY");}
-      }
+      if(Object.keys(body).some(k=>!["mode","query","language","provider"].includes(k))||typeof body.query!=="string"||!publicQuery(body.query)||!generalQuery(body.query)||language===null||!ONLINE_PROVIDERS.includes(body.provider))return error(400,"INVALID_REQUEST");
       const gemini=async(prompt:string,time:number)=>{
         if(!key)return null;
         const r=await router.route("synthesize",candidates("synthesize",false,preferred),async(model,timeout)=>{
@@ -79,7 +71,7 @@ Deno.serve(async(req:Request)=>{
         return "value" in r?{model:r.model,text:r.value}:null;
       };
       let invalid=false;
-      const result=await onlineAnswer(body.query,language,body.provider,gemini,boundedJson,env,fetch,Date.now,()=>{invalid=true;},{model:body.model,credentials:body.credentials,registry:providerRegistry});
+      const result=await onlineAnswer(body.query,language,body.provider,gemini,boundedJson,env,fetch,Date.now,()=>{invalid=true;});
       return result?output(200,result):invalid?error(422,"INVALID_PROVIDER_RESPONSE"):error(503,"ONLINE_UNAVAILABLE");
     }
     if(body.mode==="online_status"&&Object.keys(body).length===1){

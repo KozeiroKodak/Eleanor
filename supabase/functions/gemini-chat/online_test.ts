@@ -60,15 +60,6 @@ Deno.test("OSS no paid or unbounded retries",async()=>{
   eq(calls,count);
  }
 });
-Deno.test("OTA registry selects custom provider through online gateway",async()=>{
- const registry:import("./provider_manager.ts").ProviderRegistry={version:1,providers:[{id:"custom-provider",name:"Custom",type:"openai-compatible",endpoint:"https://api.example.com/v1/chat/completions",authType:"bearer",authHeader:"Authorization",defaultModel:"vendor/model",enabled:true,priority:100}],updatedAt:0};
- const result=await onlineAnswer("Escreva um poema","pt-BR","custom-provider",never,read,()=>undefined,async(_url,init)=>{
-  eq(new Headers(init?.headers).get("authorization"),"Bearer secret");
-  return Response.json({model:"vendor/model",choices:[{finish_reason:"stop",message:{content:"Poema"}}]});
- },Date.now,()=>{}, {model:"vendor/model",credentials:{"custom-provider":{providerId:"custom-provider",apiKey:"secret"}},registry}, async()=>["93.184.216.34"]);
- eq(result?.provider,"custom-provider");eq(result?.model,"vendor/model");eq(result?.answer,"Poema");
-});
-
 Deno.test("structured final text only; no reasoning, partial or tool output",async()=>{
  for(const id of ["openrouter","oss-20b"]){
   for(const [content,finish,expected] of [

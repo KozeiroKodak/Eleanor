@@ -2,20 +2,11 @@ import {remoteGenerate,finalContent} from "./remote_models.ts";
 import {type Generate} from "./auxiliary.ts";
 import {type JsonReader} from "./web_providers.ts";
 import {generalQuery,generalPrompt} from "./general.ts";
-import {loadProviderRegistry,generateWithRegisteredProvider,type ProviderSelection} from "./provider_manager.ts";
-import type {DnsResolver} from "./universal_provider.ts";
 type Env=(name:string)=>string|undefined;
 export const ONLINE_PROVIDERS=["auto","openrouter","gemini","groq","perplexity","oss-auto","oss-20b","oss-120b"];
 /** Only owner-selected public APIs; no extracted mobile-app endpoint or client-supplied URL/key. */
-export async function onlineAnswer(query:string,language:string,provider:string,gemini:Generate,read:JsonReader,env:Env,request=fetch,now=Date.now,onInvalid:()=>void=()=>{},selection?:ProviderSelection,resolveDns?:DnsResolver){
- if(!generalQuery(query))return null;
- if(!ONLINE_PROVIDERS.includes(provider)){
-  if(!/^[a-z][a-z0-9_.:-]{0,80}$/.test(provider))return null;
-  const registry=selection?.registry||loadProviderRegistry(env);
-  const selected=await generateWithRegisteredProvider(registry,provider,selection,env,generalPrompt(query,language),request,resolveDns);
-  if(selected&&selected.text.trim()&&selected.text.length<=4000&&/^[A-Za-z0-9][A-Za-z0-9_./:-]{0,120}$/.test(selected.model))return {answer_kind:"online",provider,model:selected.model,answer:selected.text.trim()};
-  return null;
- }
+export async function onlineAnswer(query:string,language:string,provider:string,gemini:Generate,read:JsonReader,env:Env,request=fetch,now=Date.now,onInvalid:()=>void=()=>{}){
+ if(!ONLINE_PROVIDERS.includes(provider)||!generalQuery(query))return null;
  const start=now(),prompt=generalPrompt(query,language);
  if(provider.startsWith("oss-"))return ossAnswer(provider,prompt,read,env,request,onInvalid);
  // Perplexity is explicitly selected and explicitly enabled; never an automatic paid fallback.

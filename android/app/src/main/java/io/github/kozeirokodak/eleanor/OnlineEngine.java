@@ -63,7 +63,7 @@ final class OnlineEngine {
             mgr.applyModuleConfig(new ModuleStore(c).config().providersModule);
 
             // Get selected model for this provider
-            String selectedModel = p.getString("eleonor.model." + provider, mgr.getDefaultModel(provider) == null ? "" : mgr.getDefaultModel(provider));
+            String selectedModel = p.getString("eleonor.model." + provider, "");
 
             JSONObject b = new JSONObject()
                 .put("mode", "online")
@@ -74,22 +74,6 @@ final class OnlineEngine {
             if (!selectedModel.isEmpty()) {
                 b.put("model", selectedModel);
             }
-
-            // Add credentials and OTA registry for universal providers
-            UniversalProviderManager.ProviderCredentials creds = mgr.getCredentials(provider);
-            if (creds != null) {
-                JSONObject credsObj = new JSONObject();
-                if (creds.apiKey != null && !creds.apiKey.isEmpty()) {
-                    credsObj.put("apiKey", creds.apiKey);
-                }
-                if (creds.oauthToken != null && !creds.oauthToken.isEmpty()) {
-                    credsObj.put("oauthToken", creds.oauthToken);
-                }
-                if (credsObj.length() > 0) {
-                    b.put("credentials", new JSONObject().put(provider, credsObj));
-                }
-            }
-            b.put("providerRegistry", mgr.getOtaModule().toJson());
             return b;
         } catch (Exception e) {
             // Ignore credential/JSON errors, fall back to env vars

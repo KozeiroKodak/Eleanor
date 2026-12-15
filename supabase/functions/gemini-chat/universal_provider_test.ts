@@ -3,6 +3,7 @@ import { assert, assertEquals, assertExists } from "https://deno.land/std@0.224.
 import { validateProviderConfig, validateCsvEntry, csvToProviderConfig, parseCsvProviders, parseCsvProvidersBatches, listProviderTemplates, createProviderFromTemplate, PROVIDER_TEMPLATES, testProvider, discoverModels, getProviderProtocolAdapter, assertSafeEndpoint, type ProviderConfig } from "./universal_provider.ts"
 import { getEnabledProviders, findProvider, upsertProvider, removeProvider, setProviderEnabled, parseProviderRegistry, serializeProviderRegistry, importCsvProviders, previewCsvImport, exportProvidersToCsv, generateWithRegisteredProvider, loadProviderRegistry, ProviderRegistry } from "./provider_manager.ts"
 import { ProvidersModule, getDefaultProvidersModule, validateProvidersModule } from "./providers_module.ts"
+import { remoteGenerate } from "./remote_models.ts"
 
 Deno.test("universal_provider: validateProviderConfig - valid openai-compatible", () => {
   const config = {
@@ -593,6 +594,24 @@ Deno.test("CSV import processes all rows in bounded batches", () => {
   const imported = importCsvProviders(csv, { version: 1, providers: [], updatedAt: 0 })
   assertEquals(imported.imported, 550)
   assertEquals(imported.errors.length, 0)
+})
+
+Deno.test("remoteGenerate uses OTA provider configuration in the gateway", async () => {
+  const config = testConfig()
+  config.id = "openrouter"
+  config.defaultModel = "openrouter/free"
+  const registry = { version: 1, providers: [config], updatedAt: 0 }
+  const env = (name: string) => name === "ELEANOR_PROVIDERS_REGISTRY_JSON" ? JSON.stringify(registry) : name === "OPENROUTER_API_KEY" ? "secret" : undefined
+  const generate = remoteGenerate(async () => null, async (response: Response) => await response.json(), env,
+    async (_url, init) => {
+      const headers = new Headers(init?.headers)
+      assertEquals(headers.get("authorization"), "Bearer secret")
+      assertEquals(JSON.parse(String(init?.body)).model, "openrouter/free")
+      return Response.json({ model: "openrouter/free", choices: [{ finish_reason: "stop", message: { content: "Gateway response" } }] })
+    }, Date.now, true, () => {}, publicDns)
+  const result = await generate("Write a response", 10000)
+  assertEquals(result?.model, "openrouter:openrouter/free")
+  assertEquals(result?.text, "Gateway response")
 })
 
 Deno.test("registry selection integrates manager, engine selection and gateway generation", async () => {

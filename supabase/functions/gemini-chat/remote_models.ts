@@ -1,5 +1,7 @@
 import {type Generate} from "./auxiliary.ts";
 import {type JsonReader} from "./web_providers.ts";
+import {findProvider,generateWithRegisteredProvider,loadProviderRegistry} from "./provider_manager.ts";
+import type {DnsResolver} from "./universal_provider.ts";
 type Env=(name:string)=>string|undefined;
 // Explicit activation is required even when credentials happen to exist. xAI is never assumed free.
 const SPECS=[
@@ -7,21 +9,38 @@ const SPECS=[
  {id:"openrouter",key:"OPENROUTER_API_KEY",flag:"ELEANOR_ENABLE_OPENROUTER",model:"OPENROUTER_MODEL",url:"https://openrouter.ai/api/v1/chat/completions",defaultModel:"openrouter/free"},
  {id:"xai",key:"XAI_API_KEY",flag:"ELEANOR_ENABLE_XAI_PAID",model:"XAI_MODEL",url:"https://api.x.ai/v1/chat/completions",defaultModel:""}
 ];
-export function remoteStatus(env:Env){return SPECS.map(s=>({id:s.id,configured:!!env(s.key)?.trim(),enabled:env(s.flag)==="true"&&!!env(s.key)?.trim()&&!!(env(s.model)?.trim()||s.defaultModel)}));}
+export function remoteStatus(env:Env){
+ const registry=loadProviderRegistry(env);
+ return SPECS.map(s=>{
+  const provider=findProvider(registry,s.id);
+  if(provider)return {id:s.id,configured:true,enabled:provider.enabled&&!!env(s.key)?.trim()};
+  return {id:s.id,configured:!!env(s.key)?.trim(),enabled:env(s.flag)==="true"&&!!env(s.key)?.trim()&&!!(env(s.model)?.trim()||s.defaultModel)};
+ });
+}
 export function finalContent(value:unknown):string{
   if(typeof value==="string")return value.trim();
   if(!Array.isArray(value)||!value.every(x=>x?.type==="text"&&typeof x.text==="string"))return "";
   return value.map(x=>x.text).join("").trim();
 }
-export function remoteGenerate(primary:Generate,read:JsonReader,env:Env,request=fetch,now=Date.now,json=true,onInvalid:()=>void=()=>{}):Generate{
+export function remoteGenerate(primary:Generate,read:JsonReader,env:Env,request=fetch,now=Date.now,json=true,onInvalid:()=>void=()=>{},resolveDns?:DnsResolver):Generate{
  return async(prompt,budget)=>{
   const start=now();let result=null;
   try{result=await primary(prompt,Math.min(budget,Math.max(2000,Math.floor(budget*0.6))));}catch{}
   if(result)return result;
+  const registry=loadProviderRegistry(env);
   for(const s of SPECS){
-    const left=budget-(now()-start),key=env(s.key)?.trim(),model=env(s.model)?.trim()||s.defaultModel;
-    if(left<1200||env(s.flag)!=="true"||!key||!model||! /^[A-Za-z0-9][A-Za-z0-9_./:-]{0,100}$/.test(model))continue;
+    const left=budget-(now()-start),key=env(s.key)?.trim();
+    const otaProvider=findProvider(registry,s.id);
+    const model=env(s.model)?.trim()||otaProvider?.defaultModel||s.defaultModel;
+    if(left<1200||!key||!model||! /^[A-Za-z0-9][A-Za-z0-9_./:-]{0,100}$/.test(model))continue;
     if(s.id==="openrouter"&&model!=="openrouter/free"&&!model.endsWith(":free"))continue;
+    if(otaProvider){
+      if(!otaProvider.enabled)continue;
+      const generated=await generateWithRegisteredProvider(registry,s.id,{model,credentials:{[s.id]:{providerId:s.id,apiKey:key}}},env,prompt,request,resolveDns);
+      if(generated)return {model:s.id+":"+generated.model,text:generated.text};
+      continue;
+    }
+    if(env(s.flag)!=="true")continue;
     const models=s.id==="openrouter"&&!json&&model!=="openrouter/free"?[model,"openrouter/free"]:[model];
     for(const candidate of models){
     const remaining=budget-(now()-start);if(remaining<1200)break;
