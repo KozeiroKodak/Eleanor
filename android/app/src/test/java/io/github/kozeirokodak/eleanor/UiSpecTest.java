@@ -5,8 +5,22 @@ import static org.junit.Assert.*;
 public class UiSpecTest{
     private JSONObject data()throws Exception{
         JSONObject d=new JSONObject(ModuleConfig.defaults().data.toString());d.put("revision",5);d.put("min_core",37);
-        for(String id:new String[]{"brain","eyes","vision","voice","knowledge","providers"}){
+        // For providers module, use full structure from defaults (has schema, providers[], discovery, routing)
+        // Other modules just need version=1
+        for(String id:new String[]{"brain","eyes","vision","voice","knowledge"}){
             d.getJSONObject("modules").getJSONObject(id).put("version",1);
+        }
+        // Providers module needs full structure - get from defaults
+        JSONObject providers=d.getJSONObject("modules").getJSONObject("providers");
+        providers.put("version",1);
+        // Ensure providers module has all required fields from defaults
+        JSONObject defaults=ModuleConfig.defaults().data;
+        if(defaults.getJSONObject("modules").has("providers")){
+            JSONObject defProv=defaults.getJSONObject("modules").getJSONObject("providers");
+            if(defProv.has("schema"))providers.put("schema",defProv.getInt("schema"));
+            if(defProv.has("providers"))providers.put("providers",defProv.getJSONArray("providers"));
+            if(defProv.has("discovery"))providers.put("discovery",defProv.getJSONObject("discovery"));
+            if(defProv.has("routing"))providers.put("routing",defProv.getJSONObject("routing"));
         }
         JSONObject u=new JSONObject().put("version",1).put("padding_dp",16).put("section_sp",19).put("robot_controls_pct",70);
         JSONObject order=new JSONObject(),hidden=new JSONObject();
