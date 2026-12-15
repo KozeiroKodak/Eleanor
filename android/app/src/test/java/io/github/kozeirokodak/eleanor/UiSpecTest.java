@@ -5,7 +5,7 @@ import static org.junit.Assert.*;
 public class UiSpecTest{
     private JSONObject data()throws Exception{
         JSONObject d=new JSONObject(ModuleConfig.defaults().data.toString());d.put("revision",5);d.put("min_core",37);
-        for(String id:ModuleConfig.IDS){
+        for(String id:new String[]{"brain","eyes","vision","voice","knowledge","providers"}){
             d.getJSONObject("modules").getJSONObject(id).put("version",1);
         }
         JSONObject u=new JSONObject().put("version",1).put("padding_dp",16).put("section_sp",19).put("robot_controls_pct",70);
