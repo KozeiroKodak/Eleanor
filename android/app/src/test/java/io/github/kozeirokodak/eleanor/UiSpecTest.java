@@ -5,10 +5,8 @@ import static org.junit.Assert.*;
 public class UiSpecTest{
     private JSONObject data()throws Exception{
         JSONObject d=new JSONObject(ModuleConfig.defaults().data.toString());d.put("revision",5);d.put("min_core",13);
-        // Remove providers module for min_core < 37
-        d.getJSONObject("modules").remove("providers");
         // Ensure all required modules have version=1
-        for(String id:new String[]{"brain","eyes","vision","voice","knowledge"}){
+        for(String id:new String[]{"brain","eyes","vision","voice","knowledge","providers"}){
             d.getJSONObject("modules").getJSONObject(id).put("version",1);
         }
         JSONObject u=new JSONObject().put("version",1).put("padding_dp",16).put("section_sp",19).put("robot_controls_pct",70);
