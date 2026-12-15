@@ -15,6 +15,57 @@ public final class MainActivity extends Activity {
     private static final int PICK4=41, PICK8=42, PICK_VOICE=43, PICK_TINY=44,PICK_BASE=45,PICK_SMALL=46,PICK_QWEN=47,PICK_MODEL=48,PICK_SPEECH=49;
     private String pendingModelId="",pendingModelSha="",pendingSpeechId="",pendingSpeechSha="";
     private ScrollView home;
+    private ChatHome chat;
+    private void openChat(){
+        home.setVisibility(View.GONE);chat.setVisibility(View.VISIBLE);
+        chat.state(busy,stop.isEnabled(),otaDownloading);
+    }
+    private ChatHome createConversation(){
+        ChatHome ui=new ChatHome(this,new ChatHome.Host(){
+            public void submit(String question){if(!busy){prompt.setText(question);infer();}}
+            public void cancel(){
+                if(stop.isEnabled()){
+                    stop.performClick();
+                    if(!otaDownloading)chat.display("Resposta interrompida.",false);
+                }
+            }
+            public void settings(){showSettings();}
+            public void voice(){if(!busy)power.performClick();}
+            public void lab(){chat.setVisibility(View.GONE);home.setVisibility(View.VISIBLE);}
+            public void reset(){sessionContext.clear();cognition.clear();researchTrace.clear();prompt.setText("");result.setText("");}
+            public float context(){return sessionContext.fraction(android.os.SystemClock.elapsedRealtime());}
+            public String contextLabel(){return "Contexto local: "+Math.round(context()*100)+"% dos turnos de memória recente. Histórico visível separado, apenas nesta sessão.";}
+            public String local(){return autoBrain?"Automático local":selected.label;}
+            public String[] localOptions(){
+                Models.Quant[] all=config().modelCatalog.models();String[] labels=new String[all.length+1];
+                labels[0]="Automático local";
+                for(int i=0;i<all.length;i++)labels[i+1]=all[i].label+(Models.file(dir,all[i]).isFile()?"":" · importar");
+                return labels;
+            }
+            public void selectLocal(int index){
+                Models.Quant[] all=config().modelCatalog.models();
+                if(busy||index<0||index>all.length)return;
+                if(index>0&&!Models.file(dir,all[index-1]).isFile()){pickCatalogModel();return;}
+                if(index>0){selected=all[index-1];save();}
+                autoBrain=index==0;lastBrainReason=autoBrain?"Seleção automática":"Seleção manual";
+                getPreferences(0).edit().putBoolean("autoBrain",autoBrain).apply();
+                online(false);
+            }
+            public void online(boolean on){onlineToggle.setChecked(on);refresh();}
+            public void ota(){if(!busy)homeOta.performClick();}
+        },config().ui);
+        result.addTextChangedListener(new android.text.TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int a,int b,int c){}
+            public void onTextChanged(CharSequence s,int a,int b,int c){}
+            public void afterTextChanged(android.text.Editable s){
+                if(!robotOn&&!destroyed&&s.length()>0){
+                    String raw=s.toString();
+                    ui.display(raw,busy||raw.equals(onlineFailureNotice));
+                }
+            }
+        });
+        return ui;
+    }
     private LinearLayout settings;
     private boolean settingsOpen;
     private TextView homeSummary,settingsFeedback,homeOta,robotOta;
@@ -71,9 +122,10 @@ public final class MainActivity extends Activity {
     }
     private VisionController vision;
     private LocalVoice voice;
-    private volatile boolean robotOn;private boolean autoListen,listenPending,networkSpeechApproved,networkSpeechDialog;private int microphoneRetries;
+    private volatile boolean robotOn;private boolean autoListen,listenPending,networkSpeechApproved,networkSpeechDialog;private int microphoneRetries,resumeAttempts,echoRetries;
     private int listenTicket;
-    private Switch automatic;
+    private Switch automatic;private android.widget.CompoundButton.OnCheckedChangeListener automaticListener;
+    private TextView audioConflict;
     private int robotGeneration;
     private static final int PERM_CAMERA=61,PERM_MIC=62;
     private TextView status, result;
@@ -222,6 +274,10 @@ public final class MainActivity extends Activity {
         settingsUi=new UiRenderer(options,"settings");
         settings.addView(scroll(options),new LinearLayout.LayoutParams(-1,0,1f));
         container=new FrameLayout(this);
+        chat=createConversation();
+        getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        container.addView(chat,new FrameLayout.LayoutParams(-1,-1));
+        if(state!=null)chat.input.setText(state.getString("chatDraft",""));
         container.addView(home,new FrameLayout.LayoutParams(-1,-1));
         container.addView(settings,new FrameLayout.LayoutParams(-1,-1));
         setContentView(container);applyUi();renderOta();
@@ -232,6 +288,7 @@ public final class MainActivity extends Activity {
     private void applyUi(){
         bindModelCatalog();
         if(homeUi!=null)homeUi.apply(config().ui);
+        if(chat!=null)chat.theme(config().ui);
         if(run!=null)run.setText("Enviar mensagem");
         if(settingsUi!=null){settingsUi.apply(config().ui);renderOta();}
     }
@@ -245,6 +302,7 @@ public final class MainActivity extends Activity {
         if(pendingApk!=null&&!otaDownloading)msg="OTA disponível: "+pendingApk.version+(robotOn?" — desligue Eleonor para instalar":" — toque para verificar/instalar")+(otaMessage.startsWith("OTA: erro")||otaMessage.startsWith("OTA: pausado")||otaMessage.startsWith("OTA: APK verificado")||permissionApk!=null?" | "+otaMessage:"");
         if(pendingContent!=null&&robotOn)msg+=" | Conteúdo aguardando fim da sessão";
         if(homeOta!=null)homeOta.setText(msg);
+        if(chat!=null)chat.ota(msg,otaDownloading||pendingApk!=null||pendingContent!=null||otaMessage.startsWith("OTA: erro"));
         if(settingsUi!=null)settingsUi.updateOta(msg,otaDownloading,otaChannelLabel());
         if(robotOta!=null){robotOta.setText(msg);robotOta.setVisibility(pendingApk!=null||pendingContent!=null||otaMessage.startsWith("OTA: erro")?View.VISIBLE:View.GONE);}
     }
@@ -264,10 +322,10 @@ public final class MainActivity extends Activity {
     }
     private void showSettings(){
         if(robotOn)disableRobot();
-        settingsOpen=true;home.setVisibility(View.GONE);settings.setVisibility(View.VISIBLE);refresh();
+        settingsOpen=true;chat.setVisibility(View.GONE);home.setVisibility(View.GONE);settings.setVisibility(View.VISIBLE);refresh();
     }
     void showHome(){
-        settingsOpen=false;settings.setVisibility(View.GONE);home.setVisibility(View.VISIBLE);refresh();
+        settingsOpen=false;settings.setVisibility(View.GONE);openChat();refresh();
     }
     private String otaChannelLabel(){if(express==null)return "indisponível";String selected=express.selected(),label=OtaExpressLedger.PREVIEW.equals(selected)?"Preview":OtaExpressLedger.OFFICIAL.equals(selected)?"Oficial":"Legacy alpha";return label+(selected.equals(express.effectiveChannel())?"":" (preparado; ponte inativa)");}
     void selectOtaChannel(){
@@ -276,6 +334,7 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onSaveInstanceState(Bundle state){
         super.onSaveInstanceState(state);state.putBoolean("settingsOpen",settingsOpen&&!robotOn);state.putString("pendingModelId",pendingModelId);state.putString("pendingModelSha",pendingModelSha);state.putString("pendingSpeechId",pendingSpeechId);state.putString("pendingSpeechSha",pendingSpeechSha);
+        state.putString("chatDraft",boundedState(chat.input.getText(),4096));
         state.putString("promptText",boundedState(prompt==null?null:prompt.getText(),4096));state.putString("resultText",boundedState(result==null?null:result.getText(),8192));
     }
     private static String boundedState(CharSequence value,int max){String s=value==null?"":value.toString();return s.length()<=max?s:s.substring(0,max);}
@@ -373,6 +432,7 @@ public final class MainActivity extends Activity {
         status.setText("Versão "+installedVersion()+"\n"+(modules==null?"Conteúdo padrão":modules.label())+"\nCanal OTA: "+otaChannelLabel()+"\n"+selected.label+" | "+(ready?"Importado":"Importe o GGUF correspondente")+"\n"+ram()+"\nABI: "+String.join(", ",Build.SUPPORTED_ABIS)+"\n"+profile().label()+"\n"+lastBrainReason+" | Perfil "+sessionMode()+" | "+(NativeEngine.resident().isEmpty()?"Standby":"Residentes: "+NativeEngine.residentCount()+" · "+new File(NativeEngine.resident()).getName())+engines);
         import4.setEnabled(!busy); import8.setEnabled(!busy); importQwen.setEnabled(!busy); importCatalog.setEnabled(!busy); choose.setEnabled(!busy); run.setEnabled(!busy);
         stop.setText(otaDownloading?"Pausar download OTA":"Cancelar inferência");stop.setEnabled(inference||(otaDownloading&&!otaPause));stop.setVisibility(inference||otaDownloading?View.VISIBLE:View.GONE);
+        if(chat!=null)chat.state(busy,stop.isEnabled(),otaDownloading);
         ota.setEnabled(!busy);power.setEnabled(!busy);voiceImport.setEnabled(!busy);whisperImport.setEnabled(!busy);
         revertModules.setEnabled(!busy);restoreModules.setEnabled(!busy);
         speechSelect.setEnabled(!busy);cameraSelect.setEnabled(!busy);faceSelect.setEnabled(!busy);
@@ -530,6 +590,7 @@ public final class MainActivity extends Activity {
         final int turn=robotGeneration;
         if(msg.isEmpty()||msg.getBytes(StandardCharsets.UTF_8).length>4096){result.setText("Digite uma mensagem de até 4096 bytes.");if(spoken)robotStatus.setText("Mensagem inválida");return;}
         final ModuleConfig cfg=config();
+        if(!spoken&&!remoteAlreadyTried)chat.begin(msg);
         final String responseLanguage=turnLanguage;
         final String languagePrompt=LanguagePolicy.instruction(cfg.prompt,responseLanguage);
         final long routedStart=android.os.SystemClock.elapsedRealtime();
@@ -626,6 +687,7 @@ public final class MainActivity extends Activity {
         if(!p.allowed&&!remoteAlreadyTried&&OnlineResearch.auto(pluginPrefs)&&OnlineResearch.generalAllowed(pluginPrefs,cfg.integrations,original)){researchTurn(original,spoken,turn,null,true,false);return;}
         if(!p.allowed){String blocked=prefixNote(onlineNote,selected.qwen()?"Qwen requer processo 64-bit, RAM total >= 3072 MiB e livre >= "+p.minMiB+" MiB, sem pressão crítica de RAM/temperatura. Selecione Gemma para aparelhos menores.":"RAM ou temperatura fora do limite. Feche outros aplicativos ou aguarde esfriar. Selecione Gemma Q4 se disponível.");result.setText(blocked);if(spoken){eyes.state("idle");robotStatus.setText(blocked);}return;}
         final Models.Quant chosen=selected;
+        if(!spoken)chat.stage("Geração local · "+chosen.label);
         final boolean needsVerification=VerificationPolicy.requiresEvidence(original)||VerificationPolicy.requiresEvidence(routingInput);
         final File model=Models.file(dir,chosen); final String before=ram();
         ActivityManager.MemoryInfo initial=new ActivityManager.MemoryInfo();((ActivityManager)getSystemService(ACTIVITY_SERVICE)).getMemoryInfo(initial);
@@ -686,6 +748,7 @@ public final class MainActivity extends Activity {
         });
     }
     private void onlineTurn(String question,boolean spoken,int turn,String language){
+        if(!spoken)chat.stage("Tentativa online · "+OnlineEngine.provider(OnlineResearch.prefs(this)));
         busy=true;inference=true;researchActive=true;cancelRequested=false;handler.removeCallbacks(idleRelease);refresh();
         result.setText("Pensando");if(spoken&&robotOn){eyes.state("thinking");robotStatus.setText("Pensando");}
         WORK.execute(()->{
@@ -725,6 +788,7 @@ public final class MainActivity extends Activity {
         final boolean verifyRequired=VerificationPolicy.requiresEvidence(publicQuery)&&!SearchPolicy.live(question)&&!SearchPolicy.weather(question);
         final boolean permitted=OnlineResearch.allowed(researchPrefs)&&OnlineResearch.network(this,researchPrefs)&&!SearchPolicy.sensitive(question);
         String researchNotice=permitted?ResearchSpeech.started(researchLanguage,SessionPolicy.technical(question)||question.length()>180):ResearchSpeech.failed(researchLanguage);
+        if(!spoken&&permitted)chat.stage("Consulta online solicitada");
         result.setText(researchNotice);if(spoken&&robotOn){eyes.state("thinking");robotStatus.setText(researchNotice);if(permitted&&voice!=null)voice.speakNotice(researchNotice);}
         WORK.execute(()->{
             if(!keepFor(0))try{CognitiveOrchestrator.release();}catch(LinkageError ignored){}
@@ -797,6 +861,7 @@ public final class MainActivity extends Activity {
                 String elapsed="Consulta: "+(networkDone-researchStart)+" ms | Análise local: "+(analysisDone-networkDone)+" ms | Total: "+(android.os.SystemClock.elapsedRealtime()-researchStart)+" ms";
                 String detailedTiming=hit.timing.isEmpty()?remoteTiming:hit.timing;
                 String chain=hit.provider.contains(" local + ")?"Resposta: LOCAL (síntese)\nCadeia: "+hit.provider.replace(" local + "," → pesquisa via ") : "Resposta: ONLINE/PESQUISA\nPesquisa/API: "+hit.provider;
+                if(!spoken&&hit.ok&&!claimReview.units.isEmpty())chat.stage("Conferência literal · "+claimReview.confirmed()+"/"+claimReview.units.size());
                 result.setText(chain+"\nFonte: "+hit.provider+"\n"+elapsed+(detailedTiming.isEmpty()?"":"\n"+detailedTiming)+"\n\n"+answer);refresh();
                 if(spoken&&robotOn){robotAnswer.setText(answer);if(voice!=null)voice.speak(verifyRequired?answer:hit.ok?"Pesquisa auxiliar. "+hit.text:"Não consegui consultar online. "+hit.text);}
                 if(hit.ok&&!hit.suggestions.isEmpty())showSearchSuggestions(hit.suggestions);
@@ -824,9 +889,90 @@ public final class MainActivity extends Activity {
     private void refreshRobotSpeech(){
         if(robotOn&&speechMode!=null)speechMode.setEnabled(!busy&&!listenPending&&!confirmingSpeech&&(voice==null||!voice.isActive()));
     }
+    private void renderVoiceState(String state,String detail){
+        if(!robotOn)return;
+        voiceState=state;performance(false);eyes.state(state);robotStatus.setText(detail);
+        boolean finish=voice!=null&&voice.canFinish();
+        hear.setText(voice!=null&&voice.isSpeaking()?"Interromper fala":finish?"Concluir fala":"Ouvir minha voz");
+        hear.setEnabled(!busy&&!confirmingSpeech&&(finish||(voice!=null&&(!voice.isActive()||voice.isSpeaking()))));
+        refreshRobotSpeech();
+    }
+    private void voiceFailure(SpeechFailure kind,String detail){
+        if(!robotOn)return;
+        renderVoiceState("idle",detail);
+        if(kind==SpeechFailure.PERMISSION){
+            pauseAutoListen("Permissão de microfone perdida; escuta automática pausada.");
+            return;
+        }
+        if(kind==SpeechFailure.ECHO){
+            if(autoListen&&!confirmingSpeech&&!busy&&echoRetries<2){
+                echoRetries++;
+                robotStatus.setText(detail+" | nova tentativa "+echoRetries+"/2");
+                scheduleListen(800L*echoRetries);
+            }else if(autoListen){
+                pauseAutoListen("Eco da própria voz repetido; escuta automática pausada. Use Interromper fala.");
+            }
+            return;
+        }
+        boolean capture=CapturePolicy.recoverable(detail);
+        if(capture){
+            if(autoListen&&!confirmingSpeech&&!busy&&microphoneRetries<CapturePolicy.MAX_RETRIES){
+                microphoneRetries++;
+                robotStatus.append(" | Tentativa "+microphoneRetries+"/"+CapturePolicy.MAX_RETRIES);
+                scheduleListen(1500L*microphoneRetries);
+            }else if(autoListen){
+                pauseAutoListen("Microfone indisponível; escuta automática pausada. Toque para tentar novamente.");
+            }
+            return;
+        }
+        if(VoiceContinuity.resume(autoListen,confirmingSpeech,busy,listenPending,kind,detail,resumeAttempts)){
+            resumeAttempts++;
+            long delay=VoiceContinuity.retryDelayMs(resumeAttempts);
+            robotStatus.setText(detail+" | nova tentativa "+resumeAttempts+"/"+VoiceContinuity.MAX_AUTOMATIC_RETRIES+" em "+Math.max(1,delay/1000)+" s");
+            scheduleListen(delay);
+            return;
+        }
+        if(autoListen&&VoiceContinuity.retryable(kind,detail)&&resumeAttempts>=VoiceContinuity.MAX_AUTOMATIC_RETRIES){
+            pauseAutoListen("Escuta pausada após "+VoiceContinuity.MAX_AUTOMATIC_RETRIES+" tentativas automáticas. Toque para retomar.");
+        }else if(autoListen&&kind!=null&&kind.userAction){
+            pauseAutoListen("Escuta automática pausada: "+detail);
+        }
+    }
+    private void pauseAutoListen(String message){
+        autoListen=false;listenPending=false;++listenTicket;microphoneRetries=0;resumeAttempts=0;echoRetries=0;
+        if(automatic!=null){
+            automatic.setOnCheckedChangeListener(null);
+            if(automatic.isChecked())automatic.setChecked(false);
+            automatic.setOnCheckedChangeListener(automaticListener);
+        }
+        if(voice!=null)voice.stop();
+        if(hear!=null){hear.setText("Ouvir minha voz");hear.setEnabled(!busy&&!confirmingSpeech);}
+        if(eyes!=null)eyes.state("idle");
+        if(robotStatus!=null)robotStatus.setText(message);
+        refreshRobotSpeech();
+    }
+    private void localStop(String command,String recognized){
+        if(!robotOn)return;
+        microphoneRetries=0;resumeAttempts=0;echoRetries=0;
+        if(voice!=null)voice.stop();
+        lastVoiceTrace="Comando local de parada: "+command+(recognized==null||recognized.isEmpty()?"":"\nReconhecido: "+recognized)+"\n"+lastVoiceTrace;
+        renderVoiceTrace("");
+        pauseAutoListen("Comando local: "+command+". Conversação automática pausada.");
+        if(eyes!=null)eyes.state("idle");
+        refreshRobotSpeech();
+    }
+    private void updateVoiceConflict(){
+        if(audioConflict==null)return;
+        String text=VoiceContinuity.configurationConflict(
+            getPreferences(0).getBoolean("bargeIn",false),
+            config().audioFilters&&getPreferences(0).getBoolean("audioFilters",true),
+            getPreferences(0).getBoolean("recordingCompatibility",false));
+        audioConflict.setText(text);
+        audioConflict.setVisibility(text.isEmpty()?View.GONE:View.VISIBLE);
+    }
     private void enableRobot(){
         if(robotOn||busy)return;
-        researchTrace.clear();robotOn=true;robotGeneration++;autoListen=false;microphoneRetries=0;lastVoiceTrace="";lastSpokenLanguage=turnLanguage=LanguagePolicy.DEFAULT;settingsOpen=false;home.setVisibility(View.GONE);settings.setVisibility(View.GONE);
+        researchTrace.clear();robotOn=true;robotGeneration++;autoListen=false;microphoneRetries=0;resumeAttempts=0;echoRetries=0;lastVoiceTrace="";lastSpokenLanguage=turnLanguage=LanguagePolicy.DEFAULT;settingsOpen=false;home.setVisibility(View.GONE);settings.setVisibility(View.GONE);
         robot=new LinearLayout(this);robot.setOrientation(LinearLayout.VERTICAL);robot.setBackgroundColor(android.graphics.Color.BLACK);
         eyes=new EyesView(this,config());eyePerformance="Olhos: amostrando FPS";visionPerformance="";voiceState="idle";visionLimited=false;visionCritical=false;
         eyes.metrics(text->{if(robotOn){eyePerformance=text;performance(true);renderPerformance();}});
@@ -855,14 +1001,16 @@ public final class MainActivity extends Activity {
         for(int i=0;i<choices.length;i++)labels[i]=speechLabel(choices[i],false);
         speechMode.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,labels));controls.addView(speechMode);
         speechMode.setSelection(ModelCatalog.index(choices,speechChoice));
-        hear=button(controls,"Ouvir minha voz",v->{microphoneRetries=0;if(voice!=null&&voice.isSpeaking()){voice.interrupt();}else if(voice!=null&&voice.canFinish()){voice.finish();hear.setEnabled(false);robotStatus.setText("Finalizando fala...");}else requestListen();});
-        automatic=new Switch(this);automatic.setText("Conversação automática");controls.addView(automatic);automatic.setOnCheckedChangeListener((b,on)->{microphoneRetries=0;autoListen=on;if(on)requestListen();else {++listenTicket;listenPending=false;if(voice!=null)voice.stop();hear.setText("Ouvir minha voz");hear.setEnabled(!busy&&!confirmingSpeech);eyes.state("idle");robotStatus.setText("Eleonor ligada");refreshRobotSpeech();}});
+        hear=button(controls,"Ouvir minha voz",v->{microphoneRetries=0;resumeAttempts=0;echoRetries=0;if(voice!=null&&voice.isSpeaking()){voice.interrupt();}else if(voice!=null&&voice.canFinish()){voice.finish();hear.setEnabled(false);robotStatus.setText("Finalizando fala...");}else requestListen();});
+        automatic=new Switch(this);automatic.setText("Conversação automática");controls.addView(automatic);
+        automaticListener=(b,on)->{microphoneRetries=0;resumeAttempts=0;echoRetries=0;autoListen=on;if(on)requestListen();else{++listenTicket;listenPending=false;if(voice!=null)voice.stop();hear.setText("Ouvir minha voz");hear.setEnabled(!busy&&!confirmingSpeech);eyes.state("idle");robotStatus.setText("Eleonor ligada");refreshRobotSpeech();}};
+        automatic.setOnCheckedChangeListener(automaticListener);
         CheckBox filters=new CheckBox(this);filters.setText("Filtros de áudio (AEC/NS)");
         filters.setChecked(config().audioFilters&&getPreferences(0).getBoolean("audioFilters",true));filters.setEnabled(config().audioFilters);controls.addView(filters);
-        filters.setOnCheckedChangeListener((v,on)->{getPreferences(0).edit().putBoolean("audioFilters",on).apply();if(voice!=null)voice.setFilters(on);});
+        filters.setOnCheckedChangeListener((v,on)->{getPreferences(0).edit().putBoolean("audioFilters",on).apply();if(voice!=null)voice.setFilters(on);updateVoiceConflict();});
         CheckBox barge=new CheckBox(this);barge.setText("Interrupção por voz (experimental)");
         barge.setChecked(getPreferences(0).getBoolean("bargeIn",false));barge.setEnabled(config().audioFilters);controls.addView(barge);
-        barge.setOnCheckedChangeListener((v,on)->{getPreferences(0).edit().putBoolean("bargeIn",on).apply();if(voice!=null)voice.setBargeIn(on);});
+        barge.setOnCheckedChangeListener((v,on)->{getPreferences(0).edit().putBoolean("bargeIn",on).apply();if(voice!=null)voice.setBargeIn(on);updateVoiceConflict();});
         robotOta=otaLabel(controls);
         button(controls,"Desligar Eleonor",v->disableRobot());
         new UiRenderer(controls,"robot").apply(config().ui);renderOta();
@@ -877,11 +1025,13 @@ public final class MainActivity extends Activity {
         recordingMode.setOnCheckedChangeListener((v,on)->{
             getPreferences(0).edit().putBoolean("recordingCompatibility",on).apply();microphoneRetries=0;
             if(voice!=null)voice.setRecordingCompatibility(on);
+            updateVoiceConflict();
         });
         controls.addView(recordingMode,controls.indexOfChild(automatic)+1);
         TextView recordingHelp=new TextView(this);recordingHelp.setTextSize(11);
         recordingHelp.setText("Durante gravação, permite captura da fala da Eleonor e suspende interrupção por voz. Se houver disputa de microfone, use áudio interno; compartilhar microfone depende do Android.");
         controls.addView(recordingHelp,controls.indexOfChild(recordingMode)+1);
+        audioConflict=new TextView(this);audioConflict.setTextSize(11);audioConflict.setTextColor(0xffffb74d);controls.addView(audioConflict,controls.indexOfChild(recordingHelp)+1);updateVoiceConflict();
         ScrollView testControls=new ScrollView(this){
             @Override protected void onMeasure(int widthSpec,int heightSpec){
                 int max=Math.round(getResources().getDisplayMetrics().heightPixels*(config().ui.robotPct/100f));
@@ -901,12 +1051,13 @@ public final class MainActivity extends Activity {
         });
         vision.diagnostic(diagnostic.isChecked());performance(true);renderPerformance();
         voice=new LocalVoice(this,config(),sessionMode(),new LocalVoice.Listener(){
-            public void state(String state,String detail){if(robotOn){voiceState=state;performance(false);eyes.state(state);robotStatus.setText(detail);boolean finish=voice!=null&&voice.canFinish();hear.setText(voice!=null&&voice.isSpeaking()?"Interromper fala":finish?"Concluir fala":"Ouvir minha voz");hear.setEnabled(!busy&&!confirmingSpeech&&(finish||(voice!=null&&(!voice.isActive()||voice.isSpeaking()))));refreshRobotSpeech();if("idle".equals(state)){if(CapturePolicy.retry(autoListen,getPreferences(0).getBoolean("recordingCompatibility",false),microphoneRetries,detail)){microphoneRetries++;robotStatus.append(" | Tentativa "+microphoneRetries+"/"+CapturePolicy.MAX_RETRIES);scheduleListen(1500L*microphoneRetries);}else if(autoListen&&detail.startsWith("Não ouvi uma frase"))scheduleListen(1000);}}}
+            public void state(String state,String detail){renderVoiceState(state,detail);}
             public void partial(String text){if(robotOn)renderVoiceTrace("Ouvindo: "+text);}
-            public void heard(VoiceTranscript t,String diagnostics){if(robotOn){microphoneRetries=0;reviewTranscript(t,diagnostics);}}
+            public void heard(VoiceTranscript t,String diagnostics){if(robotOn){microphoneRetries=0;resumeAttempts=0;echoRetries=0;reviewTranscript(t,diagnostics);}}
             public void audioNotice(String detail){if(robotOn)renderVoiceTrace(detail);}
-            public void interrupted(){if(robotOn){robotStatus.setText("Fala interrompida — pode falar após o aviso");hear.setText("Ouvir minha voz");hear.setEnabled(true);refreshRobotSpeech();scheduleListen(450);}}
-            public void spoken(){if(robotOn){if(researchActive){voiceState="thinking";eyes.state("thinking");hear.setEnabled(false);performance(false);return;}voiceState="idle";performance(false);refreshRobotSpeech();eyes.state("idle");hear.setText("Ouvir minha voz");hear.setEnabled(true);robotStatus.setText("Eleonor ligada");if(autoListen){final int g=robotGeneration;handler.postDelayed(()->{if(robotOn&&autoListen&&g==robotGeneration)requestListen();},350);}}}
+            public void interrupted(){if(robotOn){microphoneRetries=0;resumeAttempts=0;echoRetries=0;robotStatus.setText("Fala interrompida — pode falar após o aviso");hear.setText("Ouvir minha voz");hear.setEnabled(true);refreshRobotSpeech();scheduleListen(450);}}
+            public void spoken(){if(robotOn){if(researchActive){voiceState="thinking";eyes.state("thinking");hear.setEnabled(false);performance(false);return;}microphoneRetries=0;resumeAttempts=0;echoRetries=0;voiceState="idle";performance(false);refreshRobotSpeech();eyes.state("idle");hear.setText("Ouvir minha voz");hear.setEnabled(true);robotStatus.setText("Eleonor ligada");if(autoListen)scheduleListen(400);}}
+            public void failed(SpeechFailure kind,String detail){voiceFailure(kind,detail);}
         });
         voice.setFilters(getPreferences(0).getBoolean("audioFilters",true));
         voice.setRecordingCompatibility(getPreferences(0).getBoolean("recordingCompatibility",false));
@@ -945,7 +1096,8 @@ public final class MainActivity extends Activity {
         if(voiceTranscript!=null)voiceTranscript.setText(lastVoiceTrace+(live.isEmpty()?"":(lastVoiceTrace.isEmpty()?"":"\n")+live));
     }
     private void reviewTranscript(VoiceTranscript t,String diagnostics){
-        
+        String command=VoiceContinuity.stopCommand(t.text);
+        if(!command.isEmpty()){localStop(command,t.text);return;}
         voiceState="idle";performance(false);
         lastSpokenLanguage=LanguagePolicy.input(t.text,t.language,inputLanguage(),lastSpokenLanguage);
         lastVoiceTrace="Reconhecido: "+t.text+"\nIdioma de entrada: "+lastSpokenLanguage+" ("+(t.language.isEmpty()?"estimado ou preferência":"motor")+")\n"+t.label()+"\n"+diagnostics;
@@ -972,6 +1124,8 @@ public final class MainActivity extends Activity {
     private void sendTranscript(String text){
         if(!robotOn)return;
         if(text.isEmpty()){robotStatus.setText("Transcrição vazia");hear.setEnabled(true);return;}
+        String command=VoiceContinuity.stopCommand(text);
+        if(!command.isEmpty()){localStop(command,text);return;}
         // A manually edited transcript can correct the language as well as the words.
         if(LanguagePolicy.AUTO.equals(inputLanguage())){String corrected=LanguagePolicy.textHint(text);if(!corrected.isEmpty()&&!lastVoiceTrace.contains("Reconhecido: "+text+"\n"))lastSpokenLanguage=corrected;}
         turnLanguage=LanguagePolicy.output(text,lastSpokenLanguage);setVoiceLanguage();
@@ -1006,11 +1160,11 @@ public final class MainActivity extends Activity {
         if(!robotOn)return;
         boolean ok=grants.length>0&&grants[0]==android.content.pm.PackageManager.PERMISSION_GRANTED;
         if(request==PERM_CAMERA){if(ok)startVision();else cameraStatus.setText("Permissão de câmera negada");}
-        if(request==PERM_MIC){if(ok)requestListen();else robotStatus.setText("Permissão de microfone negada");}
+        if(request==PERM_MIC){if(ok){microphoneRetries=0;resumeAttempts=0;echoRetries=0;requestListen();}else pauseAutoListen("Permissão de microfone negada; escuta automática pausada.");}
     }
     private void disableRobot(){
         if(!robotOn)return;
-        cognition.clear();robotOn=false;robotGeneration++;networkSpeechApproved=false;networkSpeechDialog=false;autoListen=false;listenPending=false;confirmingSpeech=false;localResearchAnalysis=false;++listenTicket;
+        cognition.clear();robotOn=false;robotGeneration++;networkSpeechApproved=false;networkSpeechDialog=false;autoListen=false;listenPending=false;confirmingSpeech=false;localResearchAnalysis=false;++listenTicket;microphoneRetries=0;resumeAttempts=0;echoRetries=0;
         if(vision!=null){vision.destroy();vision=null;}
         if(voice!=null){voice.close();voice=null;}
         if(inference){cancelRequested=true;try{NativeEngine.cancel();}catch(LinkageError ignored){}}
@@ -1020,10 +1174,10 @@ public final class MainActivity extends Activity {
         showHome();
         getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);refresh();
     }
-    @Override public void onBackPressed(){if(robotOn)disableRobot();else if(settingsOpen)showHome();else super.onBackPressed();}
+    @Override public void onBackPressed(){if(robotOn)disableRobot();else if(settingsOpen)showHome();else if(home.getVisibility()==View.VISIBLE)openChat();else super.onBackPressed();}
     private void releaseLater(){handler.removeCallbacks(idleRelease);WORK.execute(()->{try{NativeEngine.release();}catch(LinkageError ignored){}});}
-    @Override protected void onStart(){super.onStart();foreground=true;if(onlineToggle!=null)onlineToggle.setChecked(OnlineEngine.enabled(OnlineResearch.prefs(this)));handler.removeCallbacks(autoOta);handler.postDelayed(autoOta,1500);handler.post(this::drainOta);}
-    @Override protected void onStop(){researchTrace.clear();foreground=false;if(researchActive){cancelRequested=true;try{NativeEngine.cancel();}catch(LinkageError ignored){}}if(searchSuggestionsDialog!=null)searchSuggestionsDialog.dismiss();handler.removeCallbacks(autoOta);if(robotOn)disableRobot();releaseLater();super.onStop();}
+    @Override protected void onStart(){super.onStart();foreground=true;if(onlineToggle!=null)onlineToggle.setChecked(OnlineEngine.enabled(OnlineResearch.prefs(this)));if(chat!=null)chat.state(busy,stop.isEnabled(),otaDownloading);handler.removeCallbacks(autoOta);handler.postDelayed(autoOta,1500);handler.post(this::drainOta);}
+    @Override protected void onStop(){if(chat!=null&&researchActive&&!robotOn)chat.display("Consulta interrompida.",false);researchTrace.clear();foreground=false;if(researchActive){cancelRequested=true;try{NativeEngine.cancel();}catch(LinkageError ignored){}}if(searchSuggestionsDialog!=null)searchSuggestionsDialog.dismiss();handler.removeCallbacks(autoOta);if(robotOn)disableRobot();releaseLater();super.onStop();}
     @Override public void onTrimMemory(int level){
         super.onTrimMemory(level);
         if(level>=TRIM_MEMORY_RUNNING_LOW){

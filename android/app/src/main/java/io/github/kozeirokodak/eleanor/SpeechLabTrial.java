@@ -2,7 +2,7 @@ package io.github.kozeirokodak.eleanor;
 import java.util.UUID;
 /** Main-thread state machine; input is immutable and terminal events are accepted once. */
 final class SpeechLabTrial {
-    enum Outcome { SUCCESS, NO_MATCH, TECHNICAL, TIMEOUT, UNAVAILABLE, CANCELLED, INTERRUPTED }
+    enum Outcome { SUCCESS, NO_MATCH, SILENCE, TECHNICAL, TIMEOUT, BUSY, AUDIO, NETWORK, UNAVAILABLE, PERMISSION, LANGUAGE, ECHO, CANCELLED, INTERRUPTED }
     final String id=UUID.randomUUID().toString(),reference,engine,label,model,language,environment,profile;
     final long started,wallTime;
     private Outcome outcome;

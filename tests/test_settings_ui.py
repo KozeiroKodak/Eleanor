@@ -59,8 +59,11 @@ class SettingsLayoutTests(unittest.TestCase):
 
     def test_recording_compatibility_wired(self):
         self.assertIn('voice.setRecordingCompatibility(getPreferences(0).getBoolean("recordingCompatibility",false))',SOURCE)
-        self.assertIn("CapturePolicy.retry(autoListen",SOURCE)
-        self.assertIn("microphoneRetries=0;reviewTranscript",SOURCE)
+        self.assertIn("CapturePolicy.recoverable(detail)",SOURCE)
+        self.assertIn("VoiceContinuity.resume(autoListen,confirmingSpeech,busy,listenPending,kind,detail,resumeAttempts)",SOURCE)
+        self.assertIn("microphoneRetries=0;resumeAttempts=0;echoRetries=0;reviewTranscript(t,diagnostics)",SOURCE)
+        self.assertIn("updateVoiceConflict();",SOURCE)
+        self.assertNotIn("CapturePolicy.retry(autoListen",SOURCE)
 
     def test_voice_trace_survives_next_listen(self):
         self.assertIn('lastVoiceTrace="Enviado: "+text',SOURCE)

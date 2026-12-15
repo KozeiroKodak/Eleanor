@@ -140,19 +140,24 @@ final class SystemSpeech {
     }
     static SpeechFailure errorKind(int e){
         switch(e){
-            case SpeechRecognizer.ERROR_NO_MATCH:case SpeechRecognizer.ERROR_SPEECH_TIMEOUT:return SpeechFailure.NO_MATCH;
-            case SpeechRecognizer.ERROR_NETWORK_TIMEOUT:return SpeechFailure.TIMEOUT;
-            case SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED:case SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE:case SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS:return SpeechFailure.UNAVAILABLE;
+            case SpeechRecognizer.ERROR_NO_MATCH:return SpeechFailure.NO_MATCH;
+            case SpeechRecognizer.ERROR_SPEECH_TIMEOUT:return SpeechFailure.SILENCE;
+            case SpeechRecognizer.ERROR_NETWORK_TIMEOUT:case SpeechRecognizer.ERROR_NETWORK:case SpeechRecognizer.ERROR_SERVER:case SpeechRecognizer.ERROR_SERVER_DISCONNECTED:return SpeechFailure.NETWORK;
+            case SpeechRecognizer.ERROR_AUDIO:case SpeechRecognizer.ERROR_RECOGNIZER_BUSY:case SpeechRecognizer.ERROR_TOO_MANY_REQUESTS:return SpeechFailure.BUSY;
+            case SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS:return SpeechFailure.PERMISSION;
+            case SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED:case SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE:return SpeechFailure.LANGUAGE;
             default:return SpeechFailure.TECHNICAL;
         }
     }
     static String errorLabel(int e){
         switch(e){
-            case SpeechRecognizer.ERROR_NETWORK_TIMEOUT:case SpeechRecognizer.ERROR_NETWORK:return "Rede indisponível no serviço de voz; tente novamente ou selecione motor offline.";
+            case SpeechRecognizer.ERROR_NETWORK_TIMEOUT:case SpeechRecognizer.ERROR_NETWORK:case SpeechRecognizer.ERROR_SERVER:case SpeechRecognizer.ERROR_SERVER_DISCONNECTED:return "Rede indisponível no serviço de voz; tente novamente ou selecione motor offline.";
             case SpeechRecognizer.ERROR_AUDIO:return CapturePolicy.SERVICE_BUSY+" — conflito de captura possível; tente somente áudio interno no gravador.";
             case SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS:return "Permissão de microfone necessária.";
-            case SpeechRecognizer.ERROR_NO_MATCH:case SpeechRecognizer.ERROR_SPEECH_TIMEOUT:return "Serviço não reconheceu uma frase; toque para tentar novamente.";
-            case SpeechRecognizer.ERROR_RECOGNIZER_BUSY:return CapturePolicy.SERVICE_BUSY+" — reconhecedor ocupado; tente novamente.";
+            case SpeechRecognizer.ERROR_NO_MATCH:return "Serviço não reconheceu uma frase; nova tentativa automática.";
+            case SpeechRecognizer.ERROR_SPEECH_TIMEOUT:return "Nenhuma fala detectada; nova tentativa automática.";
+            case SpeechRecognizer.ERROR_RECOGNIZER_BUSY:return CapturePolicy.SERVICE_BUSY+" — reconhecedor ocupado; nova tentativa automática.";
+            case SpeechRecognizer.ERROR_TOO_MANY_REQUESTS:return "Serviço de voz limitou as requisições; aguarde antes de tentar novamente.";
             case SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED:case SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE:return "Idioma indisponível neste serviço; instale o idioma ou selecione um motor compatível.";
             default:return "Falha no reconhecimento Android (código "+e+").";
         }

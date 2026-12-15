@@ -1,0 +1,50 @@
+name: PIM global
+on: pull_request
+permissions:
+  contents: read
+  pull-requests: read
+jobs:
+  integridade:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Conferir diff e reservas sem executar código da PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import os,json,subprocess,re,sys
+          def api(path):
+              data=subprocess.check_output(['gh','api','--paginate','--slurp','repos/'+os.environ['GITHUB_REPOSITORY']+'/pulls'+path])
+              return [r for page in json.loads(data) for r in page]
+          def files(n):
+              return api(f'/{n}/files?per_page=100')
+          def paths(rows):
+              return {f[k] for f in rows for k in ('filename','previous_filename') if k in f}
+          def check(f):
+              p=f['filename']
+              d=f['deletions']
+              if f['status']=='removed' and (p.startswith(('.github/','scripts/','tests/')) or p.endswith(('AGENTS.md','PIM.md','manifest.json','build.gradle'))): return 'remoção crítica'
+              if d>=100 and f['additions']<0.6*d: return 'redução grande, separar e revisar'
+              if d and re.search(r'(?i)(test|spec|validat|pim)',p):
+                  patch=f.get('patch')
+                  if not patch: return 'diff incompleto'
+                  lines=patch.splitlines()
+                  def assertions(sign):
+                      return sum(bool(re.search(r'(?i)assert|require\(|expect\(|@test|deno.test|def test_',x)) for x in lines if x.startswith(sign))
+                  if assertions('-')>assertions('+'): return 'redução de verificações'
+              if p.startswith('.github/workflows/') and f['status']=='modified': print('::warning::Revisar permissões e gates')
+          pr=json.load(open(os.environ['GITHUB_EVENT_PATH']))['pull_request']
+          n=pr['number']
+          rows=files(n)
+          if len(rows)!=pr['changed_files']: sys.exit('Diff incompleto ou desatualizado')
+          errors=[(f['filename'],e) for f in rows if (e:=check(f))]
+          for old in api('?state=open&per_page=100'):
+              if old['number']>=n: continue
+              other=files(old['number'])
+              if len(other)>=3000: sys.exit('Reserva grande demais para conferir')
+              for path in paths(rows)&paths(other): errors.append((path,'reservado por #'+str(old['number'])))
+          for e in errors: print(json.dumps(e,ensure_ascii=True))
+          if errors: sys.exit(1)
+          print('PIM OK',pr['head']['sha'])
+          PY
