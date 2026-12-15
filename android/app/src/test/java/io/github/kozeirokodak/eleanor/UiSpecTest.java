@@ -4,26 +4,11 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 public class UiSpecTest{
     private JSONObject data()throws Exception{
-        JSONObject d=new JSONObject(ModuleConfig.defaults().data.toString());d.put("revision",5);d.put("min_core",37);
-        // Set version=1 for all standard modules
-        for(String id:new String[]{"brain","eyes","vision","voice","knowledge","providers"}){
-            d.getJSONObject("modules").getJSONObject(id).put("version",1);
-        }
-        // Ensure providers module has all required fields (from defaults JSON)
-        // Providers module needs: schema, version, providers[], discovery{}, routing{}
-        JSONObject defaults=ModuleConfig.defaults().data;
-        if(defaults.getJSONObject("modules").has("providers")){
-            JSONObject defProv=defaults.getJSONObject("modules").getJSONObject("providers");
-            JSONObject prov=d.getJSONObject("modules").getJSONObject("providers");
-            prov.put("schema",defProv.getInt("schema"));
-            prov.put("providers",defProv.getJSONArray("providers"));
-            prov.put("discovery",defProv.getJSONObject("discovery"));
-            prov.put("routing",defProv.getJSONObject("routing"));
-        }
+        JSONObject d=new JSONObject(ModuleConfig.defaults().data.toString());d.put("revision",5);d.put("min_core",13);
         JSONObject u=new JSONObject().put("version",1).put("padding_dp",16).put("section_sp",19).put("robot_controls_pct",70);
         JSONObject order=new JSONObject(),hidden=new JSONObject();
         for(int i=0;i<UiSpec.SCREENS.length;i++){order.put(UiSpec.SCREENS[i],new JSONArray(java.util.Arrays.stream(UiSpec.IDS[i]).filter(id->!id.equals("connectors")&&!id.equals("plugins")&&!id.equals("model_import")&&!id.equals("speech_lab")&&!id.equals("learnings")).collect(java.util.stream.Collectors.toList())));hidden.put(UiSpec.SCREENS[i],new JSONArray());}
-        u.put("order",order).put("hidden",hidden).put("labels",new JSONObject()).put("theme",new JSONObject()).put("groups",new JSONArray());
+        u.put("order",order).put("hidden",hidden).put("labels",new JSONObject());
         d.getJSONObject("modules").put("ui",u);return d;
     }
     @Test public void legacyAndNew()throws Exception{
