@@ -40,71 +40,32 @@ public class UiSpecTest{
     }
     @Test public void revisionsAndRollbackCompatibility()throws Exception{
         // Test revision/rollback with min_core=37 (providers required)
-        // Build each config independently to avoid any shared state issues
+        // Use data() helper to create valid base, then create independent configs
         
-        // Build old config: revision 5, all versions 1
-        JSONObject oldJson=new JSONObject(ModuleConfig.defaults().data.toString());
-        oldJson.put("revision",5);oldJson.put("min_core",37);
-        for(String id:new String[]{"brain","eyes","vision","voice","knowledge","providers"}){
-            oldJson.getJSONObject("modules").getJSONObject(id).put("version",1);
-        }
-        JSONObject defaults=ModuleConfig.defaults().data;
-        if(defaults.getJSONObject("modules").has("providers")){
-            JSONObject defProv=defaults.getJSONObject("modules").getJSONObject("providers");
-            JSONObject prov=oldJson.getJSONObject("modules").getJSONObject("providers");
-            prov.put("schema",defProv.getInt("schema"));
-            prov.put("providers",defProv.getJSONArray("providers"));
-            prov.put("discovery",defProv.getJSONObject("discovery"));
-            prov.put("routing",defProv.getJSONObject("routing"));
-        }
-        JSONObject u=new JSONObject().put("version",1).put("padding_dp",16).put("section_sp",19).put("robot_controls_pct",70);
-        JSONObject order=new JSONObject(),hidden=new JSONObject();
-        for(int i=0;i<UiSpec.SCREENS.length;i++){order.put(UiSpec.SCREENS[i],new JSONArray(java.util.Arrays.stream(UiSpec.IDS[i]).filter(id->!id.equals("connectors")&&!id.equals("plugins")&&!id.equals("model_import")&&!id.equals("speech_lab")&&!id.equals("learnings")).collect(java.util.stream.Collectors.toList())));hidden.put(UiSpec.SCREENS[i],new JSONArray());}
-        u.put("order",order).put("hidden",hidden).put("labels",new JSONObject()).put("theme",new JSONObject()).put("groups",new JSONArray());
-        oldJson.getJSONObject("modules").put("ui",u);
+        // Build base JSON from data() - this has all correct structures
+        String baseJson=data().toString();
+        
+        // Old config: revision 5, all versions 1
+        JSONObject oldJson=new JSONObject(baseJson);
+        oldJson.put("revision",5);
         ModuleConfig oldConfig=ModuleConfig.parse(oldJson.toString());
         
-        // Build failing new config: revision 6, ui padding changed, versions NOT incremented
-        JSONObject failJson=new JSONObject(ModuleConfig.defaults().data.toString());
-        failJson.put("revision",6);failJson.put("min_core",37);
-        for(String id:new String[]{"brain","eyes","vision","voice","knowledge","providers"}){
-            failJson.getJSONObject("modules").getJSONObject(id).put("version",1);
-        }
-        if(defaults.getJSONObject("modules").has("providers")){
-            JSONObject defProv=defaults.getJSONObject("modules").getJSONObject("providers");
-            JSONObject prov=failJson.getJSONObject("modules").getJSONObject("providers");
-            prov.put("schema",defProv.getInt("schema"));
-            prov.put("providers",defProv.getJSONArray("providers"));
-            prov.put("discovery",defProv.getJSONObject("discovery"));
-            prov.put("routing",defProv.getJSONObject("routing"));
-        }
-        JSONObject u2=new JSONObject().put("version",1).put("padding_dp",20).put("section_sp",19).put("robot_controls_pct",70);
-        JSONObject order2=new JSONObject(),hidden2=new JSONObject();
-        for(int i=0;i<UiSpec.SCREENS.length;i++){order2.put(UiSpec.SCREENS[i],new JSONArray(java.util.Arrays.stream(UiSpec.IDS[i]).filter(id->!id.equals("connectors")&&!id.equals("plugins")&&!id.equals("model_import")&&!id.equals("speech_lab")&&!id.equals("learnings")).collect(java.util.stream.Collectors.toList())));hidden2.put(UiSpec.SCREENS[i],new JSONArray());}
-        u2.put("order",order2).put("hidden",hidden2).put("labels",new JSONObject()).put("theme",new JSONObject()).put("groups",new JSONArray());
-        failJson.getJSONObject("modules").put("ui",u2);
+        // Failing new config: revision 6, ui padding changed, versions NOT incremented
+        JSONObject failJson=new JSONObject(baseJson);
+        failJson.put("revision",6);
+        failJson.getJSONObject("modules").getJSONObject("ui").put("padding_dp",20);
         try{oldConfig.validateUpgrade(ModuleConfig.parse(failJson.toString()));fail();}catch(JSONException expected){}
         
-        // Build passing new config: revision 6, ui padding changed, ALL versions incremented to 2
-        JSONObject passJson=new JSONObject(ModuleConfig.defaults().data.toString());
-        passJson.put("revision",6);passJson.put("min_core",37);
-        for(String id:new String[]{"brain","eyes","vision","voice","knowledge","providers"}){
-            passJson.getJSONObject("modules").getJSONObject(id).put("version",2);
+        // Passing new config: revision 6, ui padding changed, ALL versions incremented
+        JSONObject passJson=new JSONObject(baseJson);
+        passJson.put("revision",6);
+        passJson.getJSONObject("modules").getJSONObject("ui").put("padding_dp",20);
+        for(String id:new String[]{"brain","eyes","vision","voice","knowledge","providers","ui"}){
+            if(passJson.getJSONObject("modules").has(id)){
+                long v=passJson.getJSONObject("modules").getJSONObject(id).getLong("version");
+                passJson.getJSONObject("modules").getJSONObject(id).put("version",v+1);
+            }
         }
-        if(defaults.getJSONObject("modules").has("providers")){
-            JSONObject defProv=defaults.getJSONObject("modules").getJSONObject("providers");
-            JSONObject prov=passJson.getJSONObject("modules").getJSONObject("providers");
-            prov.put("schema",defProv.getInt("schema"));
-            prov.put("providers",defProv.getJSONArray("providers"));
-            prov.put("discovery",defProv.getJSONObject("discovery"));
-            prov.put("routing",defProv.getJSONObject("routing"));
-            prov.put("version",2);
-        }
-        JSONObject u3=new JSONObject().put("version",2).put("padding_dp",20).put("section_sp",19).put("robot_controls_pct",70);
-        JSONObject order3=new JSONObject(),hidden3=new JSONObject();
-        for(int i=0;i<UiSpec.SCREENS.length;i++){order3.put(UiSpec.SCREENS[i],new JSONArray(java.util.Arrays.stream(UiSpec.IDS[i]).filter(id->!id.equals("connectors")&&!id.equals("plugins")&&!id.equals("model_import")&&!id.equals("speech_lab")&&!id.equals("learnings")).collect(java.util.stream.Collectors.toList())));hidden3.put(UiSpec.SCREENS[i],new JSONArray());}
-        u3.put("order",order3).put("hidden",hidden3).put("labels",new JSONObject()).put("theme",new JSONObject()).put("groups",new JSONArray());
-        passJson.getJSONObject("modules").put("ui",u3);
         oldConfig.validateUpgrade(ModuleConfig.parse(passJson.toString()));
     }
 }
