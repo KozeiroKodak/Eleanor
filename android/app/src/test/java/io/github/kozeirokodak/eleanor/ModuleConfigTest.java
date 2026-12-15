@@ -8,7 +8,10 @@ import java.util.Base64;
 public class ModuleConfigTest{
     private JSONObject next()throws Exception{
         JSONObject d=new JSONObject(ModuleConfig.defaults().data.toString());d.put("revision",1);
-        for(String id:ModuleConfig.IDS)d.getJSONObject("modules").getJSONObject(id).put("version",1);
+        for(String id:ModuleConfig.IDS){
+            if ("providers".equals(id)) continue;
+            d.getJSONObject("modules").getJSONObject(id).put("version",1);
+        }
         d.getJSONObject("modules").remove("providers");
         return d;
     }
