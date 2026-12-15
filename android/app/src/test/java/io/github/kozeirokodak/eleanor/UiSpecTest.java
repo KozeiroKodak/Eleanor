@@ -24,12 +24,18 @@ public class UiSpecTest{
         try{ModuleConfig.parse(d.toString());fail();}catch(JSONException expected){}
     }
     @Test public void revisionsAndRollbackCompatibility()throws Exception{
-        JSONObject d=data();ModuleConfig a=ModuleConfig.parse(d.toString());
+        // Legacy fixture: min_core=15, no providers module
+        JSONObject d=new JSONObject(ModuleConfig.defaults().data.toString());d.put("revision",5);d.put("min_core",15);
+        d.getJSONObject("modules").remove("providers");
+        JSONObject u=new JSONObject().put("version",1).put("padding_dp",16).put("section_sp",19).put("robot_controls_pct",70);
+        JSONObject order=new JSONObject(),hidden=new JSONObject();
+        for(int i=0;i<UiSpec.SCREENS.length;i++){order.put(UiSpec.SCREENS[i],new JSONArray(java.util.Arrays.stream(UiSpec.IDS[i]).filter(id->!id.equals("connectors")&&!id.equals("plugins")&&!id.equals("model_import")&&!id.equals("speech_lab")&&!id.equals("learnings")).collect(java.util.stream.Collectors.toList())));hidden.put(UiSpec.SCREENS[i],new JSONArray());}
+        u.put("order",order).put("hidden",hidden).put("labels",new JSONObject());
+        d.getJSONObject("modules").put("ui",u);
+        ModuleConfig a=ModuleConfig.parse(d.toString());
         d.put("revision",6);d.getJSONObject("modules").getJSONObject("ui").put("padding_dp",20);
         try{a.validateUpgrade(ModuleConfig.parse(d.toString()));fail();}catch(JSONException expected){}
         d.getJSONObject("modules").getJSONObject("ui").put("version",2);
-        d.put("min_core",15);
-        d.getJSONObject("modules").remove("providers");
         a.validateUpgrade(ModuleConfig.parse(d.toString()));
     }
 }
