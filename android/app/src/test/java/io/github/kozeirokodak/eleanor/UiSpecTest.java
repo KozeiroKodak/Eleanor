@@ -23,7 +23,7 @@ public class UiSpecTest{
         JSONObject u=new JSONObject().put("version",1).put("padding_dp",16).put("section_sp",19).put("robot_controls_pct",70);
         JSONObject order=new JSONObject(),hidden=new JSONObject();
         for(int i=0;i<UiSpec.SCREENS.length;i++){order.put(UiSpec.SCREENS[i],new JSONArray(java.util.Arrays.stream(UiSpec.IDS[i]).filter(id->!id.equals("connectors")&&!id.equals("plugins")&&!id.equals("model_import")&&!id.equals("speech_lab")&&!id.equals("learnings")).collect(java.util.stream.Collectors.toList())));hidden.put(UiSpec.SCREENS[i],new JSONArray());}
-        u.put("order",order).put("hidden",hidden).put("labels",new JSONObject());
+        u.put("order",order).put("hidden",hidden).put("labels",new JSONObject()).put("theme",new JSONObject()).put("groups",new JSONArray());
         d.getJSONObject("modules").put("ui",u);return d;
     }
     @Test public void legacyAndNew()throws Exception{
