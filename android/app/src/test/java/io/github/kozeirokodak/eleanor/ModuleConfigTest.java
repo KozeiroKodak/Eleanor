@@ -40,5 +40,8 @@ public class ModuleConfigTest{
         JSONObject bad=contracted(now-1000,now+60000);bad.getJSONObject("contract").getJSONObject("modules").getJSONObject("brain").put("sha256",repeat('a',64));try{ModuleEnvelope.verify(sign(bad,k),k.getPublic(),37);fail("bad module hash accepted");}catch(org.json.JSONException expected){}
         JSONObject expired=contracted(now-60000,now-1);String signed=sign(expired,k);try{ModuleEnvelope.verify(signed,k.getPublic(),37);fail("expired contract accepted");}catch(org.json.JSONException expected){}assertEquals(1,ModuleEnvelope.verifyStored(signed,k.getPublic(),37).revision);
     }
+    @Test public void defaultsParsesAndValidates()throws Exception{
+        ModuleConfig c=ModuleConfig.defaults();assertEquals(37,c.minCore);assertTrue(c.providersModule.providers.isEmpty());c.validateUpgrade(c);
+    }
     private static String repeat(char c,int n){StringBuilder out=new StringBuilder();while(n-->0)out.append(c);return out.toString();}
 }
