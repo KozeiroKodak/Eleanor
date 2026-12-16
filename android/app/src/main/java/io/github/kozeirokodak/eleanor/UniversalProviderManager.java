@@ -10,6 +10,8 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
 import android.text.TextUtils;
 import android.util.Base64;
 import android.util.Log;
@@ -52,6 +54,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Iterator;
 import java.security.KeyFactory;
 import java.security.KeyPairGenerator;
+import java.security.KeyStore;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.PrivateKey;
@@ -85,6 +88,9 @@ public final class UniversalProviderManager {
     private static final String KEY_CREDENTIALS = "provider_credentials";
     private static final String KEY_MODELS_CACHE = "models_cache";
     private static final String KEY_OTA_MODULE = "providers_ota_module";
+    private static final String KEYSTORE_PROVIDER = "AndroidKeyStore";
+    private static final String KEYSTORE_KEY_ALIAS = "eleanor_universal_providers_credentials_key";
+    private static final String LEGACY_ENCRYPTION_KEY_PREF = "encryption_key";
 
     private final Context context;
     private final SharedPreferences prefs;
@@ -100,6 +106,7 @@ public final class UniversalProviderManager {
         this.context = c.getApplicationContext();
         this.prefs = c.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         this.encryptionKey = getOrCreateEncryptionKey();
+        migrateLegacyEncryptionKey();
         this.otaPublicKey = loadOtaPublicKey();
 
         loadRegistry();
@@ -458,20 +465,57 @@ public final class UniversalProviderManager {
         }
     }
 
-    // ==================== ENCRYPTION ====================
+    // ==================== ENCRYPTION (Android Keystore) ====================
 
+    /**
+     * Ensures a hardware-backed AES-256-GCM key exists in the Android Keystore and
+     * returns the alias handle used to initialise ciphers. The raw key material never
+     * leaves the Keystore and is never stored in SharedPreferences.
+     */
     @NonNull
     private SecretKey getOrCreateEncryptionKey() throws Exception {
-        String encoded = prefs.getString("encryption_key", null);
-        if (encoded != null) {
-            byte[] decoded = Base64.decode(encoded, Base64.DEFAULT);
-            return new SecretKeySpec(decoded, "AES");
+        KeyStore keyStore = KeyStore.getInstance(KEYSTORE_PROVIDER);
+        keyStore.load(null);
+        if (!keyStore.containsAlias(KEYSTORE_KEY_ALIAS)) {
+            KeyGenerator kg = KeyGenerator.getInstance("AES/GCM/NoPadding", KEYSTORE_PROVIDER);
+            kg.init(new KeyGenParameterSpec.Builder(KEYSTORE_KEY_ALIAS,
+                    KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256)
+                .build());
+            kg.generateKey();
         }
-        KeyGenerator kg = KeyGenerator.getInstance("AES");
-        kg.init(256);
-        SecretKey key = kg.generateKey();
-        prefs.edit().putString("encryption_key", Base64.encodeToString(key.getEncoded(), Base64.DEFAULT)).apply();
-        return key;
+        return new SecretKeySpec(KEYSTORE_KEY_ALIAS.getBytes(StandardCharsets.UTF_8), "AES");
+    }
+
+    /**
+     * One-time migration: re-encrypts credentials stored under the legacy raw key
+     * (previously kept in SharedPreferences) with the Keystore key, then removes the
+     * legacy key material. Failures are logged and never abort startup.
+     */
+    private void migrateLegacyEncryptionKey() {
+        String legacy = prefs.getString(LEGACY_ENCRYPTION_KEY_PREF, null);
+        if (legacy == null) return;
+        try {
+            String encrypted = prefs.getString(KEY_CREDENTIALS, null);
+            if (encrypted != null) {
+                byte[] combined = Base64.decode(encrypted, Base64.DEFAULT);
+                if (combined.length >= 12) {
+                    Cipher legacyCipher = Cipher.getInstance("AES/GCM/NoPadding");
+                    legacyCipher.init(Cipher.DECRYPT_MODE,
+                        new SecretKeySpec(Base64.decode(legacy, Base64.DEFAULT), "AES"),
+                        new GCMParameterSpec(128, Arrays.copyOfRange(combined, 0, 12)));
+                    byte[] plain = legacyCipher.doFinal(Arrays.copyOfRange(combined, 12, combined.length));
+                    prefs.edit().putString(KEY_CREDENTIALS,
+                        encrypt(new String(plain, StandardCharsets.UTF_8))).apply();
+                }
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "Legacy credential migration failed; stored credentials will be reset", e);
+        } finally {
+            prefs.edit().remove(LEGACY_ENCRYPTION_KEY_PREF).apply();
+        }
     }
 
     @NonNull
@@ -486,7 +530,7 @@ public final class UniversalProviderManager {
 
     @NonNull
     private String encrypt(@NonNull String plaintext) throws Exception {
-        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding", KEYSTORE_PROVIDER);
         byte[] iv = new byte[12];
         new SecureRandom().nextBytes(iv);
         GCMParameterSpec spec = new GCMParameterSpec(128, iv);
@@ -504,7 +548,7 @@ public final class UniversalProviderManager {
         if (combined.length < 12) throw new SecurityException("Invalid ciphertext");
         byte[] iv = Arrays.copyOfRange(combined, 0, 12);
         byte[] ciphertext = Arrays.copyOfRange(combined, 12, combined.length);
-        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding", KEYSTORE_PROVIDER);
         GCMParameterSpec spec = new GCMParameterSpec(128, iv);
         cipher.init(Cipher.DECRYPT_MODE, encryptionKey, spec);
         byte[] plaintext = cipher.doFinal(ciphertext);
