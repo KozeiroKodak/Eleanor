@@ -601,7 +601,7 @@ Deno.test("remoteGenerate uses OTA provider configuration in the gateway", async
   config.id = "openrouter"
   config.defaultModel = "openrouter/free"
   const registry = { version: 1, providers: [config], updatedAt: 0 }
-  const env = (name: string) => name === "ELEANOR_PROVIDERS_REGISTRY_JSON" ? JSON.stringify(registry) : name === "OPENROUTER_API_KEY" ? "secret" : undefined
+  const env = (name: string) => name === "ELEANOR_PROVIDERS_REGISTRY_JSON" ? JSON.stringify(registry) : name === "OPENROUTER_API_KEY" ? "secret" : name === "ELEANOR_ENABLE_OPENROUTER" ? "true" : undefined
   const generate = remoteGenerate(async () => null, async (response: Response) => await response.json(), env,
     async (_url, init) => {
       const headers = new Headers(init?.headers)

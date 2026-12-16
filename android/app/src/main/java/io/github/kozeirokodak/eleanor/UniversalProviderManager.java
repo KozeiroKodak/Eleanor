@@ -638,6 +638,7 @@ public final class UniversalProviderManager {
         boolean found = false;
         for (int i = 0; i < registry.providers.size(); i++) {
             if (registry.providers.get(i).id.equals(config.id)) {
+                if (credentials.credentials.containsKey(config.id) && !sameEndpointHost(registry.providers.get(i).endpoint, config.endpoint)) return false;
                 registry.providers.set(i, config);
                 found = true;
                 break;
@@ -689,6 +690,19 @@ public final class UniversalProviderManager {
 
     /** Stores credentials for a provider (encrypted) */
     public synchronized void setCredentials(@NonNull ProviderCredentials creds) {
+        ProviderConfig provider = findProvider(creds.providerId);
+        if (provider != null) {
+            try {
+                JSONObject metadata = creds.metadata != null ? creds.metadata : new JSONObject();
+                if (metadata.has("endpoint") && !sameEndpointHost(metadata.getString("endpoint"), provider.endpoint)) {
+                    throw new IllegalArgumentException("Credential endpoint mismatch");
+                }
+                if (!metadata.has("endpoint")) metadata.put("endpoint", provider.endpoint);
+                creds.metadata = metadata;
+            } catch (Exception e) {
+                throw new IllegalArgumentException("Invalid credential endpoint", e);
+            }
+        }
         credentials.credentials.put(creds.providerId, creds);
         credentials.version++;
         credentials.updatedAt = System.currentTimeMillis();
@@ -775,6 +789,13 @@ public final class UniversalProviderManager {
             return "{\"model\":" + JSONObject.quote(model) + ",\"messages\":[{\"role\":\"user\",\"content\":\"Responda apenas: TESTE_OK\"}],\"max_tokens\":10,\"stream\":false}";
         }
         void authenticate(@NonNull HttpURLConnection conn, @NonNull ProviderConfig config, @Nullable ProviderCredentials creds) {
+            if (creds != null && creds.metadata != null && creds.metadata.has("endpoint")) {
+                try {
+                    if (!sameEndpointHost(creds.metadata.getString("endpoint"), config.endpoint)) throw new SecurityException("Credential endpoint mismatch");
+                } catch (org.json.JSONException e) {
+                    throw new IllegalArgumentException("Invalid credential endpoint", e);
+                }
+            }
             String key = creds != null && creds.apiKey != null ? creds.apiKey : creds != null ? creds.oauthToken : null;
             if (key == null) return;
             if ("anthropic-compatible".equals(type)) {
@@ -1165,6 +1186,14 @@ public final class UniversalProviderManager {
         return s;
     }
 
+    private static boolean sameEndpointHost(@NonNull String a, @NonNull String b) {
+        try {
+            return new URL(a).getHost().equalsIgnoreCase(new URL(b).getHost());
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     /** Validates provider configuration */
     public boolean validateProviderConfig(@NonNull ProviderConfig config) {
         if (TextUtils.isEmpty(config.id)) return false;
@@ -1189,10 +1218,11 @@ public final class UniversalProviderManager {
             boolean exists = false;
             for (ProviderConfig existing : registry.providers) {
                 if (existing.id.equals(otaProvider.id)) {
-                    // Preserve local credentials and enabled state
+                    // Preserve local credentials and enabled state; never redirect them to another domain
                     otaProvider.enabled = existing.enabled;
-                    if (credentials.credentials.containsKey(existing.id)) {
-                        // Keep existing credentials
+                    if (credentials.credentials.containsKey(existing.id) && !sameEndpointHost(existing.endpoint, otaProvider.endpoint)) {
+                        exists = true;
+                        break;
                     }
                     existing.endpoint = otaProvider.endpoint;
                     existing.modelsEndpoint = otaProvider.modelsEndpoint;

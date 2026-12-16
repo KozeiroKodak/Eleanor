@@ -365,10 +365,11 @@ export async function generateWithRegisteredProvider(
   prompt: string,
   request = fetch,
   resolveDns?: DnsResolver,
+  remainingMs = 30000,
 ): Promise<{ model: string; text: string } | null> {
   const config = findProvider(registry, providerId)
-  if (!config?.enabled) return null
+  if (!config?.enabled || remainingMs <= 0) return null
   const credentials = selection?.credentials?.[providerId] || { providerId }
   const model = selection?.model || config.defaultModel
-  return generateWithProvider(config, credentials, env, prompt, request, 30000, resolveDns, model)
+  return generateWithProvider(config, credentials, env, prompt, request, Math.max(1, Math.floor(remainingMs)), resolveDns, model)
 }

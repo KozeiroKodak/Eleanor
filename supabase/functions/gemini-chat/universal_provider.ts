@@ -241,6 +241,7 @@ export async function assertSafeEndpoint(endpoint: string, resolveDns: DnsResolv
   const hostname = new URL(endpoint).hostname.replace(/^\[|\]$/g, "")
   if (isPrivateOrReservedAddress(hostname)) throw new Error("Private/local endpoints are not allowed")
   const addresses = await resolveDns(hostname)
+  if (addresses.length === 0) throw new Error("No public DNS records")
   for (const address of addresses) {
     if (isPrivateOrReservedAddress(address)) throw new Error("Endpoint resolves to a private/local address")
   }
@@ -249,6 +250,84 @@ export async function assertSafeEndpoint(endpoint: string, resolveDns: DnsResolv
 async function assertSafeProviderEndpoints(config: ProviderConfig, resolveDns?: DnsResolver): Promise<void> {
   await assertSafeEndpoint(config.endpoint, resolveDns)
   if (config.modelsEndpoint) await assertSafeEndpoint(config.modelsEndpoint, resolveDns)
+}
+
+export type TlsConnector = (options: Deno.ConnectTlsOptions) => Promise<Deno.TlsConn>
+
+async function readTlsResponse(conn: Deno.TlsConn): Promise<Response> {
+  const decoder = new TextDecoder()
+  const chunks: Uint8Array[] = []
+  let total = 0
+  while (true) {
+    const buffer = new Uint8Array(16384)
+    const count = await conn.read(buffer)
+    if (count === null) break
+    total += count
+    if (total > 1048576) throw new Error("Provider response too large")
+    chunks.push(buffer.slice(0, count))
+  }
+  const bytes = new Uint8Array(total)
+  let offset = 0
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset)
+    offset += chunk.length
+  }
+  const text = decoder.decode(bytes)
+  const split = text.indexOf("\r\n\r\n")
+  if (split < 0) throw new Error("Invalid HTTP response")
+  const head = text.slice(0, split)
+  const lines = head.split("\r\n")
+  const statusParts = lines[0].split(" ")
+  const status = Number(statusParts[1])
+  if (!Number.isInteger(status) || status < 100 || status > 599) throw new Error("Invalid HTTP status")
+  const headers = new Headers()
+  for (const line of lines.slice(1)) {
+    const colon = line.indexOf(":")
+    if (colon > 0) headers.append(line.slice(0, colon).trim(), line.slice(colon + 1).trim())
+  }
+  let body = text.slice(split + 4)
+  if ((headers.get("transfer-encoding") || "").toLowerCase().includes("chunked")) {
+    let decoded = ""
+    while (body.length) {
+      const end = body.indexOf("\r\n")
+      if (end < 0) throw new Error("Invalid chunked response")
+      const size = parseInt(body.slice(0, end), 16)
+      if (!Number.isFinite(size) || size < 0) throw new Error("Invalid chunk size")
+      if (size === 0) break
+      decoded += body.slice(end + 2, end + 2 + size)
+      body = body.slice(end + 2 + size + 2)
+    }
+    body = decoded
+  }
+  return new Response(body, { status, statusText: statusParts.slice(2).join(" "), headers })
+}
+
+/** Uses the effective TLS peer address, closing the DNS-to-connection rebinding window. */
+export async function secureProviderRequest(
+  input: string | URL,
+  init: RequestInit = {},
+  connect: TlsConnector = Deno.connectTls,
+): Promise<Response> {
+  const target = new URL(input)
+  const port = target.port ? Number(target.port) : 443
+  const conn = await connect({ hostname: target.hostname.replace(/^\[|\]$/g, ""), port })
+  const timeout = setTimeout(() => { try { conn.close() } catch {} }, 30000)
+  try {
+    const remote = (conn.remoteAddr as Deno.NetAddr).hostname
+    if (isPrivateOrReservedAddress(remote)) throw new Error("Endpoint connected to a private/local address")
+    const method = init.method || "GET"
+    const headers = new Headers(init.headers)
+    if (!headers.has("host")) headers.set("host", target.host)
+    headers.set("connection", "close")
+    const body = init.body === undefined || init.body === null ? "" : String(init.body)
+    headers.set("content-length", String(new TextEncoder().encode(body).length))
+    const request = `${method} ${target.pathname}${target.search} HTTP/1.1\r\n${Array.from(headers).map(([k, v]) => `${k}: ${v}`).join("\r\n")}\r\n\r\n${body}`
+    await conn.write(new TextEncoder().encode(request))
+    return await readTlsResponse(conn)
+  } finally {
+    clearTimeout(timeout)
+    conn.close()
+  }
 }
 
 /**
@@ -395,6 +474,14 @@ function providerKey(config: ProviderConfig, credentials: ProviderCredentials, e
   return credentials.apiKey || credentials.oauthToken || env(config.id.toUpperCase() + "_API_KEY")
 }
 
+function assertCredentialBinding(config: ProviderConfig, credentials: ProviderCredentials): void {
+  if (credentials.providerId !== config.id) throw new Error("Credential provider mismatch")
+  const boundEndpoint = credentials.metadata?.endpoint
+  if (boundEndpoint && new URL(boundEndpoint).hostname !== new URL(config.endpoint).hostname) {
+    throw new Error("Credential endpoint mismatch")
+  }
+}
+
 /**
  * Fetches models from a provider's models endpoint
  */
@@ -414,6 +501,7 @@ export async function discoverModels(
   try {
     const validation = validateProviderConfig(config)
     if (!validation.valid) return { providerId: config.id, models: [], fetchedAt: Date.now(), error: validation.error }
+    assertCredentialBinding(config, credentials)
     await assertSafeProviderEndpoints(config, resolveDns)
 
     const adapter = getProviderProtocolAdapter(config.type)
@@ -422,7 +510,8 @@ export async function discoverModels(
     const controller = new AbortController()
     const timeout = setTimeout(() => controller.abort(), timeoutMs)
 
-    const response = await request(modelsUrl, {
+    const requestImpl = request === fetch ? secureProviderRequest : request
+    const response = await requestImpl(modelsUrl, {
       method: "GET",
       headers,
       signal: controller.signal,
@@ -530,6 +619,7 @@ export async function testProvider(
 ): Promise<{ success: boolean; error?: string; model?: string }> {
   const validation = validateProviderConfig(config)
   if (!validation.valid) return { success: false, error: validation.error }
+  assertCredentialBinding(config, credentials)
 
   const key = providerKey(config, credentials, env)
   if (!key && config.authType !== "none") return { success: false, error: "Missing credentials" }
@@ -544,7 +634,8 @@ export async function testProvider(
     const controller = new AbortController()
     const timeout = setTimeout(() => controller.abort(), timeoutMs)
 
-    const response = await request(adapter.endpoint(config), {
+    const requestImpl = request === fetch ? secureProviderRequest : request
+    const response = await requestImpl(adapter.endpoint(config), {
       method: config.metadata?.method || "POST",
       headers,
       body: JSON.stringify(body),
@@ -578,6 +669,7 @@ export async function generateWithProvider(
 ): Promise<{ model: string; text: string } | null> {
   const validation = validateProviderConfig(config)
   if (!validation.valid) return null
+  assertCredentialBinding(config, credentials)
   const key = providerKey(config, credentials, env)
   if (!key && config.authType !== "none") return null
 
@@ -589,7 +681,8 @@ export async function generateWithProvider(
     const body = adapter.body(effective, prompt, false)
     const controller = new AbortController()
     const timeout = setTimeout(() => controller.abort(), timeoutMs)
-    const response = await request(adapter.endpoint(effective), {
+    const requestImpl = request === fetch ? secureProviderRequest : request
+    const response = await requestImpl(adapter.endpoint(effective), {
       method: effective.metadata?.method || "POST",
       headers,
       body: JSON.stringify(body),

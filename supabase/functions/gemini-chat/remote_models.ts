@@ -11,11 +11,17 @@ const SPECS=[
 ];
 export function remoteStatus(env:Env){
  const registry=loadProviderRegistry(env);
- return SPECS.map(s=>{
+ const base=SPECS.map(s=>{
   const provider=findProvider(registry,s.id);
-  if(provider)return {id:s.id,configured:true,enabled:provider.enabled&&!!env(s.key)?.trim()};
+  if(provider)return {id:s.id,configured:true,enabled:provider.enabled&&env(s.flag)==="true"&&!!env(s.key)?.trim()};
   return {id:s.id,configured:!!env(s.key)?.trim(),enabled:env(s.flag)==="true"&&!!env(s.key)?.trim()&&!!(env(s.model)?.trim()||s.defaultModel)};
  });
+ const extra=registry.providers.filter(p=>!SPECS.some(s=>s.id===p.id)).map(p=>({
+  id:p.id,
+  configured:true,
+  enabled:p.enabled&&env("ELEANOR_ENABLE_"+p.id.toUpperCase())==="true"&&(p.authType==="none"||!!env(p.id.toUpperCase()+"_API_KEY")?.trim())
+ }));
+ return [...base,...extra];
 }
 export function finalContent(value:unknown):string{
   if(typeof value==="string")return value.trim();
@@ -35,8 +41,8 @@ export function remoteGenerate(primary:Generate,read:JsonReader,env:Env,request=
     if(left<1200||!key||!model||! /^[A-Za-z0-9][A-Za-z0-9_./:-]{0,100}$/.test(model))continue;
     if(s.id==="openrouter"&&model!=="openrouter/free"&&!model.endsWith(":free"))continue;
     if(otaProvider){
-      if(!otaProvider.enabled)continue;
-      const generated=await generateWithRegisteredProvider(registry,s.id,{model,credentials:{[s.id]:{providerId:s.id,apiKey:key}}},env,prompt,request,resolveDns);
+      if(!otaProvider.enabled||env(s.flag)!=="true")continue;
+      const generated=await generateWithRegisteredProvider(registry,s.id,{model,credentials:{[s.id]:{providerId:s.id,apiKey:key}}},env,prompt,request,resolveDns,budget-(now()-start));
       if(generated)return {model:s.id+":"+generated.model,text:generated.text};
       continue;
     }
@@ -59,6 +65,15 @@ export function remoteGenerate(primary:Generate,read:JsonReader,env:Env,request=
       return {model:s.id+":"+actual,text};
     }catch(e){console.log(JSON.stringify({event:"eleanor_remote_model",provider:s.id,reason:e instanceof Error&&["TimeoutError","AbortError"].includes(e.name)?"timeout":"request_failed",elapsed_ms:now()-started}));}
     }
+  }
+  for(const provider of registry.providers){
+   if(SPECS.some(s=>s.id===provider.id)||budget-(now()-start)<1200)continue;
+   const key=env(provider.id.toUpperCase()+"_API_KEY")?.trim();
+   if(!provider.enabled||env("ELEANOR_ENABLE_"+provider.id.toUpperCase())!=="true"||(provider.authType!=="none"&&!key))continue;
+   const model=provider.defaultModel;
+   if(!model||!/^[A-Za-z0-9][A-Za-z0-9_./:-]{0,100}$/.test(model))continue;
+   const generated=await generateWithRegisteredProvider(registry,provider.id,{model,credentials:{[provider.id]:{providerId:provider.id,apiKey:key}}},env,prompt,request,resolveDns,budget-(now()-start));
+   if(generated)return {model:provider.id+":"+generated.model,text:generated.text};
   }
   return null;
  };
