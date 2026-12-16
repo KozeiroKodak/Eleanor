@@ -181,6 +181,27 @@ Deno.test("OSS auto fallback is limited to explicitly recoverable failures",asyn
  eq(timeoutCalls,2);
  eq(timeoutResult,null);
 });
+Deno.test("OSS body read timeout returns PROVIDER_TIMEOUT and preserves fallback contract",async()=>{
+ let failure:OnlineFailure|undefined;
+ const body=new ReadableStream({pull(controller){controller.error(new DOMException("timed out","TimeoutError"));}});
+ const result=await run("oss-20b",async()=>new Response(body,{status:200}),configured,()=>{},f=>{failure=f;});
+ eq(result,null);
+ eq(failure?.code,"PROVIDER_TIMEOUT");
+ eq(failure?.status,504);
+
+ const {calls,request}=recorder(index=>index===0?new Response(body,{status:200}):groqResponse("openai/gpt-oss-20b","Ok"));
+ const auto=await run("oss-auto",request);
+ eq(calls.length,2);
+ eq(auto?.model,"openai/gpt-oss-20b");
+});
+Deno.test("OSS cancels unsuccessful HTTP response bodies",async()=>{
+ let cancelled=false;
+ const response=new Response("{}",{status:500});
+ response.body!.cancel=async()=>{cancelled=true;};
+ const result=await run("oss-20b",async()=>response);
+ eq(result,null);
+ eq(cancelled,true);
+});
 Deno.test("structured final text only; no reasoning, partial or tool output",async()=>{
  for(const id of ["openrouter","oss-20b"]){
   for(const [content,finish,expected] of [

@@ -66,14 +66,16 @@ async function ossAnswer(id:string,prompt:string,read:JsonReader,env:Env,request
     const f=ossFailure(r.status);
     failure={code:f.code,status:f.status,provider:"groq",model};
     console.warn(JSON.stringify({event:"oss_groq_http",provider:"groq",model,status:r.status,code:f.code}));
+    await r.body?.cancel().catch(()=>{});
     if(!(id==="oss-auto"&&f.retry))break;
     continue;
    }
    let data:any;
-   try{data=await read(r,262144);}catch{
-    failure={code:"INVALID_PROVIDER_RESPONSE",status:422,provider:"groq",model};
-    onInvalid();
-    console.warn(JSON.stringify({event:"oss_groq_decode",provider:"groq",model,status:422,code:"INVALID_PROVIDER_RESPONSE"}));
+   try{data=await read(r,262144);}catch(e){
+    const timedOut=e instanceof DOMException&&(e.name==="TimeoutError"||e.name==="AbortError");
+    failure={code:timedOut?"PROVIDER_TIMEOUT":"INVALID_PROVIDER_RESPONSE",status:timedOut?504:422,provider:"groq",model};
+    if(!timedOut)onInvalid();
+    console.warn(JSON.stringify({event:timedOut?"oss_groq_transport":"oss_groq_decode",provider:"groq",model,status:timedOut?504:422,code:failure.code}));
     if(id==="oss-auto")continue;
     break;
    }
