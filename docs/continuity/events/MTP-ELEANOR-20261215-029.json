@@ -7,12 +7,12 @@
   "level": "INFO",
   "authorization": "Revisão independente da PR #58 no SHA 4bf4b6e; corrigir somente logging upstream, decodificação JSON e fallback recuperável, sem merge, deploy ou OTA e preservando a PR #61.",
   "objective": "Remover detalhes brutos do upstream dos logs OSS, separar erros JSON de transporte e limitar o fallback automático aos erros recuperáveis previstos no contrato.",
-  "diagnosis": "Os logs incluíam mensagens do upstream, decodificação JSON era tratada como falha de transporte e o fallback automático podia continuar para erros de transporte não recuperáveis.",
+  "diagnosis": "Os logs incluíam mensagens do upstream, decodificação JSON era tratada como falha de transporte e o fallback automático podia continuar para erros de transporte não recuperáveis. Na revisão residual, TimeoutError/AbortError durante a leitura do corpo precisava ser PROVIDER_TIMEOUT e a resposta HTTP malsucedida precisava ser cancelada.",
   "evidence": [
     "https://github.com/KozeiroKodak/Eleanor/pull/58",
-    "https://github.com/KozeiroKodak/Eleanor/commit/af7cc66"
+    "https://github.com/KozeiroKodak/Eleanor/commit/fdeb29ac5ccb5fe867ec06bb0c7cc36f9373083a"
   ],
-  "decision": "Manter código, modelo e HTTP status nos logs sem conteúdo upstream. Resposta JSON inválida usa INVALID_PROVIDER_RESPONSE/422. oss-auto só repete para 404, 408, 5xx, timeout e resposta inválida; autenticação, cota e erros não recuperáveis não repetem.",
+  "decision": "Manter código, modelo e HTTP status nos logs sem conteúdo upstream. Resposta JSON inválida usa INVALID_PROVIDER_RESPONSE/422; TimeoutError/AbortError durante a leitura do corpo usa PROVIDER_TIMEOUT/504. Respostas HTTP malsucedidas são canceladas. oss-auto só repete para 404, 408, 5xx, timeout e resposta inválida; autenticação, cota e erros não recuperáveis não repetem.",
   "alternatives": [
     "Manter detalhe sanitizado do upstream: rejeitado pela revisão independente.",
     "Tratar decodificação como indisponibilidade de transporte: rejeitado porque perde a distinção contratual.",
@@ -29,18 +29,19 @@
     "PR #61 preservada sem alterações"
   ],
   "before_sha": "4bf4b6e3e65378d452b7025e4d7d06c4d2bb2dda",
-  "after_sha": "af7cc664f2bc4089590501d29ca80629cbcd92f0",
+  "after_sha": "fdeb29ac5ccb5fe867ec06bb0c7cc36f9373083a",
   "tests": [
     "deno check supabase/functions/gemini-chat/index.ts: passou",
-    "deno test supabase/functions/gemini-chat/online_test.ts: 22 passed, 0 failed",
-    "deno test supabase/functions/gemini-chat/*_test.ts: 60 passed, 0 failed",
+    "deno test supabase/functions/gemini-chat/online_test.ts: 24 passed, 0 failed",
+    "deno test supabase/functions/gemini-chat/*_test.ts: 62 passed, 0 failed",
     "python3 -m unittest discover -s tests -v: 98 passed",
     "python3 scripts/validate-modules.py modules/content.json: Modules OK",
     "python3 scripts/pim.py main HEAD: PIM OK",
     "Android testReleaseUnitTest: BUILD SUCCESSFUL",
     "CI remoto em ba1f34dee6e9edb070bb68073868c703004540e8: integridade, foundation, android-pr, classify e compare aprovados",
     "https://github.com/KozeiroKodak/Eleanor/actions/runs/49675474992",
-    "https://github.com/KozeiroKodak/Eleanor/actions/runs/49675474956"
+    "https://github.com/KozeiroKodak/Eleanor/actions/runs/49675474956",
+    "CI remoto no SHA fdeb29ac5ccb5fe867ec06bb0c7cc36f9373083a: pendente"
   ],
   "ota": {
     "status": "not_applicable",
