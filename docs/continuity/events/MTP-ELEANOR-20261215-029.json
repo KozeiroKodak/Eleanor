@@ -41,7 +41,9 @@
     "CI remoto em ba1f34dee6e9edb070bb68073868c703004540e8: integridade, foundation, android-pr, classify e compare aprovados",
     "https://github.com/KozeiroKodak/Eleanor/actions/runs/49675474992",
     "https://github.com/KozeiroKodak/Eleanor/actions/runs/49675474956",
-    "CI remoto no SHA fdeb29ac5ccb5fe867ec06bb0c7cc36f9373083a: pendente"
+    "CI remoto no SHA 68b554e60e39a6330ce980327c8b33195c544c71: integridade, foundation, android-pr, classify e compare aprovados",
+    "https://github.com/KozeiroKodak/Eleanor/actions/runs/49698903659",
+    "https://github.com/KozeiroKodak/Eleanor/actions/runs/49698903628"
   ],
   "ota": {
     "status": "not_applicable",
@@ -49,9 +51,7 @@
     "evidence": []
   },
   "rollback": "Reverter o commit af7cc66 e este evento. Nenhum merge, deploy ou OTA executado.",
-  "pending": [
-    "atualizar descrição da PR #58 com evidências remotas"
-  ],
+  "pending": [],
   "checkpoint": "MISSAO-03-groq-oss-error-contract",
   "validation": {
     "automated": "passed",
