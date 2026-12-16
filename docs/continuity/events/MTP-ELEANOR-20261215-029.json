@@ -6,11 +6,12 @@
   "agent": "OpenCode",
   "level": "INFO",
   "authorization": "Revisão independente da PR #58 no SHA 4bf4b6e; corrigir somente logging upstream, decodificação JSON e fallback recuperável, sem merge, deploy ou OTA e preservando a PR #61.",
-  "objective": "Remover detalhes brutos do upstream dos logs OSS, separar erros JSON de transporte e limitar o fallback automático aos erros recuperáveis previstos no contrato.",
+  "objective": "Integrar a PR #61 à main c30a80c, preservando GPT-OSS via Groq e validando Universal Provider Manager, SSRF/DNS rebinding, AES-GCM, CSV acima de 500 registros, descoberta de modelos e compatibilidade OTA.",
   "diagnosis": "Os logs incluíam mensagens do upstream, decodificação JSON era tratada como falha de transporte e o fallback automático podia continuar para erros de transporte não recuperáveis. Na revisão residual, TimeoutError/AbortError durante a leitura do corpo precisava ser PROVIDER_TIMEOUT e a resposta HTTP malsucedida precisava ser cancelada.",
   "evidence": [
     "https://github.com/KozeiroKodak/Eleanor/pull/58",
-    "https://github.com/KozeiroKodak/Eleanor/commit/fdeb29ac5ccb5fe867ec06bb0c7cc36f9373083a"
+    "https://github.com/KozeiroKodak/Eleanor/commit/fdeb29ac5ccb5fe867ec06bb0c7cc36f9373083a",
+    "https://github.com/KozeiroKodak/Eleanor/commit/8501c2268ec8a99e6a449ba78e81e942f68f4881"
   ],
   "decision": "Manter código, modelo e HTTP status nos logs sem conteúdo upstream. Resposta JSON inválida usa INVALID_PROVIDER_RESPONSE/422; TimeoutError/AbortError durante a leitura do corpo usa PROVIDER_TIMEOUT/504. Respostas HTTP malsucedidas são canceladas. oss-auto só repete para 404, 408, 5xx, timeout e resposta inválida; autenticação, cota e erros não recuperáveis não repetem.",
   "alternatives": [
@@ -29,11 +30,11 @@
     "PR #61 preservada sem alterações"
   ],
   "before_sha": "4bf4b6e3e65378d452b7025e4d7d06c4d2bb2dda",
-  "after_sha": "fdeb29ac5ccb5fe867ec06bb0c7cc36f9373083a",
+  "after_sha": "8501c2268ec8a99e6a449ba78e81e942f68f4881",
   "tests": [
     "deno check supabase/functions/gemini-chat/index.ts: passou",
     "deno test supabase/functions/gemini-chat/online_test.ts: 24 passed, 0 failed",
-    "deno test supabase/functions/gemini-chat/*_test.ts: 62 passed, 0 failed",
+    "deno test supabase/functions/gemini-chat/*_test.ts: 106 passed, 0 failed",
     "python3 -m unittest discover -s tests -v: 98 passed",
     "python3 scripts/validate-modules.py modules/content.json: Modules OK",
     "python3 scripts/pim.py main HEAD: PIM OK",
@@ -41,9 +42,9 @@
     "CI remoto em ba1f34dee6e9edb070bb68073868c703004540e8: integridade, foundation, android-pr, classify e compare aprovados",
     "https://github.com/KozeiroKodak/Eleanor/actions/runs/49675474992",
     "https://github.com/KozeiroKodak/Eleanor/actions/runs/49675474956",
-    "CI remoto no SHA 68b554e60e39a6330ce980327c8b33195c544c71: integridade, foundation, android-pr, classify e compare aprovados",
-    "https://github.com/KozeiroKodak/Eleanor/actions/runs/49698903659",
-    "https://github.com/KozeiroKodak/Eleanor/actions/runs/49698903628"
+    "CI remoto no SHA 8501c2268ec8a99e6a449ba78e81e942f68f4881: integridade, foundation, android-pr, classify e compare aprovados",
+    "https://github.com/KozeiroKodak/Eleanor/actions/runs/49710204520",
+    "https://github.com/KozeiroKodak/Eleanor/actions/runs/49710204637"
   ],
   "ota": {
     "status": "not_applicable",
