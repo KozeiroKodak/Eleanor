@@ -3,12 +3,14 @@ import {type Generate} from "./auxiliary.ts";
 import {type JsonReader} from "./web_providers.ts";
 import {generalQuery,generalPrompt} from "./general.ts";
 type Env=(name:string)=>string|undefined;
+export type OnlineFailureCode="PROVIDER_AUTH"|"PROVIDER_QUOTA"|"MODEL_UNAVAILABLE"|"PROVIDER_TIMEOUT"|"PROVIDER_UNAVAILABLE"|"INVALID_PROVIDER_RESPONSE";
+export type OnlineFailure={code:OnlineFailureCode,status:number,provider:"groq",model?:string};
 export const ONLINE_PROVIDERS=["auto","openrouter","gemini","groq","perplexity","oss-auto","oss-20b","oss-120b"];
 /** Only owner-selected public APIs; no extracted mobile-app endpoint or client-supplied URL/key. */
-export async function onlineAnswer(query:string,language:string,provider:string,gemini:Generate,read:JsonReader,env:Env,request=fetch,now=Date.now,onInvalid:()=>void=()=>{}){
+export async function onlineAnswer(query:string,language:string,provider:string,gemini:Generate,read:JsonReader,env:Env,request=fetch,now=Date.now,onInvalid:()=>void=()=>{},onFailure:(failure:OnlineFailure)=>void=()=>{}){
  if(!ONLINE_PROVIDERS.includes(provider)||!generalQuery(query))return null;
  const start=now(),prompt=generalPrompt(query,language);
- if(provider.startsWith("oss-"))return ossAnswer(provider,prompt,read,env,request,onInvalid);
+ if(provider.startsWith("oss-"))return ossAnswer(provider,prompt,read,env,request,onInvalid,onFailure);
  // Perplexity is explicitly selected and explicitly enabled; never an automatic paid fallback.
  for(const id of provider==="auto"?["openrouter","gemini","groq"]:[provider]){
   const left=(provider==="openrouter"?30000:provider==="auto"?28000:18000)-(now()-start);if(left<1200)break;
@@ -35,33 +37,73 @@ export async function onlineAnswer(query:string,language:string,provider:string,
  return null;
 }
 
-async function ossAnswer(id:string,prompt:string,read:JsonReader,env:Env,request:typeof fetch,onInvalid:()=>void){
- const key=env("OPENROUTER_API_KEY")?.trim();
- if(!key||env("ELEANOR_ENABLE_OPENROUTER")!=="true")return null;
- const small="openai/gpt-oss-20b:free",large="openai/gpt-oss-120b:free";
- const models=id==="oss-auto"?[small,large]:[id==="oss-120b"?large:small];
+function ossFailure(status:number):{code:OnlineFailureCode,status:number,retry:boolean}{
+ if(status===401||status===403)return {code:"PROVIDER_AUTH",status:502,retry:false};
+ if(status===402||status===429)return {code:"PROVIDER_QUOTA",status:429,retry:false};
+ if(status===404)return {code:"MODEL_UNAVAILABLE",status:503,retry:true};
+ if(status===408||status===504)return {code:"PROVIDER_TIMEOUT",status:504,retry:true};
+ if(status===400||status===422)return {code:"INVALID_PROVIDER_RESPONSE",status:422,retry:false};
+ return {code:"PROVIDER_UNAVAILABLE",status:503,retry:status>=500&&status<600};
+}
+async function ossAnswer(id:string,prompt:string,read:JsonReader,env:Env,request:typeof fetch,onInvalid:()=>void,onFailure:(failure:OnlineFailure)=>void){
+ const key=env("GROQ_API_KEY")?.trim();
+ if(!key||env("ELEANOR_ENABLE_GROQ")!=="true"){
+  onFailure({code:"PROVIDER_UNAVAILABLE",status:503,provider:"groq"});
+  return null;
+ }
+ // Groq is the only OSS transport. Explicit selections never switch model or vendor.
+ const models=id==="oss-auto"?["openai/gpt-oss-120b","openai/gpt-oss-20b"]:[id==="oss-120b"?"openai/gpt-oss-120b":"openai/gpt-oss-20b"];
+ let failure:OnlineFailure={code:"MODEL_UNAVAILABLE",status:503,provider:"groq"};
  for(const model of models){
+  const timeout=id==="oss-auto"?9000:12000;
   try{
-   const r=await request("https://openrouter.ai/api/v1/chat/completions",{
-    method:"POST",redirect:"error",signal:AbortSignal.timeout(22000/models.length),
+   const r=await request("https://api.groq.com/openai/v1/chat/completions",{
+    method:"POST",redirect:"error",signal:AbortSignal.timeout(timeout),
     headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},
-    body:JSON.stringify({model,stream:false,messages:[{role:"user",content:prompt}],
-     max_tokens:1536,reasoning:{effort:"low",exclude:true},
-     provider:{max_price:{prompt:0,completion:0,request:0}}})
+    body:JSON.stringify({model,stream:false,messages:[{role:"user",content:prompt}],max_completion_tokens:2048,reasoning_effort:"low",include_reasoning:false})
    });
    if(!r.ok){
-    console.warn("oss_http",model,r.status);
+    const f=ossFailure(r.status);
+    failure={code:f.code,status:f.status,provider:"groq",model};
+    console.warn(JSON.stringify({event:"oss_groq_http",provider:"groq",model,status:r.status,code:f.code}));
     await r.body?.cancel().catch(()=>{});
-    if(![404,408,502,503,504].includes(r.status))return null;
+    if(!(id==="oss-auto"&&f.retry))break;
     continue;
    }
-   const j=await read(r,262144),choice=j.choices?.[0],msg=choice?.message;
-   if(j.model!==model&&j.model!==model.slice(0,-5)){onInvalid();return null;}
-   if(j.error||choice?.finish_reason!=="stop"||msg?.tool_calls||msg?.refusal){onInvalid();return null;}
+   let data:any;
+   try{data=await read(r,262144);}catch(e){
+    const timedOut=e instanceof DOMException&&(e.name==="TimeoutError"||e.name==="AbortError");
+    failure={code:timedOut?"PROVIDER_TIMEOUT":"INVALID_PROVIDER_RESPONSE",status:timedOut?504:422,provider:"groq",model};
+    if(!timedOut)onInvalid();
+    console.warn(JSON.stringify({event:timedOut?"oss_groq_transport":"oss_groq_decode",provider:"groq",model,status:timedOut?504:422,code:failure.code}));
+    if(id==="oss-auto")continue;
+    break;
+   }
+   const choice=data?.choices?.[0],msg=choice?.message,actual=data?.model;
+   if(data?.error||choice?.finish_reason!=="stop"||(Array.isArray(msg?.tool_calls)&&msg.tool_calls.length>0)||msg?.refusal){
+    onInvalid();
+    failure={code:"INVALID_PROVIDER_RESPONSE",status:422,provider:"groq",model};
+    console.warn(JSON.stringify({event:"oss_groq_invalid",provider:"groq",model,reason:"shape"}));
+    if(id==="oss-auto")continue;
+    break;
+   }
    const answer=finalContent(msg?.content);
-   if(answer&&answer.length<=4000)return {answer_kind:"online",provider:"openrouter",model:j.model,answer};
-   onInvalid();console.warn("oss_invalid_output",model);
-  }catch{console.warn("oss_transport_or_decode",model);}
+   if(typeof actual!=="string"||actual!==model||!answer||answer.length>4000){
+    onInvalid();
+    failure={code:"INVALID_PROVIDER_RESPONSE",status:422,provider:"groq",model};
+    console.warn(JSON.stringify({event:"oss_groq_invalid",provider:"groq",model,reason:actual!==model?"model_mismatch":!answer?"empty":"oversize"}));
+    if(id==="oss-auto")continue;
+    break;
+   }
+   return {answer_kind:"online",provider:"groq",model:actual,answer};
+  }catch(e){
+   const timedOut=e instanceof DOMException&&(e.name==="TimeoutError"||e.name==="AbortError");
+   failure={code:timedOut?"PROVIDER_TIMEOUT":"PROVIDER_UNAVAILABLE",status:timedOut?504:503,provider:"groq",model};
+   console.warn(JSON.stringify({event:"oss_groq_transport",provider:"groq",model,code:failure.code}));
+   if(id==="oss-auto"&&timedOut)continue;
+   break;
+  }
  }
+ onFailure(failure);
  return null;
 }

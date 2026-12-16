@@ -1,0 +1,64 @@
+{
+  "schema_version": 1,
+  "event_id": "MTP-ELEANOR-20261214-027",
+  "timestamp_utc": "2026-12-14T00:20:00Z",
+  "project": "Eleanor",
+  "agent": "OpenCode / DeepSeek V4.1 Flash Free",
+  "level": "INFO",
+  "authorization": "MISSÃO 03 — primeiro teste de autonomia controlada: implementar GPT-OSS via Groq exclusivamente na branch experimental/opencode-groq-oss, sem main, merge, OTA, deploy, banco, secrets, workflows, permissões ou endpoints pagos.",
+  "objective": "Substituir o caminho OSS morto no OpenRouter por roteamento GPT-OSS no Groq, preservando core47 e os demais motores.",
+  "diagnosis": "Os IDs openai/gpt-oss-20b:free e openai/gpt-oss-120b:free não estão no catálogo do OpenRouter e retornam 404; o gateway v25 ainda os enviava e convertia o null em 503 ONLINE_UNAVAILABLE. O caminho OSS agora usa Groq, com 20B/120B fixos, oss-auto 120B→20B e erros distintos.",
+  "evidence": [
+    "https://github.com/KozeiroKodak/Eleanor/pull/58",
+    "https://github.com/KozeiroKodak/Eleanor/commit/1554ee68e3241c481266df1d1e8eee19c8cd2647"
+  ],
+  "decision": "Implementar em branch experimental, com PR draft e sem deploy. O caminho OSS não usa OpenRouter, não envia max_price e não faz fallback pago. Modelos explícitos não são substituídos. A resposta devolve provider groq e o model real do Groq.",
+  "alternatives": [
+    "Manter OpenRouter e trocar para openrouter/free: não preserva GPT-OSS específico.",
+    "Usar openrouter/gpt-oss pago: viola a restrição de endpoint pago.",
+    "Mapear oss-120b para 20B: substituição silenciosa, rejeitada."
+  ],
+  "changes": [
+    "supabase/functions/gemini-chat/online.ts",
+    "supabase/functions/gemini-chat/index.ts",
+    "supabase/functions/gemini-chat/online_test.ts",
+    "docs/online-mode.md",
+    "docs/continuity/groq-oss-core48.md",
+    "docs/continuity/events/MTP-ELEANOR-20261214-027.json"
+  ],
+  "dependencies": [
+    "docs/PIM.md",
+    "PR #58",
+    "PR #55 (reserva de docs/PROJECT_STATUS.txt)",
+    "core47 / 1554ee68e3241c481266df1d1e8eee19c8cd2647"
+  ],
+  "before_sha": "1554ee68e3241c481266df1d1e8eee19c8cd2647",
+  "after_sha": null,
+  "tests": [
+    "npx -y deno check supabase/functions/gemini-chat/index.ts: passou",
+    "npx -y deno test supabase/functions/gemini-chat/online_test.ts: 18 passed, 0 failed",
+    "npx -y deno test supabase/functions/gemini-chat/*_test.ts: 56 passed, 0 failed",
+    "CI da PR #58: pendente",
+    "teste físico: não executado"
+  ],
+  "ota": {
+    "status": "not_applicable",
+    "version": null,
+    "evidence": []
+  },
+  "rollback": "Reverter os commits da branch experimental/opencode-groq-oss. Nenhum runtime, deploy, OTA, banco ou secret foi alterado.",
+  "pending": [
+    "revisão independente do ChatGPT/Codex",
+    "CI verde da PR #58",
+    "deploy do gateway gemini-chat somente após autorização",
+    "teste físico core47 de oss-20b, oss-120b e oss-auto",
+    "confirmar disponibilidade física do 120B no Groq",
+    "atualizar docs/PROJECT_STATUS.txt após liberação da reserva da PR #55"
+  ],
+  "checkpoint": "MISSAO-03-experimental-groq-oss",
+  "validation": {
+    "automated": "passed",
+    "physical": "not_run"
+  },
+  "visibility": "public_sanitized"
+}
