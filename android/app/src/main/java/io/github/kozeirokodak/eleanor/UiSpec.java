@@ -5,7 +5,7 @@ import java.nio.charset.StandardCharsets;
 import android.content.Context;
 final class UiSpec {
     static final String[] SCREENS={"home","settings","robot"};
-    static final String[][] IDS={{"title","power","settings","summary","ota_status","prompt","run","cancel","response_title","response"},{"brain_title","brain_select","gemma4","gemma8","qwen","model_import","voice_title","speech_select","vosk","whisper","speech_lab","voice_help","review","filters","barge","barge_help","vision_title","camera_select","face_select","points","connectors","plugins","learnings","ota_title","ota_check","revert","restore","system_title","system_info"},{"robot_status","camera_status","face_status","face_metrics","robot_answer","transcript","camera","face","points","speech","hear","automatic","filters","barge","ota_status","power_off"}};
+    static final String[][] IDS={{"title","power","settings","summary","ota_status","prompt","run","cancel","response_title","response"},{"brain_title","brain_select","gemma4","gemma8","qwen","model_import","voice_title","speech_select","vosk","whisper","speech_lab","voice_help","review","filters","barge","barge_help","vision_title","camera_select","face_select","points","connectors","plugins","learnings","ota_title","ota_check","revert","restore","system_title","system_info"},{"robot_status","camera_status","face_status","face_metrics","robot_answer","transcript","camera","face","points","speech","hear","automatic","filters","barge","barge_help","ota_status","power_off"}};
     static final String[][] OPTIONAL={{"summary"},{"speech_lab","voice_help","barge_help"},{"face_metrics","robot_answer","transcript"}};
     static final String[] LABELS={"title","power","settings","run","cancel","response_title","brain_title","gemma4","gemma8","qwen","model_import","voice_title","speech_lab","review","filters","barge","vision_title","points","connectors","plugins","learnings","ota_title","revert","restore","system_title","power_off","automatic"};
     final Map<String,List<String>> order=new HashMap<>();
@@ -41,7 +41,9 @@ final class UiSpec {
                 if(items.contains("learnings"))throw new JSONException("Aprendizados requer UI v6");
                 int pos=items.indexOf("ota_title");if(pos<0)throw new JSONException("Atualiza\u00e7\u00f5es ausente");items.add(pos,"learnings");
             }
-            if(items.size()!=IDS[i].length)throw new JSONException("Controles obrigat\u00f3rios ausentes: "+screen);
+            int expected=IDS[i].length;
+            if("robot".equals(screen)&&version<7&&!items.contains("barge_help"))expected--;
+            if(items.size()!=expected)throw new JSONException("Controles obrigat\u00f3rios ausentes: "+screen);
             order.put(screen,Collections.unmodifiableList(items));
             hidden.put(screen,Collections.unmodifiableSet(new HashSet<>(list(hide.getJSONArray(screen),OPTIONAL[i]))));
         }
