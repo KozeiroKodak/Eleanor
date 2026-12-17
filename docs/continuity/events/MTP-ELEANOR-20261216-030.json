@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "event_id": "MTP-ELEANOR-20261216-030",
+  "timestamp_utc": "2026-12-16T04:00:00Z",
+  "project": "Eleanor",
+  "agent": "OpenCode",
+  "level": "INFO",
+  "authorization": "Transferência controlada da Missão 5 para outro executor; finalizar somente a operação em andamento, preservar PIM e não executar merge, deploy ou OTA.",
+  "objective": "Deixar a integração da PR #61 em estado consistente, com DNS efetivo, vinculação de credenciais, flags de ativação e orçamento de tempo, registrando pendências para o próximo executor.",
+  "diagnosis": "A revisão final identificou a necessidade de fechar a janela DNS/conexão, impedir redirecionamento de credenciais, preservar flags pagas, respeitar o tempo restante e validar todos os provedores registrados.",
+  "evidence": [
+    "https://github.com/KozeiroKodak/Eleanor/pull/61",
+    "https://github.com/KozeiroKodak/Eleanor/commit/32df3fb2adeea5c7e19856b189f826c24f5bdef8"
+  ],
+  "decision": "Conexão TLS valida o endereço do peer efetivo antes do request; resolução DNS vazia e endereços reservados são rejeitados. Credenciais ficam vinculadas ao provedor/domínio. Flags de ativação continuam obrigatórias. O orçamento restante é propagado. O gateway considera também provedores além de SPECS.",
+  "alternatives": [
+    "Aceitar qualquer DNS após a primeira validação: rejeitado por permitir rebinding.",
+    "Ignorar flags no caminho modular: rejeitado por alterar a política de ativação.",
+    "Manter timeout fixo de 30s: rejeitado por violar o orçamento restante.",
+    "Editar docs/PROJECT_STATUS.txt: bloqueado pela reserva da PR #55; progresso registrado aqui e na PR #61."
+  ],
+  "changes": [
+    "android/app/src/main/java/io/github/kozeirokodak/eleanor/UniversalProviderManager.java",
+    "supabase/functions/gemini-chat/provider_manager.ts",
+    "supabase/functions/gemini-chat/remote_models.ts",
+    "supabase/functions/gemini-chat/universal_provider.ts",
+    "supabase/functions/gemini-chat/universal_provider_test.ts",
+    "docs/continuity/events/MTP-ELEANOR-20261216-030.json"
+  ],
+  "dependencies": [
+    "docs/PIM.md",
+    "PR #61",
+    "PR #55 (reserva de docs/PROJECT_STATUS.txt)",
+    "PR #58 preservada"
+  ],
+  "before_sha": "6ec6ed25e9752fc18bdb9bfe043d7db945d02923",
+  "after_sha": "32df3fb2adeea5c7e19856b189f826c24f5bdef8",
+  "tests": [
+    "deno check supabase/functions/gemini-chat/index.ts: passou",
+    "deno test supabase/functions/gemini-chat/*_test.ts: 106 passed, 0 failed",
+    "python3 -m unittest discover -s tests -v: 98 passed",
+    "python3 scripts/validate-modules.py modules/content.json: Modules OK",
+    "python3 scripts/pim.py main HEAD: PIM OK",
+    "Android testReleaseUnitTest: BUILD SUCCESSFUL",
+    "CI remoto: pendente"
+  ],
+  "ota": {
+    "status": "not_applicable",
+    "version": null,
+    "evidence": []
+  },
+  "rollback": "Reverter o commit 32df3fb e este evento. Nenhum merge, deploy ou OTA executado.",
+  "pending": [
+    "CI remoto no SHA 32df3fb2adeea5c7e19856b189f826c24f5bdef8",
+    "atualizar descrição da PR #61 com o CI remoto",
+    "revisão independente final",
+    "docs/PROJECT_STATUS.txt permanece reservado pela PR #55 e não foi editado"
+  ],
+  "checkpoint": "MISSAO-05-transfer-ready",
+  "validation": {
+    "automated": "passed",
+    "physical": "not_run"
+  },
+  "visibility": "public_sanitized"
+}

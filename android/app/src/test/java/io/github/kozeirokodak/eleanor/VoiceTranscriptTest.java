@@ -30,7 +30,7 @@ public class VoiceTranscriptTest{
     @Test public void audioStats(){VoiceTranscript.AudioStats s=new VoiceTranscript.AudioStats();s.add(new short[]{0,32767,-32768,100},4);assertEquals(4,s.samples);assertEquals(2,s.clipped);assertTrue(s.label().contains("50.00%"));}
     @Test public void oldSchemaAndNew()throws Exception{
         ModuleConfig old=ModuleConfig.defaults();assertEquals(1600,old.endSilenceMs);
-        org.json.JSONObject d=new org.json.JSONObject(old.data.toString());d.put("min_core",7);d.put("revision",2);
+        org.json.JSONObject d=new org.json.JSONObject(old.data.toString());d.put("min_core",37);d.put("revision",2);
         d.getJSONObject("modules").getJSONObject("voice").put("version",2).put("start_silence_ms",5000).put("end_silence_ms",1800).put("confidence_min",.8);
         ModuleConfig next=ModuleConfig.parse(d.toString());assertEquals(1800,next.endSilenceMs);old.validateUpgrade(next);
     }

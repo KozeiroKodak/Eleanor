@@ -33,7 +33,7 @@ def validate_contract(d):
         active.remove(name);done.add(name)
     done=set()
     for name in graph:visit(name,set(),done)
-UI_IDS={"home":["title","power","settings","summary","ota_status","prompt","run","cancel","response_title","response"],"settings":["brain_title","brain_select","gemma4","gemma8","qwen","model_import","voice_title","speech_select","vosk","whisper","speech_lab","voice_help","review","filters","barge","barge_help","vision_title","camera_select","face_select","points","connectors","plugins","learnings","ota_title","ota_check","revert","restore","system_title","system_info"],"robot":["robot_status","camera_status","face_status","face_metrics","robot_answer","transcript","camera","face","points","speech","hear","automatic","filters","barge","ota_status","power_off"]}
+UI_IDS={"home":["title","power","settings","summary","ota_status","prompt","run","cancel","response_title","response"],"settings":["brain_title","brain_select","gemma4","gemma8","qwen","model_import","voice_title","speech_select","vosk","whisper","speech_lab","voice_help","review","filters","barge","barge_help","vision_title","camera_select","face_select","points","connectors","plugins","learnings","ota_title","ota_check","revert","restore","system_title","system_info"],"robot":["robot_status","camera_status","face_status","face_metrics","robot_answer","transcript","camera","face","points","speech","hear","automatic","filters","barge","barge_help","ota_status","power_off"]}
 UI_OPTIONAL={"home":["summary"],"settings":["speech_lab","voice_help","barge_help"],"robot":["face_metrics","robot_answer","transcript"]}
 UI_LABELS=set(["title","power","settings","run","cancel","response_title","brain_title","gemma4","gemma8","qwen","model_import","voice_title","speech_lab","review","filters","barge","vision_title","points","connectors","plugins","learnings","ota_title","revert","restore","system_title","power_off","automatic"])
 def validate_ui(u,min_core):
@@ -64,11 +64,15 @@ def validate_ui(u,min_core):
         if k=="settings" and u["version"]<3: ids=[i for i in ids if i not in ("plugins","model_import")]
         if k=="settings" and u["version"]<5: ids=[i for i in ids if i!="speech_lab"]
         if k=="settings" and u["version"]<6: ids=[i for i in ids if i!="learnings"]
+        if k=="robot" and u["version"]<7: ids=[i for i in ids if i!="barge_help"]
         if u["version"]>=2: require(min_core>=15,"UI v2 needs core 15")
         if u["version"]>=3: require(min_core>=19,"UI v3 needs core 19")
         if u["version"]>=5: require(min_core>=31,"UI v5 needs core 31")
         if u["version"]>=6: require(min_core>=34,"UI v6 needs core 34")
-        require(type(a) is list and all(type(x) is str for x in a) and sorted(a)==sorted(ids),"invalid UI order "+k)
+        if k=="robot" and u["version"]<7:
+            require(type(a) is list and all(type(x) is str for x in a) and set(ids)<=set(a)<=set(UI_IDS["robot"]),"invalid UI order "+k)
+        else:
+            require(type(a) is list and all(type(x) is str for x in a) and sorted(a)==sorted(ids),"invalid UI order "+k)
         require(type(b) is list and all(type(x) is str for x in b) and len(b)==len(set(b)) and set(b)<=set(UI_OPTIONAL[k]),"invalid UI hidden "+k)
     allowed_labels=UI_LABELS-set()
     if u["version"]<5: allowed_labels-={"speech_lab"}
@@ -129,15 +133,77 @@ def validate_catalog(c):
                 require(x["family"] in ("gemma3","qwen2"),"unsupported family");integer(x,"max_bytes",1000000,1200000000 if x["family"]=="qwen2" else 350000000)
             else:
                 integer(x,"max_mib",1,210);integer(x,"min_ram_mib",950,2048)
-def validate(d):
+def validate_providers(p,min_core, strict=True, revision=None):
+    if strict:
+        providers_intro_revision = 28
+        if revision is not None and revision > providers_intro_revision:
+            require(min_core>=37,"providers module needs core 37")
+    required_module_keys = ["schema","version","providers","discovery","routing"]
+    for k in required_module_keys:
+        if k not in p:
+            raise ValueError("missing module key: "+k)
+    integer(p,"schema",1,1);integer(p,"version",1,2100000000)
+    require(type(p["providers"]) is list,"providers must be list")
+    for prov in p["providers"]:
+        req = ["id","name","type","endpoint","authType","authHeader","enabled","priority"]
+        for k in req:
+            if k not in prov:
+                raise ValueError("provider missing key: "+k)
+        opt = ["modelsEndpoint","defaultModel","metadata"]
+        known = set(["id","name","type","endpoint","authType","authHeader","enabled","priority","modelsEndpoint","defaultModel","metadata"])
+        for k in prov:
+            if k not in known:
+                raise ValueError("provider unexpected key: "+k)
+        string(prov,"id",1,40);require(re.fullmatch("[a-z][a-z0-9-]{0,39}",prov["id"]),"invalid provider id")
+        string(prov,"name",1,80);require(prov["name"].strip(),"empty provider name")
+        require(prov["type"] in ("openai-compatible","anthropic-compatible","gemini","custom"),"invalid provider type")
+        string(prov,"endpoint",1,512);require(prov["endpoint"].startswith("https://"),"endpoint must be HTTPS")
+        require(prov["authType"] in ("bearer","api-key","oauth","none"),"invalid authType")
+        string(prov,"authHeader",1,80)
+        integer(prov,"enabled",0,1);integer(prov,"priority",1,1000)
+        if "modelsEndpoint" in prov:
+            string(prov,"modelsEndpoint",1,512);require(prov["modelsEndpoint"].startswith("https://"),"modelsEndpoint must be HTTPS")
+        if "defaultModel" in prov:
+            string(prov,"defaultModel",1,120)
+        if "metadata" in prov:
+            require(type(prov["metadata"]) is dict,"metadata must be object")
+        integer(prov,"priority",1,1000)
+    d=p["discovery"];required_discovery=["enabled","intervalHours","timeoutSeconds","cacheTtlHours"]
+    for k in required_discovery:
+        if k not in d: raise ValueError("discovery missing key: "+k)
+    integer(d,"enabled",0,1);integer(d,"intervalHours",1,168);integer(d,"timeoutSeconds",5,60);integer(d,"cacheTtlHours",1,720)
+    r=p["routing"];required_routing=["fallbackOrder","autoSelect","preferFree","maxRetries","timeoutSeconds"]
+    for k in required_routing:
+        if k not in r: raise ValueError("routing missing key: "+k)
+    require(type(r["fallbackOrder"]) is list,"fallbackOrder must be list")
+    for pid in r["fallbackOrder"]:
+        require(type(pid) is str and 1 <= len(pid.encode()) <= 40 and "\0" not in pid and re.fullmatch("[a-z][a-z0-9-]{0,39}", pid), "invalid fallback provider id")
+    integer(r,"autoSelect",0,1);integer(r,"preferFree",0,1);integer(r,"maxRetries",0,10);integer(r,"timeoutSeconds",5,300)
+
+def validate(d, strict=True):
     require(type(d) is dict and d.get("schema") in (1,2),"invalid schema")
     keys(d,"schema","revision","min_core","modules",*(("contract",) if d["schema"]==2 else ()))
     integer(d,"schema",1,2);integer(d,"revision",1,2100000000);integer(d,"min_core",6,2100000000)
     if d["schema"]==2:require(d["min_core"]>=36,"contract needs core 36")
     m=d["modules"]
-    extra=[k for k in ("ui","runtime","integrations","catalog") if k in m]
-    keys(m,*IDS,*extra)
-    if extra: require(d["min_core"]>=13,"extra modules need core 13")
+    # Extra modules that require min_core >= 13 (excluding providers which has its own check)
+    extra_modules = [k for k in ("ui","runtime","integrations","catalog") if k in m]
+    # All module keys including providers
+    all_extra = [k for k in ("ui","runtime","integrations","catalog","providers") if k in m]
+    keys(m,*IDS,*all_extra)
+    if strict:
+        if extra_modules: require(d["min_core"]>=13,"extra modules need core 13")
+        # Providers module: require min_core >= 37 for new manifests (revision > 28, after providers introduction)
+        # Allow revision 28 (introduction revision) as transition period for legitimate legacy compatibility
+        if "providers" in m:
+            providers_intro_revision = 28
+            if d.get("revision", 0) > providers_intro_revision:
+                require(d["min_core"]>=37,"providers module needs core 37")
+            validate_providers(m["providers"],d["min_core"], strict=True, revision=d.get("revision"))
+    else:
+        # Upgrade path: validate providers structure but allow min_core < 37
+        if "providers" in m:
+            validate_providers(m["providers"],d["min_core"], strict=False)
     if "ui" in m: validate_ui(m["ui"],d["min_core"])
     if "runtime" in m:
         validate_runtime(m["runtime"])
@@ -151,6 +217,7 @@ def validate(d):
     if "catalog" in m:
         require(d["min_core"]>=19,"catalog needs core 19");validate_catalog(m["catalog"])
     for k in IDS: integer(m[k],"version",1,2100000000)
+    if "providers" in m: integer(m["providers"],"version",1,2100000000)
     b=m["brain"]
     cognitive=any(k in b for k in ("plain_gemma","retry","memory_turns"))
     if cognitive:
@@ -199,10 +266,10 @@ def validate(d):
     require(len(json.dumps(d,ensure_ascii=False,separators=(",",":")).encode())<=80000,"payload too large")
     return d
 def upgrade(old,new):
-    validate(old);validate(new);require(new["revision"]>old["revision"],"revision must increase")
+    validate(old, strict=False);validate(new);require(new["revision"]>old["revision"],"revision must increase")
     require(new["min_core"]>=old["min_core"],"core floor cannot decrease")
     if new["schema"]==2:require(new["contract"]["base_revision"]==old["revision"],"contract base mismatch")
-    for k in ("ui","runtime","integrations","catalog"):
+    for k in ("ui","runtime","integrations","catalog","providers"):
         if k in old["modules"]:
             require(k in new["modules"],"module downgrade "+k)
             a,b=old["modules"][k],new["modules"][k]

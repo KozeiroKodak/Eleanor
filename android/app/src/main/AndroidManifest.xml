@@ -11,6 +11,7 @@
         <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.ota" android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/ota_paths"/>
         </provider>
+        <activity android:name=".ProvidersManagerActivity" android:exported="false"/>
         <activity android:name=".PluginsActivity" android:exported="false"/>
         <activity android:name=".ApiImportActivity" android:exported="false"/>
         <activity android:name=".ConnectorsActivity" android:exported="false"/>

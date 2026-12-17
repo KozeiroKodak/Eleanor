@@ -10,7 +10,7 @@ final class ModuleConfig {
     final boolean audioFilters;
     final VisionPerformance performance;
     final int blinkMs,holdMs,color,intervalMs,faceHoldMs,alternateMs,listenMs,startSilenceMs,endSilenceMs,whisperThreadsMax;
-    final Map<String,String> knowledge;final JSONObject data;final UiSpec ui;final RuntimeSpec runtime;final IntegrationSpec integrations;final ModelCatalog modelCatalog;final ModuleContract contract;
+    final Map<String,String> knowledge;final JSONObject data;final UiSpec ui;final RuntimeSpec runtime;final IntegrationSpec integrations;final ModelCatalog modelCatalog;final ProvidersModule providersModule;final ModuleContract contract;
     private ModuleConfig(JSONObject d)throws JSONException{
         data=d;int schema=integer(d,"schema",1,2);if(schema==1)keys(d,"schema","revision","min_core","modules");else keys(d,"schema","revision","min_core","modules","contract");
         revision=integer(d,"revision",0,2100000000);minCore=integer(d,"min_core",6,2100000000);
@@ -24,6 +24,8 @@ final class ModuleConfig {
         if(m.has("integrations")){if(minCore<19)throw new JSONException("Integrações requerem core 19");if(m.getJSONObject("integrations").has("general_policy")&&minCore<20)throw new JSONException("Política Gemini requer core 20");if(m.getJSONObject("integrations").has("weather_tool")&&minCore<21)throw new JSONException("Ferramenta Gemini requer core 21");if(m.getJSONObject("integrations").has("auxiliary_policy")&&minCore<22)throw new JSONException("Pesquisa auxiliar requer core 22");if(m.getJSONObject("integrations").has("live_phrases")&&minCore<24)throw new JSONException("Regras de atualidade requerem core 24");names.add("integrations");integrations=new IntegrationSpec(m.getJSONObject("integrations"));}
         else integrations=IntegrationSpec.defaults();
         if(m.has("catalog")){if(minCore<19)throw new JSONException("Catálogo requer core 19");names.add("catalog");modelCatalog=new ModelCatalog(m.getJSONObject("catalog"));}else modelCatalog=ModelCatalog.defaults();
+        if(m.has("providers")){if(minCore<37)throw new JSONException("Provedores requerem core 37");names.add("providers");providersModule=new ProvidersModule(m.getJSONObject("providers"));}
+        else providersModule=ProvidersModule.defaults();
         keys(m,names.toArray(new String[0]));
         for(String id:IDS)integer(m.getJSONObject(id),"version",0,2100000000);
         JSONObject b=m.getJSONObject("brain");
@@ -70,18 +72,24 @@ final class ModuleConfig {
     }
     static ModuleConfig parse(String json)throws JSONException{return new ModuleConfig(new JSONObject(json));}
     static ModuleConfig defaults(){try{return parse(DEFAULT_JSON);}catch(JSONException ex){throw new IllegalStateException(ex);}}
-    private static final String DEFAULT_JSON="{\"schema\":1,\"revision\":0,\"min_core\":6,\"modules\":{\"brain\":{\"version\":0,\"prompt\":\"Responda somente à pergunta abaixo, em português brasileiro. Seja breve. Não invente fatos. Se não souber, diga que não sabe. Não se apresente sem ser perguntada.\"},\"eyes\":{\"version\":0,\"smoothing\":0.24,\"blink_ms\":5100,\"hold_ms\":2500,\"travel_x\":0.48,\"travel_y\":0.42,\"color\":\"#52dcff\"},\"vision\":{\"version\":0,\"interval_ms\":200,\"face_hold_ms\":1500,\"alternate_ms\":8000},\"voice\":{\"version\":0,\"listen_ms\":12000,\"rate\":1,\"pitch\":1},\"knowledge\":{\"version\":0,\"entries\":[]}}}";
+    private static final String DEFAULT_JSON="{\"schema\":1,\"revision\":0,\"min_core\":37,\"modules\":{\"brain\":{\"version\":0,\"prompt\":\"Responda somente à pergunta abaixo, em português brasileiro. Seja breve. Não invente fatos. Se não souber, diga que não sabe. Não se apresente sem ser perguntada.\"},\"eyes\":{\"version\":0,\"smoothing\":0.24,\"blink_ms\":5100,\"hold_ms\":2500,\"travel_x\":0.48,\"travel_y\":0.42,\"color\":\"#52dcff\"},\"vision\":{\"version\":0,\"interval_ms\":200,\"face_hold_ms\":1500,\"alternate_ms\":8000},\"voice\":{\"version\":0,\"listen_ms\":12000,\"rate\":1,\"pitch\":1},\"knowledge\":{\"version\":0,\"entries\":[]},\"providers\":{\"schema\":1,\"version\":1,\"providers\":[],\"discovery\":{\"enabled\":true,\"intervalHours\":24,\"timeoutSeconds\":15,\"cacheTtlHours\":168},\"routing\":{\"fallbackOrder\":[],\"autoSelect\":true,\"preferFree\":true,\"maxRetries\":3,\"timeoutSeconds\":30}}}}";
     private static void keys(JSONObject o,String... names)throws JSONException{if(o.length()!=names.length)throw new JSONException("Campos inesperados");for(String n:names)if(!o.has(n))throw new JSONException("Campo ausente: "+n);}
     private static int integer(JSONObject o,String k,int min,int max)throws JSONException{Object x=o.get(k);if(!(x instanceof Integer||x instanceof Long))throw new JSONException("Inteiro inválido "+k);long n=((Number)x).longValue();if(n<min||n>max)throw new JSONException("Limite "+k);return (int)n;}
     private static float number(JSONObject o,String k,double min,double max)throws JSONException{Object x=o.get(k);if(!(x instanceof Number))throw new JSONException("Número inválido "+k);double n=((Number)x).doubleValue();if(!Double.isFinite(n)||n<min||n>max)throw new JSONException("Limite "+k);return (float)n;}
     private static String string(JSONObject o,String k,int min,int max)throws JSONException{Object x=o.get(k);if(!(x instanceof String))throw new JSONException("Texto inválido "+k);String s=(String)x;int n=s.getBytes(StandardCharsets.UTF_8).length;if(n<min||n>max||s.indexOf('\0')>=0)throw new JSONException("Limite "+k);return s;}
-    long version(String id)throws JSONException{JSONObject m=data.getJSONObject("modules");return ("ui".equals(id)||"runtime".equals(id)||"integrations".equals(id)||"catalog".equals(id))&&!m.has(id)?0:m.getJSONObject(id).getLong("version");}
+    long version(String id){try{JSONObject m=data.getJSONObject("modules");return ("ui".equals(id)||"runtime".equals(id)||"integrations".equals(id)||"catalog".equals(id)||"providers".equals(id))&&!m.has(id)?0:m.getJSONObject(id).getLong("version");}catch(JSONException e){return 0;}}
     void validateUpgrade(ModuleConfig next)throws JSONException{
         if(next.revision<=revision||next.minCore<minCore)throw new JSONException("Revisão incompatível");
         if(next.contract!=null&&next.contract.baseRevision!=revision)throw new JSONException("Base modular incompatível");
-        for(String id:new String[]{"ui","runtime","integrations","catalog"})if(version(id)>next.version(id)||(version(id)>0&&version(id)==next.version(id)&&!same(data.getJSONObject("modules").getJSONObject(id),next.data.getJSONObject("modules").getJSONObject(id))))throw new JSONException("Revisão inválida "+id);
+        for(String id:new String[]{"ui","runtime","integrations","catalog","providers"}){
+            boolean present=hasModule(id),nextPresent=next.hasModule(id);
+            if(present&&!nextPresent)throw new JSONException("Módulo removido: "+id);
+            if(!present||!nextPresent) continue;
+            if(version(id)>next.version(id)||(version(id)>0&&version(id)==next.version(id)&&!same(data.getJSONObject("modules").getJSONObject(id),next.data.getJSONObject("modules").getJSONObject(id))))throw new JSONException("Revisão inválida "+id);
+        }
         for(String id:IDS){long a=version(id),b=next.version(id);if(b<a)throw new JSONException("Downgrade "+id);if(b==a&&!same(data.getJSONObject("modules").getJSONObject(id),next.data.getJSONObject("modules").getJSONObject(id)))throw new JSONException("Versão não incrementada: "+id);}
     }
+    private boolean hasModule(String id){try{return data.has("modules")&&data.getJSONObject("modules").has(id);}catch(JSONException e){return false;}}
     Set<String> changedModules(ModuleConfig next)throws JSONException{LinkedHashSet<String> changed=new LinkedHashSet<>();JSONObject a=data.getJSONObject("modules"),b=next.data.getJSONObject("modules");Iterator<String> it=b.keys();while(it.hasNext()){String id=it.next();if(!a.has(id)||!same(a.get(id),b.get(id)))changed.add(id);}return Collections.unmodifiableSet(changed);}
     private static boolean same(Object a,Object b)throws JSONException{
         if(a instanceof JSONObject&&b instanceof JSONObject){JSONObject x=(JSONObject)a,y=(JSONObject)b;if(x.length()!=y.length())return false;Iterator<String> it=x.keys();while(it.hasNext()){String k=it.next();if(!y.has(k)||!same(x.get(k),y.get(k)))return false;}return true;}
@@ -89,6 +97,6 @@ final class ModuleConfig {
         if(a instanceof Number&&b instanceof Number)return Double.compare(((Number)a).doubleValue(),((Number)b).doubleValue())==0;
         return a.equals(b);
     }
-    String label(){StringBuilder s=new StringBuilder("Conteúdo r"+revision);for(String id:IDS)try{s.append(" | ").append(id).append(" v").append(version(id));}catch(JSONException ignored){}return s.append(" | ui v").append(extraVersion("ui")).append(" | runtime v").append(extraVersion("runtime")).append(" | integrations v").append(extraVersion("integrations")).append(" | catalog v").append(extraVersion("catalog")).toString();}
-    private long extraVersion(String id){try{return version(id);}catch(JSONException e){return 0;}}
+    String label(){StringBuilder s=new StringBuilder("Conteúdo r"+revision);for(String id:IDS)s.append(" | ").append(id).append(" v").append(version(id));return s.append(" | ui v").append(extraVersion("ui")).append(" | runtime v").append(extraVersion("runtime")).append(" | integrations v").append(extraVersion("integrations")).append(" | catalog v").append(extraVersion("catalog")).append(" | providers v").append(extraVersion("providers")).toString();}
+    private long extraVersion(String id){return version(id);}
 }
