@@ -36,7 +36,7 @@ def validate_contract(d):
 UI_IDS={"home":["title","power","settings","summary","ota_status","prompt","run","cancel","response_title","response"],"settings":["brain_title","brain_select","gemma4","gemma8","qwen","model_import","voice_title","speech_select","vosk","whisper","speech_lab","voice_help","review","filters","barge","barge_help","vision_title","camera_select","face_select","points","connectors","plugins","learnings","ota_title","ota_check","revert","restore","system_title","system_info"],"robot":["robot_status","camera_status","face_status","face_metrics","robot_answer","transcript","camera","face","points","speech","hear","automatic","filters","barge","barge_help","ota_status","power_off"]}
 UI_OPTIONAL={"home":["summary"],"settings":["speech_lab","voice_help","barge_help"],"robot":["face_metrics","robot_answer","transcript"]}
 UI_LABELS=set(["title","power","settings","run","cancel","response_title","brain_title","gemma4","gemma8","qwen","model_import","voice_title","speech_lab","review","filters","barge","vision_title","points","connectors","plugins","learnings","ota_title","revert","restore","system_title","power_off","automatic"])
-def validate_ui(u,min_core):
+def validate_ui(u,min_core,strict=True):
     keys(u,"version","order","hidden","labels","padding_dp","section_sp","robot_controls_pct",*(k for k in ("theme","groups") if k in u))
     if "theme" in u:
         t=u["theme"]
@@ -69,7 +69,10 @@ def validate_ui(u,min_core):
         if u["version"]>=3: require(min_core>=19,"UI v3 needs core 19")
         if u["version"]>=5: require(min_core>=31,"UI v5 needs core 31")
         if u["version"]>=6: require(min_core>=34,"UI v6 needs core 34")
-        if k=="robot" and u["version"]<7:
+        if k=="robot" and not strict:
+            # Legacy robot layouts (pre-barge_help contract) remain upgradeable; new content is always validated strictly.
+            require(type(a) is list and all(type(x) is str for x in a) and len(a)==len(set(a)) and set(a)<=set(UI_IDS["robot"]),"invalid UI order "+k)
+        elif k=="robot" and u["version"]<7:
             require(type(a) is list and all(type(x) is str for x in a) and set(ids)<=set(a)<=set(UI_IDS["robot"]),"invalid UI order "+k)
         else:
             require(type(a) is list and all(type(x) is str for x in a) and sorted(a)==sorted(ids),"invalid UI order "+k)
@@ -204,7 +207,7 @@ def validate(d, strict=True):
         # Upgrade path: validate providers structure but allow min_core < 37
         if "providers" in m:
             validate_providers(m["providers"],d["min_core"], strict=False)
-    if "ui" in m: validate_ui(m["ui"],d["min_core"])
+    if "ui" in m: validate_ui(m["ui"],d["min_core"],strict)
     if "runtime" in m:
         validate_runtime(m["runtime"])
         if "session" in m["runtime"]: require(d["min_core"]>=27,"session needs core 27")
