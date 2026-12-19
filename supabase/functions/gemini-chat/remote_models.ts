@@ -55,7 +55,16 @@ export function remoteGenerate(primary:Generate,read:JsonReader,env:Env,request=
     try{
       const r=await request(s.url,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},body:JSON.stringify({model:candidate,messages:[{role:"user",content:prompt}],max_tokens:1024,...(json?{response_format:{type:"json_object"}}:{}),stream:false}),signal:AbortSignal.timeout(timeout),redirect:"error"});
       console.log(JSON.stringify({event:"eleanor_remote_model",provider:s.id,status:r.status}));
-      if(!r.ok){await r.body?.cancel();if([401,403,402,429].includes(r.status))break;continue;}
+      if(!r.ok){
+        const retryAfter=r.headers.get("Retry-After");
+        await r.body?.cancel();
+        if(s.id==="openrouter"){
+          const reason=r.status===503?"provider_unavailable":r.status===404?"model_unavailable":r.status===429?"rate_limited":"http_error";
+          console.log(JSON.stringify({event:"eleanor_remote_model",provider:s.id,reason,status:r.status,retry_after_present:retryAfter!==null}));
+          if(retryAfter!==null||![404,408,502,503,504].includes(r.status))break;
+        }else if([401,403,402,429].includes(r.status))break;
+        continue;
+      }
       const data=await read(r,262144),choice=data?.choices?.[0],actual=data?.model;
       const text=finalContent(choice?.message?.content);
       const reason=data.error||choice?.message?.refusal||choice?.message?.tool_calls?"non_text":
