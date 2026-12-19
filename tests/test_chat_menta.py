@@ -21,6 +21,11 @@ public class ChatHarness {
         assert ChatText.divider("|:---|---:|") && !ChatText.divider("a | b");
         assert !ChatText.tableRow("|".repeat(500)) && !ChatText.divider("---|oops");
         assert ChatText.cells("| A | B |").length==2;
+        assert ChatText.tableStart("| A | B |", "| --- | --- |");
+        assert !ChatText.tableStart("| A | B | C |", "| --- | --- |");
+        assert ChatText.tableData("| a | b |", 2);
+        assert !ChatText.tableData("| a | b | c |", 2);
+        assert !ChatText.tableData("| --- | --- |", 2);
         assert ChatText.INLINE.matcher("**texto**").find();
     }
 }'''
