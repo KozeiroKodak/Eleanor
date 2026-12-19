@@ -279,12 +279,12 @@ final class ChatHome extends LinearLayout {
         for(int i=0;i<lines.length;i++){
             String s=lines[i];
             if(s.startsWith("```")){code=!code;continue;}
-            if(!code&&ChatText.tableRow(s)&&i+1<lines.length&&lines[i+1].length()<512&&s.contains("|")&&ChatText.divider(lines[i+1])){
+            if(!code&&i+1<lines.length&&lines[i+1].length()<512&&ChatText.tableStart(s,lines[i+1])){
                 HorizontalScrollView sc=new HorizontalScrollView(a);sc.setFillViewport(true);
                 TableLayout table=new TableLayout(a);table.setStretchAllColumns(true);
                 table.setBackground(shape(card,radius));sc.addView(table);l.addView(sc,fill());
-                int first=i;
-                while(i<lines.length&&ChatText.tableRow(lines[i])&&i-first<40){
+                int first=i, columns=ChatText.cells(s).length;
+                while(i<lines.length&&i-first<40&&(i==first||i==first+1||ChatText.tableData(lines[i],columns))){
                     if(i!=first+1){
                         TableRow row=new TableRow(a);String[] cells=ChatText.cells(lines[i]);
                         for(int k=0;k<cells.length;k++){
