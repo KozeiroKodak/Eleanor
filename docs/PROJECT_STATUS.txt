@@ -1,5 +1,185 @@
-# MTP-028 — Continuidade da conversação por voz e release OTA v0.1.47-alpha (core 49)
+# ELEANOR — PROJECT STATUS / CHECKPOINT VIVO
 
-- Concluída a integração da PR #60 com os testes de fundação ajustados para core 49 / 0.1.47-alpha.
-- Validação e sincronização dos metadados de versão em `config/project.json`, `android/app/build.gradle` e testes unitários.
-- Solicitação de release OTA formalizada e em andamento através do pipeline padrão.
+Atualizado em: 19/12/2026
+Fonte de verdade operacional: GitHub + Eleanor-ota + Supabase eleonor_memory.
+Objetivo deste arquivo: permitir continuidade entre chats sem depender do histórico da conversa. Preservar detalhes históricos nos MTPs, PRs e commits; manter aqui o estado corrente.
+
+## 1. BASELINE ATUAL
+
+- Main auditada: `5658822f43234c5ddcbe92b2354ca42d3abc87c4` — merge PR #65.
+- Versão/core de fonte: `0.1.49-alpha / core 51`.
+- OTA `v0.1.49-alpha / core 51` publicada e verificada em 19/12.
+- Source da publicação: `5658822f43234c5ddcbe92b2354ca42d3abc87c4`.
+- Artefato publicado: SHA-256 `59d7eca4…`; certificado `cd2d0e5e…`.
+- `modules/content.json` publicado/reconciliado em rev 28.
+- PR Eleanor-ota #14 corrigiu divergência do content rev 28 e destravou o maintenance gate; build 50419210939 passou.
+- Não inferir instalação/validação física do core51 apenas pela publicação. O último teste físico explicitamente reconciliado é histórico de core44; core45 teve backlog físico registrado e core48/core51 continuaram com reteste pendente.
+
+## 2. EVOLUÇÃO DESDE O CHECKPOINT ANTIGO
+
+A documentação anterior ficou desatualizada durante a evolução do projeto. A sequência consolidada relevante é:
+
+- core43 / 0.1.41-alpha: UI modular/settings fidelity e publicação OTA.
+- core44 / 0.1.42-alpha: ajustes de tema/runtime e OpenRouter; teste físico histórico confirmou geração online em pelo menos um cenário.
+- core45 / 0.1.43-alpha: correção nativa do Gemma Q4_K_M + hardening CI/OTA; publicado.
+- core46/core47: evolução online, interface e voz.
+- core48 / 0.1.46-alpha: PR #59 integrada e OTA publicada; reteste físico pendente.
+- core49 / 0.1.47-alpha: PR #60/continuidade de voz; checkpoint MTP-028 documentou integração e solicitação de OTA.
+- core50 / 0.1.48-alpha: PR #61 Universal Provider Manager integrada.
+- core51 / 0.1.49-alpha: PRs #64/#65 corrigiram compatibilidade de UI/order e limite `Lista UI excede limite`; OTA publicada e verificada.
+
+## 3. UNIVERSAL PROVIDER MANAGER / ONLINE
+
+PR #61 foi integrada em main (`bfd622d4...`) após evolução e hardening.
+
+Escopo consolidado:
+- `/connect` e `/models` inspirados no OpenCode.
+- Templates de provedores e integração via gateway existente.
+- Credenciais protegidas com AES-GCM/Android Keystore e migração legada.
+- Proteções SSRF/DNS rebinding, HTTPS e validação de endpoints.
+- Import/export CSV e discovery.
+- Budgets, activation flags e binding de credenciais endurecidos.
+- Testes Android/Python/Deno/online foram usados durante integração; consultar PR/MTP para números do SHA específico.
+- Não retestar APIs já aprovadas sem motivo/evidência nova.
+- DeepSeek permanece pausado conforme decisão do proprietário.
+- Preferir provedores gratuitos/locais quando possível.
+
+## 4. GPT-OSS / GROQ / OPENROUTER
+
+- PR #58 foi integrada em `c30a80c...`: GPT-OSS 20B/120B via Groq.
+- Tratamento de erros foi endurecido: timeout, cancelamento de body-read, resposta inválida separada de transporte, logs sanitizados e fallback apenas para falhas recuperáveis.
+- Diagnóstico posterior identificou IDs OpenRouter `openai/gpt-oss-20b:free` e `openai/gpt-oss-120b:free` sem endpoints em determinado momento; `openrouter/free` funcionou.
+- Não fixar disponibilidade de modelo gratuito como constante; catálogo/runtime deve determinar disponibilidade.
+- Seleção OSS/OpenRouter e diagnóstico de provider precisam refletir o provedor/modelo realmente usado.
+- PR #67 está OPEN/DRAFT na última consulta: `fix: estabilidade e diagnóstico OpenRouter gratuito`, head `0f970368...`, base core51. Não considerar integrada antes de merge.
+- OpenRouter gratuito continua área de estabilidade ativa.
+
+## 5. GEMMA / MOTORES LOCAIS
+
+- Gemma Q4_K_M teve causa real de "no text"/EOG investigada.
+- Correção nativa foi isolada ao formato de prompt; core45 publicado.
+- Não declarar Q4 definitivamente resolvido sem reteste físico posterior no aparelho alvo.
+- Gemma Q8_0 e Qwen permanecem parte do histórico de motores locais.
+- O app deve continuar model-agnostic e evitar manter todos os modelos simultaneamente em RAM.
+- Moto E20 ("Mondongo") permanece alvo final; Edge 20 é desenvolvimento/teste.
+- Alternância por capacidade, memória e contexto continua objetivo; participação real de cada motor deve ser diagnosticável.
+
+## 6. VOZ / CONVERSAÇÃO
+
+- PR #60 foi integrada e associada ao core49 / 0.1.47-alpha.
+- Continuidade de conversação por voz evoluiu, mas validação física ampla continua obrigatória.
+- Preservar requisitos históricos: Vosk/Whisper/Android, pausas naturais, continuar ouvindo após "não sei", PT/EN e troca de idioma, TTS feminino/poliglota, coexistência com gravação de tela, VAD/NS/AEC.
+- CI não substitui teste de microfone/ASR/TTS no Android.
+
+## 7. UI / MÓDULOS
+
+- UI modular evoluiu com sections/icons e conteúdo OTA.
+- PR #64: compatibilidade de `ui order` para layouts legados; módulo UI versionado para 9.
+- PR #65: alinhamento `UiSpec.IDS` x validator e inclusão `barge_help`; core 51.
+- Bug `Lista UI excede limite` foi corrigido no código e publicado no core51, mas instalação física deve ser confirmada separadamente.
+- Rev 28 é o conteúdo publicado reconciliado com core51.
+- Não remover controles necessários de teste/robô ao simplificar UI.
+
+## 8. MARKDOWN / RENDERIZAÇÃO
+
+- PR #59 integrou parte da evolução de interface/Markdown no core48.
+- Timeline 234 ainda registra Markdown seguro/estabilidade como pendência de reconciliação.
+- Não considerar Markdown/LaTeX completamente encerrados sem evidência posterior específica.
+
+## 9. AUTOCONHECIMENTO / SYSTEM.*
+
+A base determinística permanece:
+`system.identity`, `system.modules`, `system.engines`, `system.memory`, `system.network`, `system.battery`, `system.integrations`, `system.ota`, `system.health`.
+
+Regras permanentes:
+- estado configurado != operacional;
+- somente leitura;
+- não expor segredos;
+- runtime tem precedência sobre afirmações estáticas;
+- PT/EN de system.* não prova poliglotismo conversacional geral.
+
+## 10. GOVERNANÇA / PIM
+
+- PIM v1 foi integrado anteriormente; leases Supabase e regras de cooperação entre agentes fazem parte da governança.
+- Governança compartilhada v1 foi registrada na timeline 233 / PR #63.
+- Preservar AGENTS.md, PIM/MTP, QUALITY_GATE, TOKEN_ECONOMY, RECOVERY e MISSION_PROTOCOL aplicáveis.
+- Antes de editar: conferir repositório, branch, SHA e reservas PIM aplicáveis.
+- Não atribuir execução a agente diferente do que realmente executou.
+- Não enfraquecer gates para fazer release passar.
+- Atualizações/implementações/testes devem usar OTA quando a arquitetura permitir.
+
+## 11. OTA / RELEASE
+
+Regras permanentes:
+- OTA modular é prioridade.
+- APK/core novo apenas quando alteração nativa exigir.
+- VersionCode/core monotônico.
+- Preservar assinatura, hashes, rollback e source SHA.
+- Eleanor-ota ganhou hardening de monotonicidade (#12/#13) e isolamento de PROJECT_STATUS do frozen-source gate (#10).
+- PR #14 sincronizou content rev28 e confirmou publicação core51.
+- Nunca confundir preparado, CI, integrado, publicado, instalado e validado fisicamente.
+
+## 12. SUPABASE / MTP
+
+Projeto: `ilbhnyrcgjcljxzaxuvd`.
+
+- `eleonor_memory.timeline`: histórico append-only.
+- `eleonor_memory.relatorio`: BugHunter/evidências.
+- Timeline mais recente consultada antes desta atualização: ID 234, reconciliação MTP 210–212 e baseline core51.
+- ID 233: governança compartilhada v1.
+- ID 232: guia de migração Eleonor-Termux.
+- ID 231: OTA core48 publicada.
+- Não editar/apagar MTP antigo para corrigir história; adicionar reconciliação.
+- Este PROJECT_STATUS representa o checkpoint corrente; MTPs preservam detalhe histórico.
+
+## 13. VALIDAÇÃO FÍSICA / BACKLOG
+
+Continuam exigindo evidência física quando aplicável:
+- core51 instalado no Android;
+- Gemma Q4 após correção;
+- OpenRouter/Groq/fallback em condições reais;
+- Markdown/LaTeX;
+- memória conversacional e classificação de intenção;
+- streaming/latência/telemetria;
+- diagnóstico dos motores participantes;
+- Vosk/Whisper/Google Android;
+- pausas, continuidade da escuta e idiomas;
+- TTS;
+- gravação de tela + ASR;
+- câmeras/MediaPipe/olhos/FPS;
+- importação GGUF;
+- RAM/bateria/temperatura;
+- conversas longas;
+- troca automática de modelos;
+- offline real.
+
+O backlog de 16 pontos registrado no MTP de core45 continua útil como checklist até que cada item tenha evidência de fechamento.
+
+## 14. AMBIENTE DE DESENVOLVIMENTO / CONTINUIDADE
+
+- Termux/Ubuntu ARM64 e OpenCode foram documentados como ambiente de continuidade.
+- Existe guia persistente `docs/Eleonor-Termux.txt` (timeline 232).
+- OpenCode/OpenClaw/ambiente Debian podem auxiliar desenvolvimento/orquestração, mas não são requisitos do app Eleonor para o usuário final.
+- Não guardar tokens/segredos em documentação.
+- A governança global/multiagente deve preservar isolamento entre Eleonor e outros projetos.
+
+## 15. ESTADO DE TRABALHO AGORA
+
+- Baseline publicado: `0.1.49-alpha / core51`.
+- Main: `5658822f...`.
+- OTA core51: publicada/verificada no pipeline.
+- PR #67: aberta/draft, estabilidade e diagnóstico OpenRouter gratuito.
+- Outras PRs abertas devem ser inspecionadas antes de ação; não presumir que drafts históricos devem ser mesclados.
+- Retestes físicos continuam sendo o maior gap entre estado de CI/publicação e estado comprovado no aparelho.
+
+## 16. REGRA DE CONTINUIDADE ENTRE CHATS
+
+Para qualquer nova conversa:
+1. Ler este arquivo.
+2. Consultar apenas commits/PRs/OTA/MTPs posteriores a este checkpoint.
+3. Não refazer auditoria histórica sem inconsistência real.
+4. Atualizar este arquivo quando o estado corrente mudar.
+5. Registrar mudança relevante no Supabase timeline e BugHunter/relatorio quando aplicável.
+6. Chats são interface de trabalho, não fonte permanente de verdade.
+
+FIM DO CHECKPOINT.
