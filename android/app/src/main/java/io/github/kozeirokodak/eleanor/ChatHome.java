@@ -137,6 +137,7 @@ final class ChatHome extends LinearLayout {
             case "gemini":return "Gemini";
             case "openrouter":return "OpenRouter";
             case "perplexity":return "Perplexity · pode gerar custos";
+            case "nim":return "NVIDIA NIM (sua chave)";
             default:return id;
         }
     }

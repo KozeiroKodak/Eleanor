@@ -217,3 +217,14 @@ Deno.test("structured final text only; no reasoning, partial or tool output",asy
   }
  }
 });
+Deno.test("online nim routes through registry provider with validated model",async()=>{
+ const registry={version:1,providers:[{id:"nim",name:"NVIDIA NIM",type:"openai-compatible",endpoint:"https://integrate.api.nvidia.com/v1/chat/completions",authType:"bearer",authHeader:"Authorization",enabled:true,priority:50,defaultModel:"nvidia/default-model"}],updatedAt:0};
+ const env=(name:string)=>name==="ELEANOR_PROVIDERS_REGISTRY_JSON"?JSON.stringify(registry):name==="NIM_API_KEY"?"test":name==="ELEANOR_ENABLE_NIM"?"true":undefined;
+ const {calls,request}=recorder(()=>Response.json({model:"nvidia/custom-model",choices:[{finish_reason:"stop",message:{content:"Resposta."}}]}));
+ const dns=async()=>["93.184.216.34"];
+ const r=await onlineAnswer("Escreva um poema","pt-BR","nim",never,read,env,request,Date.now,()=>{},()=>{},"nvidia/custom-model",dns);
+ eq(r?.provider,"nim");
+ if(calls.length!==1)throw Error("expected 1 call, got "+calls.length);
+ eq(calls[0].body.model,"nvidia/custom-model");
+ if(!String(calls[0].url).startsWith("https://integrate.api.nvidia.com/"))throw Error("wrong endpoint: "+calls[0].url);
+});

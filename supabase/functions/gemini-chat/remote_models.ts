@@ -28,7 +28,7 @@ export function finalContent(value:unknown):string{
   if(!Array.isArray(value)||!value.every(x=>x?.type==="text"&&typeof x.text==="string"))return "";
   return value.map(x=>x.text).join("").trim();
 }
-export function remoteGenerate(primary:Generate,read:JsonReader,env:Env,request=fetch,now=Date.now,json=true,onInvalid:()=>void=()=>{},resolveDns?:DnsResolver):Generate{
+export function remoteGenerate(primary:Generate,read:JsonReader,env:Env,request=fetch,now=Date.now,json=true,onInvalid:()=>void=()=>{},resolveDns?:DnsResolver,modelOverride?:string):Generate{
  return async(prompt,budget)=>{
   const start=now();let result=null;
   try{result=await primary(prompt,Math.min(budget,Math.max(2000,Math.floor(budget*0.6))));}catch{}
@@ -79,7 +79,7 @@ export function remoteGenerate(primary:Generate,read:JsonReader,env:Env,request=
    if(SPECS.some(s=>s.id===provider.id)||budget-(now()-start)<1200)continue;
    const key=env(provider.id.toUpperCase()+"_API_KEY")?.trim();
    if(!provider.enabled||env("ELEANOR_ENABLE_"+provider.id.toUpperCase())!=="true"||(provider.authType!=="none"&&!key))continue;
-   const model=provider.defaultModel;
+   const model=modelOverride&&/^[A-Za-z0-9][A-Za-z0-9_./:-]{0,100}$/.test(modelOverride)?modelOverride:provider.defaultModel;
    if(!model||!/^[A-Za-z0-9][A-Za-z0-9_./:-]{0,100}$/.test(model))continue;
    const generated=await generateWithRegisteredProvider(registry,provider.id,{model,credentials:{[provider.id]:{providerId:provider.id,apiKey:key}}},env,prompt,request,resolveDns,budget-(now()-start));
    if(generated)return {model:provider.id+":"+generated.model,text:generated.text};
