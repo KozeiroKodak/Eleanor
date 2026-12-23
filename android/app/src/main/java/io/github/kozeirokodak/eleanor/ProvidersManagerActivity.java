@@ -367,6 +367,9 @@ public final class ProvidersManagerActivity extends Activity {
             if (p.defaultModel != null && !p.defaultModel.isEmpty()) {
                 status += " | Modelo: " + p.defaultModel;
             }
+            try {
+                status += " | Contas: " + manager.getAccounts(p.id).size();
+            } catch (Exception ignored) {}
             holder.text2.setText(status);
             holder.text2.setTextColor(p.enabled ? 0xFF4CAF50 : 0xFFF44336);
 

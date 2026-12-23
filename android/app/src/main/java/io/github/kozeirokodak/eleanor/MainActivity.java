@@ -7,6 +7,10 @@ import android.view.View;
 import android.widget.*;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.concurrent.*;
 
 public final class MainActivity extends Activity {
@@ -22,7 +26,12 @@ public final class MainActivity extends Activity {
     }
     private ChatHome createConversation(){
         ChatHome ui=new ChatHome(this,new ChatHome.Host(){
-            public void submit(String question){if(!busy){prompt.setText(question);infer();}}
+            public void submit(String question){
+                if(busy)return;
+                // Segredo do fluxo /conect: capturado fora do prompt/histórico/contexto/gateway.
+                if(connectFlow!=null&&connectFlow.awaitingSecret()){flowSecret(question);return;}
+                prompt.setText(question);infer();
+            }
             public void cancel(){
                 if(stop.isEnabled()){
                     stop.performClick();
@@ -32,7 +41,7 @@ public final class MainActivity extends Activity {
             public void settings(){showSettings();}
             public void voice(){if(!busy)power.performClick();}
             public void lab(){chat.setVisibility(View.GONE);home.setVisibility(View.VISIBLE);}
-            public void reset(){sessionContext.clear();cognition.clear();researchTrace.clear();prompt.setText("");result.setText("");}
+            public void reset(){sessionContext.clear();cognition.clear();researchTrace.clear();prompt.setText("");result.setText("");if(connectFlow!=null)connectFlow.cancel();}
             public float context(){return sessionContext.fraction(android.os.SystemClock.elapsedRealtime());}
             public String contextLabel(){return "Contexto local: "+Math.round(context()*100)+"% dos turnos de memória recente. Histórico visível separado, apenas nesta sessão.";}
             public String local(){return autoBrain?"Automático local":selected.label;}
@@ -77,6 +86,7 @@ public final class MainActivity extends Activity {
     private boolean manualOta,otaDialog,otaDownloading;
     private volatile boolean otaPause;
     private final ResearchTrace researchTrace=new ResearchTrace();
+    private ProviderConnectFlow connectFlow;
     private String otaMessage="OTA: verificando ao abrir";
     private Button speechSelect,cameraSelect,faceSelect;
     private CheckBox audioFiltersSetting,bargeSetting,faceDiagnosticSetting,reviewSpeechSetting;
@@ -587,6 +597,319 @@ public final class MainActivity extends Activity {
                 lastOtaNotice=release.code;otaMessage=String.format(java.util.Locale.getDefault(),"OTA: %s — %s | %.1f MiB salvos (%d%%). Toque para retomar.",e instanceof OtaTransfer.Paused?"pausado":"erro",e.getMessage(),saved/1048576d,100*saved/release.size);renderOta();refresh();});}
         });
     }
+    // ==================== /conect /models — fluxo em estilo OpenCode ====================
+    // Máquina de estados pura (ProviderConnectFlow); efeitos (credenciais/rede/UI) aqui.
+    // Segurança: segredos nunca passam por prompt, histórico visível, ResearchTrace,
+    // contexto de sessão, logs ou gateway — somente captura local criptografada (Keystore).
+
+    private ProviderConnectFlow flow(){
+        if(connectFlow==null)connectFlow=new ProviderConnectFlow();
+        return connectFlow;
+    }
+
+    private void startConnectFlow(boolean spoken){
+        emitFlow(flow().beginConnect(providerSnapshot(),spoken&&robotOn),spoken&&robotOn);
+    }
+
+    private void startModelsFlow(boolean spoken){
+        emitFlow(flow().beginModels(providerSnapshot(),spoken&&robotOn),spoken&&robotOn);
+    }
+
+    private void emitFlow(String text,boolean speak){
+        if(text==null)return;
+        researchTrace.record(ResearchTrace.Status.LOCAL);
+        result.setText(text);
+        if(chat!=null)chat.systemLine(text);
+        if(speak&&robotOn){robotAnswer.setText(text);if(voice!=null)voice.speak(text);}
+    }
+
+    /** Mensagem digitada enquanto o fluxo aguarda segredo (submit do ChatHome). */
+    private void flowSecret(String question){
+        ProviderConnectFlow.Outcome o=flow().input(question,providerSnapshot(),false);
+        if(o.text!=null)emitFlow(o.text,false);
+        if(o.kind==ProviderConnectFlow.Kind.EXECUTE)executeFlowOutcome(o);
+    }
+
+    /** Mensagem geral com fluxo ativo (menus/seleções; nunca segredos via voz). */
+    private void flowInput(String msg,boolean spoken){
+        boolean secretPhase=connectFlow.awaitingSecret();
+        ProviderConnectFlow.Outcome o=flow().input(msg,providerSnapshot(),spoken&&robotOn);
+        if(secretPhase&&prompt!=null)prompt.setText(""); // caminho laboratório: não deixar a chave no campo visível
+        if(o.text!=null)emitFlow(o.text,spoken&&robotOn);
+        if(o.kind==ProviderConnectFlow.Kind.EXECUTE)executeFlowOutcome(o);
+    }
+
+    private void executeFlowOutcome(ProviderConnectFlow.Outcome o){
+        switch(o.command){
+            case CONNECT_TEMPLATE:{
+                boolean ok=false;String detail;
+                try{
+                    UniversalProviderManager mgr=new UniversalProviderManager(this);
+                    UniversalProviderManager.ProviderConfig cfg=templateConfig(o.providerId);
+                    if(cfg==null){detail="template não encontrado";}
+                    else{
+                        ok=mgr.upsertProvider(cfg);
+                        if(ok&&o.secret!=null){
+                            UniversalProviderManager.ProviderCredentials creds=new UniversalProviderManager.ProviderCredentials();
+                            creds.providerId=cfg.id;creds.apiKey=o.secret;
+                            ok=mgr.addAccount(cfg.id,creds,"padrão");
+                            detail=ok?("Credencial "+ProviderConnectFlow.mask(o.secret)+" salva (criptografada)."):"falha ao salvar a credencial";
+                        }else if(ok){
+                            detail="Provedor adicionado (autenticação: nenhuma).";
+                        }else{
+                            detail="configuração rejeitada (endpoint HTTPS público obrigatório)";
+                        }
+                    }
+                }catch(Exception e){ok=false;detail="erro interno ("+e.getClass().getSimpleName()+")";}
+                o.secret=null;
+                emitFlow(flow().credentialSaved(ok,detail,providerSnapshot()),false);
+                break;
+            }
+            case CONNECT_CUSTOM:{
+                boolean ok=false;String detail;
+                try{
+                    ProviderConnectFlow f=flow();
+                    UniversalProviderManager mgr=new UniversalProviderManager(this);
+                    String name=f.customName();
+                    String endpoint=f.customEndpoint();
+                    String id=name==null?"":name.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9]","-");
+                    if(id.isEmpty())id="provedor";
+                    UniversalProviderManager.ProviderConfig cfg=new UniversalProviderManager.ProviderConfig();
+                    cfg.id=id;cfg.name=name;cfg.type="openai-compatible";cfg.endpoint=endpoint;
+                    cfg.modelsEndpoint="";cfg.authType=f.customAuthType();
+                    cfg.authHeader=f.customAuthHeader()!=null?f.customAuthHeader():"Authorization";
+                    cfg.defaultModel="";cfg.enabled=true;cfg.priority=100;
+                    ok=mgr.upsertProvider(cfg);
+                    if(ok){
+                        f.assignProvider(cfg.id);
+                        if(o.secret!=null){
+                            UniversalProviderManager.ProviderCredentials creds=new UniversalProviderManager.ProviderCredentials();
+                            creds.providerId=cfg.id;creds.apiKey=o.secret;
+                            ok=mgr.addAccount(cfg.id,creds,"padrão");
+                            detail=ok?("Credencial "+ProviderConnectFlow.mask(o.secret)+" salva (criptografada)."):"falha ao salvar a credencial";
+                        }else{
+                            detail="Provedor adicionado (autenticação: nenhuma).";
+                        }
+                    }else{
+                        detail="configuração inválida (id existente com endpoint diferente, ou endpoint não é HTTPS público)";
+                    }
+                }catch(Exception e){ok=false;detail="erro interno ("+e.getClass().getSimpleName()+")";}
+                o.secret=null;
+                emitFlow(flow().credentialSaved(ok,detail,providerSnapshot()),false);
+                break;
+            }
+            case ADD_ACCOUNT:{
+                boolean ok=false;String detail;
+                try{
+                    UniversalProviderManager mgr=new UniversalProviderManager(this);
+                    UniversalProviderManager.ProviderCredentials creds=new UniversalProviderManager.ProviderCredentials();
+                    creds.providerId=o.providerId;creds.apiKey=o.secret;
+                    ok=mgr.addAccount(o.providerId,creds,o.label!=null?o.label:"conta");
+                    detail=ok?("Conta '"+o.label+"' salva — chave "+ProviderConnectFlow.mask(o.secret)+" (criptografada)."):"falha ao salvar a conta";
+                }catch(Exception e){ok=false;detail="erro interno ("+e.getClass().getSimpleName()+")";}
+                o.secret=null;
+                emitFlow(flow().credentialSaved(ok,detail,providerSnapshot()),false);
+                break;
+            }
+            case TEST_PROVIDER:{
+                final String pid=o.providerId;
+                WORK.execute(()->{
+                    boolean ok=false;String detail;
+                    try{
+                        UniversalProviderManager mgr=new UniversalProviderManager(MainActivity.this);
+                        UniversalProviderManager.ProviderConfig pc=mgr.findProvider(pid);
+                        if(pc==null){detail="provedor não encontrado";}
+                        else{
+                            UniversalProviderManager.ProviderStatus st=mgr.testProvider(pc);
+                            ok=st.authenticated;
+                            detail=st.authenticated?"Conexão OK":("falha: "+(st.error!=null?st.error:"resposta inválida"));
+                        }
+                    }catch(Exception e){detail="erro ("+e.getClass().getSimpleName()+")";}
+                    final boolean fok=ok;final String fd=detail;
+                    runOnUiThread(()->{if(destroyed)return;emitFlow(flow().actionDone(fok,fd,providerSnapshot()),false);});
+                });
+                break;
+            }
+            case DISCOVER_MODELS:{
+                final String pid=o.providerId;
+                WORK.execute(()->{
+                    boolean ok=false;String detail;
+                    try{
+                        UniversalProviderManager mgr=new UniversalProviderManager(MainActivity.this);
+                        UniversalProviderManager.ProviderConfig pc=mgr.findProvider(pid);
+                        if(pc==null){detail="provedor não encontrado";}
+                        else{
+                            UniversalProviderManager.DiscoveredModels dm=mgr.discoverModels(pc);
+                            if(dm.error!=null){detail="descoberta falhou: "+dm.error;}
+                            else{ok=true;detail=dm.models.size()+" modelos descobertos";}
+                        }
+                    }catch(Exception e){detail="erro ("+e.getClass().getSimpleName()+")";}
+                    final boolean fok=ok;final String fd=detail;
+                    runOnUiThread(()->{if(destroyed)return;emitFlow(flow().actionDone(fok,fd,providerSnapshot()),false);});
+                });
+                break;
+            }
+            case SET_MODEL:{
+                boolean ok=false;String detail;
+                try{
+                    UniversalProviderManager mgr=new UniversalProviderManager(this);
+                    UniversalProviderManager.ProviderConfig pc=mgr.findProvider(o.providerId);
+                    if(pc==null){detail="provedor não encontrado";}
+                    else if(isGatewayProvider(o.providerId)){
+                        OnlineResearch.prefs(this).edit().putString("eleonor.model."+o.providerId,o.model).apply();
+                        ok=true;detail="modelo "+o.model+" definido para "+pc.name+" (respostas online deste provedor)";
+                    }else{
+                        UniversalProviderManager.ProviderConfig copy=copyConfig(pc);
+                        copy.defaultModel=o.model;
+                        ok=mgr.upsertProvider(copy);
+                        detail=ok?("modelo padrão "+o.model+" definido para "+pc.name):"falha ao definir o modelo";
+                    }
+                }catch(Exception e){detail="erro ("+e.getClass().getSimpleName()+")";}
+                emitFlow(flow().actionDone(ok,detail,providerSnapshot()),false);
+                break;
+            }
+            case TOGGLE_PROVIDER:{
+                boolean ok=false;String detail;
+                try{
+                    UniversalProviderManager mgr=new UniversalProviderManager(this);
+                    UniversalProviderManager.ProviderConfig pc=mgr.findProvider(o.providerId);
+                    if(pc==null){detail="provedor não encontrado";}
+                    else{
+                        boolean was=pc.enabled;
+                        ok=mgr.setProviderEnabled(o.providerId,!was);
+                        detail=ok?(was?"provedor desativado":"provedor ativado"):"falha ao alternar estado";
+                    }
+                }catch(Exception e){detail="erro ("+e.getClass().getSimpleName()+")";}
+                emitFlow(flow().actionDone(ok,detail,providerSnapshot()),false);
+                break;
+            }
+            case SET_PRIORITY:{
+                boolean ok=false;String detail;
+                try{
+                    UniversalProviderManager mgr=new UniversalProviderManager(this);
+                    ok=mgr.setProviderPriority(o.providerId,o.priority);
+                    detail=ok?("prioridade "+o.priority+" definida"):"falha ao definir prioridade";
+                }catch(Exception e){detail="erro ("+e.getClass().getSimpleName()+")";}
+                emitFlow(flow().actionDone(ok,detail,providerSnapshot()),false);
+                break;
+            }
+            case REMOVE_PROVIDER:{
+                boolean ok=false;String detail;
+                try{
+                    UniversalProviderManager mgr=new UniversalProviderManager(this);
+                    ok=mgr.removeProvider(o.providerId);
+                    detail=ok?"provedor removido":"falha ao remover";
+                }catch(Exception e){detail="erro ("+e.getClass().getSimpleName()+")";}
+                emitFlow(flow().actionDone(ok,detail,providerSnapshot()),false);
+                break;
+            }
+            case ACTIVATE_ACCOUNT:{
+                boolean ok=false;String detail;
+                try{
+                    UniversalProviderManager mgr=new UniversalProviderManager(this);
+                    ok=mgr.setActiveAccount(o.providerId,o.label);
+                    detail=ok?("conta '"+o.label+"' ativada"):"falha ao ativar a conta";
+                }catch(Exception e){detail="erro ("+e.getClass().getSimpleName()+")";}
+                emitFlow(flow().actionDone(ok,detail,providerSnapshot()),false);
+                break;
+            }
+            case RENAME_ACCOUNT:{
+                boolean ok=false;String detail;
+                try{
+                    UniversalProviderManager mgr=new UniversalProviderManager(this);
+                    ok=mgr.renameAccount(o.providerId,o.label,o.newLabel);
+                    detail=ok?("conta renomeada para '"+o.newLabel+"'"):"falha ao renomear (rótulo inválido ou duplicado)";
+                }catch(Exception e){detail="erro ("+e.getClass().getSimpleName()+")";}
+                emitFlow(flow().actionDone(ok,detail,providerSnapshot()),false);
+                break;
+            }
+            case REMOVE_ACCOUNT:{
+                boolean ok=false;String detail;
+                try{
+                    UniversalProviderManager mgr=new UniversalProviderManager(this);
+                    ok=mgr.removeAccount(o.providerId,o.label);
+                    detail=ok?("conta '"+o.label+"' removida"):"falha ao remover a conta";
+                }catch(Exception e){detail="erro ("+e.getClass().getSimpleName()+")";}
+                emitFlow(flow().actionDone(ok,detail,providerSnapshot()),false);
+                break;
+            }
+            case OPEN_PANEL:
+                try{startActivity(new android.content.Intent(this,ProvidersManagerActivity.class));}
+                catch(Exception e){emitFlow("Painel indisponível: "+e.getMessage(),false);}
+                break;
+            case NONE:
+            default:
+                break;
+        }
+    }
+
+    private static boolean isGatewayProvider(String id){
+        if(id==null)return false;
+        for(String p:OnlineMode.PROVIDERS){if(!"auto".equals(p)&&p.equals(id))return true;}
+        return false;
+    }
+
+    private static UniversalProviderManager.ProviderConfig templateConfig(String id){
+        if(id==null)return null;
+        for(UniversalProviderManager.ProviderTemplate t:UniversalProviderManager.getProviderTemplates()){
+            if(t.id.equals(id)){
+                UniversalProviderManager.ProviderConfig cfg=new UniversalProviderManager.ProviderConfig();
+                cfg.id=t.id;cfg.name=t.name;cfg.type=t.type;cfg.endpoint=t.endpoint;
+                cfg.modelsEndpoint=t.modelsEndpoint;cfg.authType=t.authType;cfg.authHeader=t.authHeader;
+                cfg.defaultModel=t.defaultModel;cfg.enabled=true;cfg.priority=100;
+                return cfg;
+            }
+        }
+        return null;
+    }
+
+    private static UniversalProviderManager.ProviderConfig copyConfig(UniversalProviderManager.ProviderConfig src){
+        UniversalProviderManager.ProviderConfig c=new UniversalProviderManager.ProviderConfig();
+        c.id=src.id;c.name=src.name;c.type=src.type;c.endpoint=src.endpoint;c.authType=src.authType;
+        c.authHeader=src.authHeader;c.modelsEndpoint=src.modelsEndpoint;c.defaultModel=src.defaultModel;
+        c.enabled=src.enabled;c.priority=src.priority;c.metadata=src.metadata;
+        return c;
+    }
+
+    /** Snapshot puro para o fluxo: provedores (registro + módulo OTA) e templates disponíveis. */
+    private ProviderConnectFlow.Snapshot providerSnapshot(){
+        ProviderConnectFlow.Snapshot snap=new ProviderConnectFlow.Snapshot();
+        try{
+            UniversalProviderManager mgr=new UniversalProviderManager(this);
+            try{mgr.applyModuleConfig(new ModuleStore(this).config().providersModule);}catch(Exception ignored){}
+            List<UniversalProviderManager.ProviderConfig> all=new ArrayList<>(mgr.getAllProviders());
+            all.sort((a,b)->Integer.compare(b.priority,a.priority));
+            for(UniversalProviderManager.ProviderConfig pc:all){
+                ProviderConnectFlow.ProviderView pv=new ProviderConnectFlow.ProviderView();
+                pv.id=pc.id;pv.name=pc.name;pv.type=pc.type;pv.authType=pc.authType;pv.authHeader=pc.authHeader;
+                pv.endpoint=pc.endpoint;pv.modelsEndpoint=pc.modelsEndpoint;pv.enabled=pc.enabled;pv.priority=pc.priority;
+                pv.gatewayManaged=isGatewayProvider(pc.id);
+                String pref=OnlineResearch.prefs(this).getString("eleonor.model."+pc.id,"");
+                pv.defaultModel=!pref.isEmpty()?pref:(pc.defaultModel!=null?pc.defaultModel:"");
+                for(UniversalProviderManager.ProviderAccount acc:mgr.getAccounts(pc.id)){
+                    String secret=acc.apiKey!=null?acc.apiKey:acc.oauthToken;
+                    pv.accounts.add(new ProviderConnectFlow.AccountView(acc.label,acc.active,ProviderConnectFlow.mask(secret)));
+                }
+                UniversalProviderManager.DiscoveredModels dm=mgr.getCachedModels(pc.id);
+                if(dm!=null&&dm.error==null&&!dm.models.isEmpty()){
+                    pv.hasCachedModels=true;
+                    int shown=Math.min(10,dm.models.size());
+                    for(int i=0;i<shown;i++)pv.models.add(dm.models.get(i).id);
+                }
+                snap.providers.add(pv);
+            }
+        }catch(Exception ignored){}
+        try{
+            Set<String> configured=new HashSet<>();
+            for(ProviderConnectFlow.ProviderView pv:snap.providers)configured.add(pv.id);
+            for(UniversalProviderManager.ProviderTemplate t:UniversalProviderManager.getProviderTemplates()){
+                if(configured.contains(t.id))continue;
+                snap.templates.add(new ProviderConnectFlow.TemplateView(t.id,t.name,t.authType,t.authHeader,t.defaultModel,t.modelsEndpoint));
+            }
+        }catch(Exception ignored){}
+        return snap;
+    }
+
     private void infer(){String msg=prompt.getText().toString().trim();turnLanguage=LanguagePolicy.output(msg,LanguagePolicy.input(msg,"",LanguagePolicy.AUTO,LanguagePolicy.DEFAULT));inferMessage(msg,false); }
     private void inferMessage(String msg,boolean spoken){inferMessage(msg,spoken,false);}
     private static String prefixNote(String note,String text){return note==null||note.isEmpty()?text:note+"\n\n"+text;}
@@ -598,15 +921,9 @@ public final class MainActivity extends Activity {
         if(msg.isEmpty()||msg.getBytes(StandardCharsets.UTF_8).length>4096){result.setText("Digite uma mensagem de até 4096 bytes.");if(spoken)robotStatus.setText("Mensagem inválida");return;}
         // Kaizen: deterministic local commands — no neural call and no gateway round-trip.
         final String command=msg.trim().toLowerCase(java.util.Locale.ROOT);
-        if(command.equals("/connect")||command.equals("/conect")||command.equals("/models")){
-            researchTrace.record(ResearchTrace.Status.LOCAL);
-            String note=command.equals("/models")?"Comando local /models — abrindo o painel de provedores e modelos.":"Comando local "+command+" — abrindo o painel de provedores.";
-            result.setText(note);
-            if(spoken&&robotOn){robotAnswer.setText(note);if(voice!=null)voice.speak(note);}
-            try{startActivity(new android.content.Intent(this,ProvidersManagerActivity.class));}
-            catch(Exception e){result.setText(note+" Painel indisponível: "+e.getMessage());}
-            return;
-        }
+        if(command.equals("/connect")||command.equals("/conect")){startConnectFlow(spoken);return;}
+        if(command.equals("/models")){startModelsFlow(spoken);return;}
+        if(connectFlow!=null&&connectFlow.isActive()){flowInput(msg,spoken);return;}
         final ModuleConfig cfg=config();
         if(!spoken&&!remoteAlreadyTried)chat.begin(msg);
         final String responseLanguage=turnLanguage;
@@ -1115,6 +1432,13 @@ public final class MainActivity extends Activity {
         if(voiceTranscript!=null)voiceTranscript.setText(lastVoiceTrace+(live.isEmpty()?"":(lastVoiceTrace.isEmpty()?"":"\n")+live));
     }
     private void reviewTranscript(VoiceTranscript t,String diagnostics){
+        // Segredo do fluxo /conect: transcrição falada não é capturada nem registrada (trace/histórico).
+        if(connectFlow!=null&&connectFlow.awaitingSecret()){
+            voiceState="idle";performance(false);
+            robotStatus.setText("Por segurança, chaves e tokens são digitados — não recebidos por voz. Digite no campo de texto.");
+            hear.setText("Ouvir minha voz");hear.setEnabled(true);
+            return;
+        }
         String command=VoiceContinuity.stopCommand(t.text);
         if(!command.isEmpty()){localStop(command,t.text);return;}
         voiceState="idle";performance(false);
@@ -1143,6 +1467,10 @@ public final class MainActivity extends Activity {
     private void sendTranscript(String text){
         if(!robotOn)return;
         if(text.isEmpty()){robotStatus.setText("Transcrição vazia");hear.setEnabled(true);return;}
+        if(connectFlow!=null&&connectFlow.awaitingSecret()){
+            robotStatus.setText("Por segurança, chaves são digitadas — não recebidas por voz.");
+            return;
+        }
         String command=VoiceContinuity.stopCommand(text);
         if(!command.isEmpty()){localStop(command,text);return;}
         // A manually edited transcript can correct the language as well as the words.

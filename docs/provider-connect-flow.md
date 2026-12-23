@@ -1,0 +1,108 @@
+# /conect e /models — fluxo de provedores em estilo OpenCode (core 54)
+
+Guia do fluxo interativo de conexão de provedores no chat da Eleonor, inspirado
+no `/connect` e `/models` do OpenCode. Implementado em `ProviderConnectFlow.java`
+(máquina de estados pura) + integração em `MainActivity` + credenciais
+multi-conta em `UniversalProviderManager`.
+
+## Comandos
+
+| Comando | Efeito |
+|---|---|
+| `/conect` ou `/connect` | Abre o fluxo de conexão: lista provedores configurados e templates disponíveis. |
+| `/models` | Abre o fluxo de modelos: lista modelos dos provedores conectados (cache/descoberta) e define o padrão. |
+
+Ambos são comandos determinísticos locais: nenhuma chamada neural, nenhum
+envio ao gateway, nenhuma rede (exceto as ações explícitas de teste/descoberta).
+
+## Fluxo /conect (estilo OpenCode)
+
+1. **Lista de provedores** — configurados (registro local + módulo OTA assinado)
+   e templates disponíveis (OpenRouter, Groq, Gemini, NVIDIA NIM, Mistral,
+   SambaNova, Z.AI, Cerebras, OpenAI, Anthropic, Cloudflare). Seleção por
+   número ou nome (números por extenso funcionam em modo voz).
+2. **Provedor novo (template)** — escolhe o template → pede a chave de API →
+   salva credencial (criptografada) → oferece teste de conexão.
+3. **Provedor personalizado** — nome → endpoint HTTPS → método de autenticação
+   (Bearer / API key em header dedicado / nenhuma) → chave. Tipo
+   openai-compatible; outros tipos e campos avançados ficam no painel visual.
+4. **Provedor configurado** — menu de ações:
+   - **Contas** (multi-conta estilo OpenCode): adicionar conta (rótulo
+     opcional/automático), tornar ativa, renomear, remover. A conta mais
+     recente torna-se ativa.
+   - **Testar conexão** (ação de rede explícita; envia só o prompt de teste).
+   - **Descobrir modelos** (consulta o models endpoint do provedor; cache local).
+   - Ativar/Desativar, prioridade (1-1000), modelo padrão, remover provedor.
+5. **Painel visual** — comando `painel` (ou o botão no gerenciador) abre
+   `ProvidersManagerActivity` para operações em lote (CSV, edição avançada).
+
+`cancelar`/`sair`/`x` sai do fluxo em qualquer ponto, sem aplicar alterações
+pendentes.
+
+## Fluxo /models
+
+Lista os modelos dos provedores conectados (descobertos em cache, limitado a
+10 por provedor/30 no total) e o modelo efetivo de cada um:
+
+- **Provedores de gateway** (ids em `OnlineMode.PROVIDERS`, exceto `auto`):
+  a seleção grava a preferência `eleonor.model.<id>`, enviada ao gateway como
+  override de modelo nas respostas online (validado no gateway; inválido cai no
+  default do registry).
+- **Provedores universais**: a seleção grava `defaultModel` na configuração do
+  provedor (usada em testes e descoberta). Para provedores cobertos pelo módulo
+  OTA assinado, o módulo tem precedência sobre o `defaultModel` local — nesses
+  casos a preferência de gateway é o seletor efetivo.
+- `dN` descobre modelos do item N (ação de rede explícita).
+
+## Modelo de segurança das credenciais
+
+- **Captura local**: a mensagem digitada na fase de chave é interceptada antes
+  do prompt, do histórico visível da conversa, do contexto de sessão, do
+  ResearchTrace e de qualquer envio a modelo/gateway. Nunca aparece em log.
+- **Exibição mascarada**: apenas `••••` + 4 últimos caracteres em qualquer
+  saída do fluxo ou do painel.
+- **Armazenamento**: AES-256-GCM com chave no Android Keystore
+  (`UniversalProviderManager`); credencial vinculada ao host do endpoint do
+  provedor (anti-exfiltração: rejeita redirecionamento de endpoint com
+  credencial existente).
+- **Voz**: segredos jamais são capturados por voz — transcrições durante a fase
+  de chave são recusadas e não registradas.
+- **Validações mantidas**: endpoints HTTPS públicos apenas (SSRF), tipos e
+  métodos de autenticação em whitelist, rótulos de conta únicos por provedor.
+
+### Limitações conhecidas (documentadas, não lançadas às cegas)
+
+- **OAuth**: nenhum template atual usa OAuth (todos API key/bearer). O método
+  existe no modelo de dados (`oauthToken`), mas não há fluxo browser/dispositivo
+  — seria código morto sem provedor real e teste físico. Evolução futura.
+- **Geração direta com chave do usuário**: as respostas online continuam via
+  gateway (chaves de servidor, owner-authenticated). Credenciais universais do
+  usuário alimentam teste/descoberta/seleção de modelo e a validação de
+  provedor; geração direta do aparelho contra o provedor é mudança estrutural
+  própria (fora do escopo deste fluxo).
+- **Rascunhos de instância**: se o app for morto pelo sistema entre a digitação
+  e o envio, o rascunho do campo de texto pode persistir no bundle de estado
+  da instância (comportamento padrão do Android). Orientação: digitar a chave
+  somente quando o fluxo pedir.
+
+## Migração de credenciais (v1 → v2)
+
+`CredentialsStore` v2 guarda lista de contas por provedor. Payload v1
+(credencial única) migra automaticamente para uma conta `padrão` ativa, e a
+gravação inclui a vista legada (`credentials` = contas ativas) para que versões
+antigas do app continuem funcionais em rollback. Sem ação do usuário.
+
+## Testes
+
+- `ProviderConnectFlowTest` — máquina de estados: máscara de segredo, recusa de
+  voz, transições, contas, modelos, personalizado, prioridade, remoção com
+  confirmação, cancelamento.
+- `UniversalProviderManagerTest` — migração v1→v2, round-trip v2, vista legada
+  apenas com contas ativas, compatibilidade `ProviderAccount`→`ProviderCredentials`.
+- Validação física (Android real): pendente — sem dispositivo no ambiente.
+
+## Publicação
+
+Mudança de core nativo (Java): exige release de core via pipeline oficial
+(`build-release` no Eleanor-ota) — não passa pelo gate modular de conteúdo.
+Versão: core 54 / 0.1.52-alpha.

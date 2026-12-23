@@ -49,6 +49,7 @@ final class ChatHome extends LinearLayout {
         LinearLayout row,response;
     }
     private Turn current;
+    private boolean systemFeed;
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private LayoutParams fill(){return new LayoutParams(-1,-2);}
     private LayoutParams flex(){return new LayoutParams(0,-2,1);}
@@ -121,7 +122,7 @@ final class ChatHome extends LinearLayout {
     }
     void ota(String text,boolean visible){notice.setText(text);notice.setVisibility(visible?VISIBLE:GONE);}
     private void empty(){
-        feed.removeAllViews();title.setText("Nova conversa");
+        feed.removeAllViews();systemFeed=false;title.setText("Nova conversa");
         LinearLayout welcome=box(false);welcome.setGravity(Gravity.CENTER_HORIZONTAL);pad(welcome,6,44);
         icon(welcome,"wave","Eleonor",mint,null);welcome.addView(label("Como posso ajudar?",23,ink));
         TextView intro=label("Escolha o motor abaixo ou use o microfone para conversar.",15,dim);
@@ -208,8 +209,22 @@ final class ChatHome extends LinearLayout {
         TextView t=action((selected?"✓    ":"○    ")+s,task);
         if(selected){t.setTextColor(mint);t.setBackground(shape(0xff243832,radius));}return t;
     }
+    /**
+     * Linha somente do assistente (fluxo /conect, /models): não cria turno,
+     * não entra no histórico da sessão e nunca exibe conteúdo do usuário.
+     */
+    void systemLine(String text){
+        if(text==null||text.isEmpty())return;
+        if(!systemFeed&&turns.isEmpty()){feed.removeAllViews();title.setText("Conexão de provedores");systemFeed=true;}
+        LinearLayout l=box(false);pad(l,14,10);
+        LinearLayout header=box(true);icon(header,"wave","",mint,null);
+        TextView brand=label("Eleonor",18,ink);brand.setTypeface(Typeface.DEFAULT_BOLD);header.addView(brand);l.addView(header);
+        TextView body=label(text,16,ink);pad(body,14,12);body.setBackground(shape(0xff243832,radius));
+        LayoutParams lp=new LayoutParams(-2,-2);lp.gravity=Gravity.START;lp.setMargins(dp(38),dp(8),0,dp(16));l.addView(body,lp);
+        feed.addView(l,fill());scroll.post(()->scroll.scrollTo(0,feed.getHeight()));
+    }
     void begin(String question){
-        if(turns.isEmpty()){feed.removeAllViews();title.setText(question.replace('\n',' '));}
+        if(turns.isEmpty()&&!systemFeed){feed.removeAllViews();title.setText(question.replace('\n',' '));}
         if(turns.size()>=20)feed.removeView(turns.remove(0).row);
         Turn t=new Turn();current=t;t.question=question;turns.add(t);
         t.row=box(false);feed.addView(t.row,fill());
