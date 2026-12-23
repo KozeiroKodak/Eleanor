@@ -818,6 +818,7 @@ final class ProviderConnectFlow {
                 List<ModelEntry> entries = modelEntries(snap);
                 if (i >= 1 && i <= entries.size()) {
                     ModelEntry me = entries.get(i - 1);
+                    providerId = me.providerId; // campo de estado (açãoDone/lastModelText dependem dele)
                     lastCommand = Command.DISCOVER_MODELS;
                     o.kind = Kind.EXECUTE;
                     o.command = Command.DISCOVER_MODELS;
@@ -836,6 +837,7 @@ final class ProviderConnectFlow {
                         + "' para descobrir, ou '0' para cancelar.");
                     return o;
                 }
+                providerId = me.providerId; // campo de estado (açãoDone/lastModelText dependem dele)
                 lastCommand = Command.SET_MODEL;
                 lastModel = me.model;
                 o.kind = Kind.EXECUTE;
