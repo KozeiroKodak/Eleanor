@@ -68,6 +68,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -190,6 +191,53 @@ public final class UniversalProviderManager {
         }
     }
 
+    /**
+     * Conta de credencial por provedor (estilo OpenCode: múltiplas contas,
+     * uma ativa). Persistida apenas dentro do bloco criptografado (Keystore).
+     */
+    public static final class ProviderAccount {
+        public String label;
+        public String apiKey;
+        public String oauthToken;
+        public boolean active;
+        public long createdAt;
+        public JSONObject metadata;
+
+        public ProviderAccount() {}
+
+        public ProviderAccount(@NonNull JSONObject o) throws JSONException {
+            label = o.optString("label", "padrão");
+            apiKey = o.optString("apiKey", null);
+            oauthToken = o.optString("oauthToken", null);
+            active = o.optBoolean("active", false);
+            createdAt = o.optLong("createdAt", 0);
+            metadata = o.optJSONObject("metadata");
+        }
+
+        @NonNull
+        public JSONObject toJson() throws JSONException {
+            JSONObject o = new JSONObject();
+            o.put("label", label != null ? label : "padrão");
+            if (apiKey != null) o.put("apiKey", apiKey);
+            if (oauthToken != null) o.put("oauthToken", oauthToken);
+            o.put("active", active);
+            o.put("createdAt", createdAt);
+            if (metadata != null) o.put("metadata", metadata);
+            return o;
+        }
+
+        /** Vista compatível (credencial única) a partir desta conta. */
+        @NonNull
+        public ProviderCredentials toCredentials(@NonNull String providerId) {
+            ProviderCredentials c = new ProviderCredentials();
+            c.providerId = providerId;
+            c.apiKey = apiKey;
+            c.oauthToken = oauthToken;
+            c.metadata = metadata;
+            return c;
+        }
+    }
+
     public static final class ProviderModel {
         public String id;
         public String name;
@@ -304,34 +352,79 @@ public final class UniversalProviderManager {
         }
     }
 
+    /**
+     * Armazenamento de credenciais v2: lista de contas por provedor.
+     * Migra payload v1 (credencial única) para uma conta "padrão" ativa e
+     * grava também a vista legada ("credentials" = contas ativas) para que
+     * versões antigas do app continuem funcionais em rollback.
+     */
     public static final class CredentialsStore {
         public int version;
-        public Map<String, ProviderCredentials> credentials = new HashMap<>();
+        public Map<String, List<ProviderAccount>> accounts = new LinkedHashMap<>();
         public long updatedAt;
+        /** true quando o payload lido era v1 e requer re-gravação migrada. */
+        public boolean migrated;
 
-        public CredentialsStore() {}
+        public CredentialsStore() { version = 2; }
 
         public CredentialsStore(@NonNull JSONObject o) throws JSONException {
-            version = o.getInt("version");
-            updatedAt = o.getLong("updatedAt");
-            JSONObject creds = o.getJSONObject("credentials");
-            Iterator<String> keys = creds.keys();
-            while (keys.hasNext()) {
-                String key = keys.next();
-                credentials.put(key, new ProviderCredentials(creds.getJSONObject(key)));
+            updatedAt = o.optLong("updatedAt", 0);
+            if (o.has("accounts")) {
+                version = o.optInt("version", 2);
+                JSONObject acc = o.getJSONObject("accounts");
+                Iterator<String> keys = acc.keys();
+                while (keys.hasNext()) {
+                    String key = keys.next();
+                    List<ProviderAccount> list = new ArrayList<>();
+                    JSONArray arr = acc.getJSONArray(key);
+                    for (int i = 0; i < arr.length(); i++) list.add(new ProviderAccount(arr.getJSONObject(i)));
+                    accounts.put(key, list);
+                }
+            } else if (o.has("credentials")) {
+                // v1 legado: uma credencial por provedor -> conta única "padrão" ativa
+                version = 2;
+                migrated = true;
+                JSONObject creds = o.getJSONObject("credentials");
+                Iterator<String> keys = creds.keys();
+                while (keys.hasNext()) {
+                    String key = keys.next();
+                    ProviderCredentials c = new ProviderCredentials(creds.getJSONObject(key));
+                    ProviderAccount account = new ProviderAccount();
+                    account.label = "padrão";
+                    account.apiKey = c.apiKey;
+                    account.oauthToken = c.oauthToken;
+                    account.active = true;
+                    account.createdAt = updatedAt;
+                    account.metadata = c.metadata;
+                    List<ProviderAccount> list = new ArrayList<>();
+                    list.add(account);
+                    accounts.put(key, list);
+                }
+            } else {
+                version = o.optInt("version", 2);
             }
         }
 
         @NonNull
         public JSONObject toJson() throws JSONException {
             JSONObject o = new JSONObject();
-            o.put("version", version);
+            o.put("version", 2);
             o.put("updatedAt", updatedAt);
-            JSONObject creds = new JSONObject();
-            for (Map.Entry<String, ProviderCredentials> e : credentials.entrySet()) {
-                creds.put(e.getKey(), e.getValue().toJson());
+            JSONObject acc = new JSONObject();
+            JSONObject legacy = new JSONObject();
+            for (Map.Entry<String, List<ProviderAccount>> entry : accounts.entrySet()) {
+                JSONArray arr = new JSONArray();
+                ProviderCredentials active = null;
+                for (ProviderAccount account : entry.getValue()) {
+                    arr.put(account.toJson());
+                    if (account.active) active = account.toCredentials(entry.getKey());
+                }
+                acc.put(entry.getKey(), arr);
+                if (active != null) legacy.put(entry.getKey(), active.toJson());
             }
-            o.put("credentials", creds);
+            o.put("accounts", acc);
+            // Vista legada (apenas contas ativas): compatibilidade de rollback.
+            o.put("credentials", legacy);
             return o;
         }
     }
@@ -585,6 +678,7 @@ public final class UniversalProviderManager {
             try {
                 String decrypted = decrypt(encrypted);
                 credentials = new CredentialsStore(new JSONObject(decrypted));
+                if (credentials.migrated) saveCredentials(); // persiste v2 + vista legada
             } catch (Exception e) {
                 Log.w(TAG, "Failed to load credentials", e);
                 credentials = new CredentialsStore();
@@ -682,7 +776,7 @@ public final class UniversalProviderManager {
         boolean found = false;
         for (int i = 0; i < registry.providers.size(); i++) {
             if (registry.providers.get(i).id.equals(config.id)) {
-                if (credentials.credentials.containsKey(config.id) && !sameEndpointHost(registry.providers.get(i).endpoint, config.endpoint)) return false;
+                if (credentials.accounts.containsKey(config.id) && !sameEndpointHost(registry.providers.get(i).endpoint, config.endpoint)) return false;
                 registry.providers.set(i, config);
                 found = true;
                 break;
@@ -703,8 +797,8 @@ public final class UniversalProviderManager {
             registry.version++;
             registry.updatedAt = System.currentTimeMillis();
             saveRegistry();
-            // Also remove credentials
-            credentials.credentials.remove(id);
+            // Also remove credentials (all accounts)
+            credentials.accounts.remove(id);
             saveCredentials();
         }
         return removed;
@@ -732,39 +826,217 @@ public final class UniversalProviderManager {
         return true;
     }
 
-    /** Stores credentials for a provider (encrypted) */
+    /**
+     * Stores credentials for a provider (encrypted). Caminho legável: atualiza
+     * a conta ativa ou cria a conta "padrão" (compatibilidade com o painel).
+     */
     public synchronized void setCredentials(@NonNull ProviderCredentials creds) {
         ProviderConfig provider = findProvider(creds.providerId);
-        if (provider != null) {
-            try {
-                JSONObject metadata = creds.metadata != null ? creds.metadata : new JSONObject();
-                if (metadata.has("endpoint") && !sameEndpointHost(metadata.getString("endpoint"), provider.endpoint)) {
-                    throw new IllegalArgumentException("Credential endpoint mismatch");
-                }
-                if (!metadata.has("endpoint")) metadata.put("endpoint", provider.endpoint);
-                creds.metadata = metadata;
-            } catch (Exception e) {
-                throw new IllegalArgumentException("Invalid credential endpoint", e);
-            }
+        bindCredentialEndpoint(creds, provider);
+        List<ProviderAccount> list = credentials.accounts.get(creds.providerId);
+        if (list == null) {
+            list = new ArrayList<>();
+            credentials.accounts.put(creds.providerId, list);
         }
-        credentials.credentials.put(creds.providerId, creds);
+        ProviderAccount active = null;
+        for (ProviderAccount account : list) {
+            if (account.active) { active = account; break; }
+        }
+        if (active == null) {
+            active = new ProviderAccount();
+            active.label = "padrão";
+            active.active = true;
+            list.add(active);
+        }
+        active.apiKey = creds.apiKey;
+        active.oauthToken = creds.oauthToken;
+        active.metadata = creds.metadata;
+        if (active.createdAt == 0) active.createdAt = System.currentTimeMillis();
+        ensureSingleActive(list);
         credentials.version++;
         credentials.updatedAt = System.currentTimeMillis();
         saveCredentials();
     }
 
-    /** Gets credentials for a provider */
+    /** Vincula a credencial ao host do endpoint do provedor (anti-exfiltração). */
+    private void bindCredentialEndpoint(@NonNull ProviderCredentials creds, @Nullable ProviderConfig provider) {
+        if (provider == null) return;
+        try {
+            JSONObject metadata = creds.metadata != null ? creds.metadata : new JSONObject();
+            if (metadata.has("endpoint") && !sameEndpointHost(metadata.getString("endpoint"), provider.endpoint)) {
+                throw new IllegalArgumentException("Credential endpoint mismatch");
+            }
+            if (!metadata.has("endpoint")) metadata.put("endpoint", provider.endpoint);
+            creds.metadata = metadata;
+        } catch (Exception e) {
+            throw new IllegalArgumentException("Invalid credential endpoint", e);
+        }
+    }
+
+    /** Gets the ACTIVE account credentials for a provider (null when none). */
     @Nullable
     public ProviderCredentials getCredentials(@NonNull String providerId) {
-        return credentials.credentials.get(providerId);
+        ProviderAccount active = getActiveAccount(providerId);
+        return active != null ? active.toCredentials(providerId) : null;
     }
 
-    /** Removes credentials for a provider */
+    /** Removes ALL credentials (accounts) for a provider */
     public synchronized void removeCredentials(@NonNull String providerId) {
-        credentials.credentials.remove(providerId);
+        if (credentials.accounts.remove(providerId) != null) {
+            credentials.version++;
+            credentials.updatedAt = System.currentTimeMillis();
+            saveCredentials();
+        }
+    }
+
+    // ==================== MULTI-ACCOUNT (estilo OpenCode) ====================
+
+    /** Lists accounts for a provider (active first, then creation order). */
+    @NonNull
+    public List<ProviderAccount> getAccounts(@NonNull String providerId) {
+        List<ProviderAccount> result = new ArrayList<>();
+        List<ProviderAccount> stored = credentials.accounts.get(providerId);
+        if (stored == null) return result;
+        for (ProviderAccount account : stored) {
+            if (account.active) result.add(account);
+        }
+        for (ProviderAccount account : stored) {
+            if (!account.active) result.add(account);
+        }
+        return result;
+    }
+
+    /** Returns the active account (first stored account as fallback). */
+    @Nullable
+    public ProviderAccount getActiveAccount(@NonNull String providerId) {
+        List<ProviderAccount> stored = credentials.accounts.get(providerId);
+        if (stored == null || stored.isEmpty()) return null;
+        for (ProviderAccount account : stored) {
+            if (account.active) return account;
+        }
+        return stored.get(0);
+    }
+
+    /**
+     * Adds a new account and makes it active (OpenCode: newest account becomes
+     * active). Duplicate labels are suffixed automatically.
+     */
+    public synchronized boolean addAccount(@NonNull String providerId, @NonNull ProviderCredentials creds, @Nullable String label) {
+        ProviderConfig provider = findProvider(providerId);
+        if (provider == null) return false;
+        if (creds.apiKey == null && creds.oauthToken == null) return false;
+        bindCredentialEndpoint(creds, provider);
+        List<ProviderAccount> list = credentials.accounts.get(providerId);
+        if (list == null) {
+            list = new ArrayList<>();
+            credentials.accounts.put(providerId, list);
+        }
+        for (ProviderAccount account : list) account.active = false;
+        ProviderAccount account = new ProviderAccount();
+        account.label = uniqueLabel(list, label);
+        account.apiKey = creds.apiKey;
+        account.oauthToken = creds.oauthToken;
+        account.metadata = creds.metadata;
+        account.active = true;
+        account.createdAt = System.currentTimeMillis();
+        list.add(account);
         credentials.version++;
         credentials.updatedAt = System.currentTimeMillis();
         saveCredentials();
+        return true;
+    }
+
+    private String uniqueLabel(@NonNull List<ProviderAccount> list, @Nullable String label) {
+        String base = label != null && !label.trim().isEmpty() ? label.trim() : "conta";
+        if (base.length() > 40) base = base.substring(0, 40);
+        String candidate = base;
+        int suffix = 2;
+        while (hasLabel(list, candidate)) {
+            candidate = suffix <= 100 ? base + " (" + suffix + ")" : base + " (" + System.currentTimeMillis() + ")";
+            suffix++;
+            if (suffix > 101) break;
+        }
+        return candidate;
+    }
+
+    private boolean hasLabel(@NonNull List<ProviderAccount> list, @NonNull String label) {
+        for (ProviderAccount account : list) {
+            if (account.label != null && account.label.equals(label)) return true;
+        }
+        return false;
+    }
+
+    /** Activates one account by label (deactivates the others). */
+    public synchronized boolean setActiveAccount(@NonNull String providerId, @NonNull String label) {
+        List<ProviderAccount> list = credentials.accounts.get(providerId);
+        if (list == null) return false;
+        boolean found = false;
+        for (ProviderAccount account : list) {
+            if (account.label != null && account.label.equals(label)) {
+                account.active = true;
+                found = true;
+            } else {
+                account.active = false;
+            }
+        }
+        if (!found) return false;
+        credentials.version++;
+        credentials.updatedAt = System.currentTimeMillis();
+        saveCredentials();
+        return true;
+    }
+
+    /** Renames an account label (rejects duplicates and invalid labels). */
+    public synchronized boolean renameAccount(@NonNull String providerId, @NonNull String oldLabel, @NonNull String newLabel) {
+        List<ProviderAccount> list = credentials.accounts.get(providerId);
+        if (list == null || newLabel == null) return false;
+        String trimmed = newLabel.trim();
+        if (trimmed.isEmpty() || trimmed.length() > 40) return false;
+        for (ProviderAccount account : list) {
+            if (account.label != null && account.label.equals(trimmed) && !account.label.equals(oldLabel)) return false;
+        }
+        boolean found = false;
+        for (ProviderAccount account : list) {
+            if (account.label != null && account.label.equals(oldLabel)) {
+                account.label = trimmed;
+                found = true;
+                break;
+            }
+        }
+        if (!found) return false;
+        credentials.version++;
+        credentials.updatedAt = System.currentTimeMillis();
+        saveCredentials();
+        return true;
+    }
+
+    /** Removes one account; removes the provider entry when it was the last. */
+    public synchronized boolean removeAccount(@NonNull String providerId, @NonNull String label) {
+        List<ProviderAccount> list = credentials.accounts.get(providerId);
+        if (list == null) return false;
+        boolean removed = false;
+        for (Iterator<ProviderAccount> it = list.iterator(); it.hasNext(); ) {
+            ProviderAccount account = it.next();
+            if (account.label != null && account.label.equals(label)) {
+                it.remove();
+                removed = true;
+            }
+        }
+        if (!removed) return false;
+        if (list.isEmpty()) credentials.accounts.remove(providerId);
+        else ensureSingleActive(list);
+        credentials.version++;
+        credentials.updatedAt = System.currentTimeMillis();
+        saveCredentials();
+        return true;
+    }
+
+    private void ensureSingleActive(@NonNull List<ProviderAccount> list) {
+        boolean any = false;
+        for (ProviderAccount account : list) {
+            if (account.active) { any = true; break; }
+        }
+        if (!any && !list.isEmpty()) list.get(0).active = true;
     }
 
     static boolean isPublicEndpoint(@Nullable String endpoint) {
@@ -1264,7 +1536,7 @@ public final class UniversalProviderManager {
                 if (existing.id.equals(otaProvider.id)) {
                     // Preserve local credentials and enabled state; never redirect them to another domain
                     otaProvider.enabled = existing.enabled;
-                    if (credentials.credentials.containsKey(existing.id) && !sameEndpointHost(existing.endpoint, otaProvider.endpoint)) {
+                    if (credentials.accounts.containsKey(existing.id) && !sameEndpointHost(existing.endpoint, otaProvider.endpoint)) {
                         exists = true;
                         break;
                     }

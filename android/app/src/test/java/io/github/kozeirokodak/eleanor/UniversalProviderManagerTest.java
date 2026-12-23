@@ -153,6 +153,84 @@ public class UniversalProviderManagerTest {
         assertEquals(expectedHeader, "name,endpoint,method,auth,auth_header,model,format,response_path");
     }
 
+    // ==================== Credenciais multi-conta (v2) — migração e serialização ====================
+    // Dados fictícios; nenhum segredo real em teste/repositório.
+
+    @Test
+    public void testCredentialsStoreV1Migration() throws Exception {
+        String v1 = "{\"version\":1,\"updatedAt\":123,\"credentials\":{"
+            + "\"groq\":{\"providerId\":\"groq\",\"apiKey\":\"fake-key-1\",\"metadata\":{\"endpoint\":\"https://api.groq.com/x\"}}}}";
+        UniversalProviderManager.CredentialsStore store =
+            new UniversalProviderManager.CredentialsStore(new org.json.JSONObject(v1));
+        assertTrue("payload v1 deve sinalizar migração", store.migrated);
+        java.util.List<UniversalProviderManager.ProviderAccount> accounts = store.accounts.get("groq");
+        assertNotNull(accounts);
+        assertEquals(1, accounts.size());
+        assertEquals("padrão", accounts.get(0).label);
+        assertTrue(accounts.get(0).active);
+        assertEquals("fake-key-1", accounts.get(0).apiKey);
+        assertNotNull(accounts.get(0).metadata);
+        assertEquals("https://api.groq.com/x", accounts.get(0).metadata.getString("endpoint"));
+
+        org.json.JSONObject out = store.toJson();
+        assertEquals(2, out.getInt("version"));
+        assertTrue(out.has("accounts"));
+        assertEquals(1, out.getJSONObject("accounts").getJSONArray("groq").length());
+        // Vista legada presente para rollback (apenas contas ativas)
+        assertEquals("fake-key-1", out.getJSONObject("credentials").getJSONObject("groq").getString("apiKey"));
+    }
+
+    @Test
+    public void testCredentialsStoreV2RoundTrip() throws Exception {
+        String v2 = "{\"version\":2,\"updatedAt\":456,\"accounts\":{\"groq\":["
+            + "{\"label\":\"padrão\",\"apiKey\":\"fake-key-1\",\"active\":true,\"createdAt\":1,\"metadata\":{\"endpoint\":\"https://api.groq.com\"}},"
+            + "{\"label\":\"trabalho\",\"apiKey\":\"fake-key-2\",\"active\":false,\"createdAt\":2}]}}";
+        UniversalProviderManager.CredentialsStore store =
+            new UniversalProviderManager.CredentialsStore(new org.json.JSONObject(v2));
+        assertFalse(store.migrated);
+        java.util.List<UniversalProviderManager.ProviderAccount> accounts = store.accounts.get("groq");
+        assertEquals(2, accounts.size());
+        assertEquals("padrão", accounts.get(0).label);
+        assertEquals("trabalho", accounts.get(1).label);
+        assertFalse(accounts.get(1).active);
+
+        org.json.JSONObject out = store.toJson();
+        org.json.JSONArray arr = out.getJSONObject("accounts").getJSONArray("groq");
+        assertEquals(2, arr.length());
+        assertEquals("trabalho", arr.getJSONObject(1).getString("label"));
+        // Vista legada contém SOMENTE a conta ativa
+        org.json.JSONObject legacy = out.getJSONObject("credentials");
+        assertEquals(1, legacy.length());
+        assertEquals("fake-key-1", legacy.getJSONObject("groq").getString("apiKey"));
+    }
+
+    @Test
+    public void testProviderAccountToCredentialsCompat() throws Exception {
+        UniversalProviderManager.ProviderAccount account = new UniversalProviderManager.ProviderAccount();
+        account.label = "conta 1";
+        account.apiKey = "fake-key-9";
+        account.active = true;
+        UniversalProviderManager.ProviderCredentials creds = account.toCredentials("groq");
+        assertEquals("groq", creds.providerId);
+        assertEquals("fake-key-9", creds.apiKey);
+        assertNull(creds.oauthToken);
+
+        UniversalProviderManager.ProviderAccount parsed =
+            new UniversalProviderManager.ProviderAccount(account.toJson());
+        assertEquals("conta 1", parsed.label);
+        assertEquals("fake-key-9", parsed.apiKey);
+        assertTrue(parsed.active);
+    }
+
+    @Test
+    public void testEmptyStoreSerialization() throws Exception {
+        UniversalProviderManager.CredentialsStore store = new UniversalProviderManager.CredentialsStore();
+        org.json.JSONObject out = store.toJson();
+        assertEquals(2, out.getInt("version"));
+        assertEquals(0, out.getJSONObject("accounts").length());
+        assertEquals(0, out.getJSONObject("credentials").length());
+    }
+
     // Helper method to access private validation (via reflection or package-private)
     private boolean validateProviderConfig(UniversalProviderManager.ProviderConfig config) {
         if (config.id == null || config.id.isEmpty()) return false;
