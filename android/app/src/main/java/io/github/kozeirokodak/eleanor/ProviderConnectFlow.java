@@ -277,14 +277,17 @@ final class ProviderConnectFlow {
                 if (phase == Phase.MODELS) o.text = speakable(prefix + ".\n\n" + modelsMenu(snap));
                 else o.text = speakable(prefix + ".\n\n" + currentMenu(snap));
                 break;
-            case REMOVE_PROVIDER:
+            case REMOVE_PROVIDER: {
+                String removed = providerName != null ? providerName : providerId; // capturar antes do reset
                 reset();
-                o.text = speakable("Provedor " + (providerName != null ? providerName : providerId) + " removido (credenciais incluídas).");
+                o.text = speakable("Provedor " + removed + " removido (credenciais incluídas).");
                 break;
+            }
             case SET_MODEL:
                 if (phase == Phase.MODELS) {
+                    String modelText = lastModelText(snap); // capturar antes do reset
                     reset();
-                    o.text = speakable("Modelo definido: " + lastModelText(snap) + ".");
+                    o.text = speakable("Modelo definido: " + modelText + ".");
                 } else {
                     o.text = speakable("Modelo padrão atualizado.\n\n" + currentMenu(snap));
                 }
@@ -477,6 +480,7 @@ final class ProviderConnectFlow {
             case ADD_ACCOUNT:
                 o.command = Command.ADD_ACCOUNT;
                 o.label = pendingLabel;
+                o.providerId = providerId;
                 break;
             case ADD_CUSTOM:
                 o.command = Command.CONNECT_CUSTOM;
@@ -1109,7 +1113,7 @@ final class ProviderConnectFlow {
     static Integer number(String s) {
         if (s == null) return null;
         String t = s.trim();
-        if (t.matches("\\d{1,3}")) {
+        if (t.matches("\\d{1,4}")) {
             try { return Integer.parseInt(t); } catch (NumberFormatException e) { return null; }
         }
         String lower = t.toLowerCase(Locale.ROOT);

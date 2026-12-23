@@ -178,13 +178,16 @@ public class ProviderConnectFlowTest {
         assertTrue(add.text.contains("Rótulo"));
         ProviderConnectFlow.Outcome label = flow.input("trabalho", snap, false);
         assertTrue(flow.awaitingSecret());
-        assertEquals(ProviderConnectFlow.Command.ADD_ACCOUNT, label.command);
-        assertEquals("trabalho", label.label);
-        assertEquals("groq", label.providerId);
+        // O comando ADD_ACCOUNT (com rótulo e provedor) sai na captura da chave:
+        ProviderConnectFlow.Outcome secret = flow.input("chave-falsa-1234567890-abcd", snap, false);
+        assertEquals(ProviderConnectFlow.Kind.EXECUTE, secret.kind);
+        assertEquals(ProviderConnectFlow.Command.ADD_ACCOUNT, secret.command);
+        assertEquals("trabalho", secret.label);
+        assertEquals("groq", secret.providerId);
         ProviderConnectFlow.Outcome saved = flow.credentialSaved(
             true, "Conta 'trabalho' salva — chave ••••wxyz (criptografada).", snap);
         assertTrue(saved.text.contains("trabalho"));
-        assertFalse(saved.text.contains("wxyz-bruto"));
+        assertFalse(saved.text.contains("chave-falsa"));
     }
 
     @Test
