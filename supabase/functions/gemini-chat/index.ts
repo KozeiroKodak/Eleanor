@@ -73,7 +73,7 @@ Deno.serve(async(req:Request)=>{
     const env=(name:string)=>Deno.env.get(name);
     if(body.mode==="online"){
       const language=responseLanguage(body.language);
-      if(Object.keys(body).some(k=>!["mode","query","language","provider"].includes(k))||typeof body.query!=="string"||!publicQuery(body.query)||!generalQuery(body.query)||language===null||!ONLINE_PROVIDERS.includes(body.provider))return error(400,"INVALID_REQUEST");
+      if(Object.keys(body).some(k=>!["mode","query","language","provider","model"].includes(k))||typeof body.query!=="string"||!publicQuery(body.query)||!generalQuery(body.query)||language===null||!ONLINE_PROVIDERS.includes(body.provider)||("model" in body&&(typeof body.model!=="string"||!/^[A-Za-z0-9][A-Za-z0-9_./:-]{0,100}$/.test(body.model))))return error(400,"INVALID_REQUEST");
       const gemini=async(prompt:string,time:number)=>{
         if(!key)return null;
         const r=await router.route("synthesize",candidates("synthesize",false,preferred),async(model,timeout)=>{
@@ -84,7 +84,7 @@ Deno.serve(async(req:Request)=>{
         return "value" in r?{model:r.model,text:r.value}:null;
       };
       let invalid=false,failure:OnlineFailure|undefined;
-      const result=await onlineAnswer(body.query,language,body.provider,gemini,boundedJson,env,fetch,Date.now,()=>{invalid=true;},f=>{failure=f;});
+      const result=await onlineAnswer(body.query,language,body.provider,gemini,boundedJson,env,fetch,Date.now,()=>{invalid=true;},f=>{failure=f;},typeof body.model==="string"?body.model:undefined);
       if(result)return output(200,result);
       if(failure)return reply(failure.status,{error:failure.code,provider:failure.provider,...(failure.model?{model:failure.model}:{})});
       return invalid?error(422,"INVALID_PROVIDER_RESPONSE"):error(503,"ONLINE_UNAVAILABLE");
