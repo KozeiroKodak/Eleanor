@@ -139,6 +139,8 @@ public final class MainActivity extends Activity {
     private static final ScheduledExecutorService MONITOR=Executors.newSingleThreadScheduledExecutor();
     private ScheduledFuture<?> monitor;
     private final Runnable idleRelease=()->{if(!inference)releaseLater();};
+    private volatile long lastInferAt;
+    private static final long CONVERSATION_KEEP_MS=90_000L;
     private volatile boolean foreground;
     private boolean autoOtaInFlight;
     private long otaBackoffMs=0;
@@ -395,7 +397,12 @@ public final class MainActivity extends Activity {
         handler.removeCallbacks(idleRelease);
         if(!foreground)return;
         if(robotOn&&keepFor(0))return;
-        handler.postDelayed(idleRelease,robotOn?1000:selected.qwen()?config().runtime.qwenCacheMs:config().runtime.gemmaCacheMs);
+        long base=robotOn?1000:selected.qwen()?config().runtime.qwenCacheMs:config().runtime.gemmaCacheMs;
+        // Kaizen latency: keep the model resident while the conversation is active (avoids cold reloads).
+        // The low-memory/thermal sampler still evicts the model under pressure.
+        long since=lastInferAt>0?android.os.SystemClock.elapsedRealtime()-lastInferAt:Long.MAX_VALUE;
+        if(since<CONVERSATION_KEEP_MS)base=Math.max(base,CONVERSATION_KEEP_MS-since);
+        handler.postDelayed(idleRelease,base);
     }
     private String installedVersion(){try{return getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(Exception e){return "?";}}
     private java.util.Map<String,Object> systemModules(){
@@ -589,11 +596,23 @@ public final class MainActivity extends Activity {
         if(busy)return;
         final int turn=robotGeneration;
         if(msg.isEmpty()||msg.getBytes(StandardCharsets.UTF_8).length>4096){result.setText("Digite uma mensagem de até 4096 bytes.");if(spoken)robotStatus.setText("Mensagem inválida");return;}
+        // Kaizen: deterministic local commands — no neural call and no gateway round-trip.
+        final String command=msg.trim().toLowerCase(java.util.Locale.ROOT);
+        if(command.equals("/connect")||command.equals("/conect")||command.equals("/models")){
+            researchTrace.record(ResearchTrace.Status.LOCAL);
+            String note=command.equals("/models")?"Comando local /models — abrindo o painel de provedores e modelos.":"Comando local "+command+" — abrindo o painel de provedores.";
+            result.setText(note);
+            if(spoken&&robotOn){robotAnswer.setText(note);if(voice!=null)voice.speak(note);}
+            try{startActivity(new android.content.Intent(this,ProvidersManagerActivity.class));}
+            catch(Exception e){result.setText(note+" Painel indisponível: "+e.getMessage());}
+            return;
+        }
         final ModuleConfig cfg=config();
         if(!spoken&&!remoteAlreadyTried)chat.begin(msg);
         final String responseLanguage=turnLanguage;
         final String languagePrompt=LanguagePolicy.instruction(cfg.prompt,responseLanguage);
         final long routedStart=android.os.SystemClock.elapsedRealtime();
+        lastInferAt=routedStart;
         final boolean direct=SearchPolicy.directGemini(msg);
         final String original=direct?SearchPolicy.geminiQuestion(msg):CognitiveTurn.clean(msg).isEmpty()?msg:CognitiveTurn.clean(msg);
         if(spoken&&robotOn&&!direct&&(LanguagePolicy.portuguese(responseLanguage)||"en".equals(LanguagePolicy.base(responseLanguage)))&&TranscriptContext.hearingCheck(original)){

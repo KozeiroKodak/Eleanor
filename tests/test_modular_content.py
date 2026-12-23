@@ -77,10 +77,19 @@ class ContentTests(unittest.TestCase):
         with self.assertRaises(ValueError):m["upgrade"](self.data,d)
 
     def test_speech_lab_ui_requires_core_31(self):
-        d=copy.deepcopy(self.data);d["min_core"]=30
+        # Legacy fixtures predate the providers module (introduced at revision 28); drop it so
+        # this test keeps exercising UI/core gating independently of the providers min-core gate.
+        d=copy.deepcopy(self.data);d["min_core"]=30;d["modules"].pop("providers",None)
         with self.assertRaises(ValueError):m["validate"](d)
-        old=copy.deepcopy(self.data);old["modules"]["ui"]["version"]=4;old["modules"]["ui"]["order"]["settings"].remove("speech_lab");old["modules"]["ui"]["order"]["settings"].remove("learnings");old["modules"]["ui"]["labels"].pop("learnings",None);old["min_core"]=30;old["modules"]["ui"].pop("groups");old["modules"]["ui"].pop("theme")
+        old=copy.deepcopy(self.data);old["modules"]["ui"]["version"]=4;old["modules"]["ui"]["order"]["settings"].remove("speech_lab");old["modules"]["ui"]["order"]["settings"].remove("learnings");old["modules"]["ui"]["labels"].pop("learnings",None);old["min_core"]=30;old["modules"]["ui"].pop("groups");old["modules"]["ui"].pop("theme");old["modules"].pop("providers",None)
         m["validate"](old)
+
+    def test_providers_module_requires_core_37_after_intro(self):
+        d=copy.deepcopy(self.data);d["min_core"]=36
+        try:
+            m["validate"](d);self.fail("expected ValueError for providers below core 37")
+        except ValueError as e:
+            self.assertIn("providers module needs core 37",str(e))
 
     def test_runtime_safety(self):
         for k,value in (("threads_max",7),("context_max",1536),("qwen_cache_ms",16000),("batch_max",100)):

@@ -6,6 +6,9 @@ def require(ok,msg):
 def keys(x,*k): require(type(x) is dict and set(x)==set(k),"invalid keys: "+str(k))
 def integer(x,k,lo,hi): require(type(x[k]) is int and lo<=x[k]<=hi,"invalid "+k)
 def number(x,k,lo,hi): require(type(x[k]) in (float,int) and math.isfinite(x[k]) and lo<=x[k]<=hi,"invalid "+k)
+def flag(x,k):
+    v=x[k]
+    require(type(v) is bool or (type(v) is int and v in (0,1)),"invalid flag "+k)
 def string(x,k,lo,hi): require(type(x[k]) is str and lo<=len(x[k].encode())<=hi and "\0" not in x[k],"invalid "+k)
 def normalize(s): return " ".join("".join(c for c in unicodedata.normalize("NFD",s) if not unicodedata.category(c).startswith("M")).lower().split())
 def canonical_value(value):
@@ -163,7 +166,7 @@ def validate_providers(p,min_core, strict=True, revision=None):
         string(prov,"endpoint",1,512);require(prov["endpoint"].startswith("https://"),"endpoint must be HTTPS")
         require(prov["authType"] in ("bearer","api-key","oauth","none"),"invalid authType")
         string(prov,"authHeader",1,80)
-        integer(prov,"enabled",0,1);integer(prov,"priority",1,1000)
+        flag(prov,"enabled");integer(prov,"priority",1,1000)
         if "modelsEndpoint" in prov:
             string(prov,"modelsEndpoint",1,512);require(prov["modelsEndpoint"].startswith("https://"),"modelsEndpoint must be HTTPS")
         if "defaultModel" in prov:
@@ -174,14 +177,14 @@ def validate_providers(p,min_core, strict=True, revision=None):
     d=p["discovery"];required_discovery=["enabled","intervalHours","timeoutSeconds","cacheTtlHours"]
     for k in required_discovery:
         if k not in d: raise ValueError("discovery missing key: "+k)
-    integer(d,"enabled",0,1);integer(d,"intervalHours",1,168);integer(d,"timeoutSeconds",5,60);integer(d,"cacheTtlHours",1,720)
+    flag(d,"enabled");integer(d,"intervalHours",1,168);integer(d,"timeoutSeconds",5,60);integer(d,"cacheTtlHours",1,720)
     r=p["routing"];required_routing=["fallbackOrder","autoSelect","preferFree","maxRetries","timeoutSeconds"]
     for k in required_routing:
         if k not in r: raise ValueError("routing missing key: "+k)
     require(type(r["fallbackOrder"]) is list,"fallbackOrder must be list")
     for pid in r["fallbackOrder"]:
         require(type(pid) is str and 1 <= len(pid.encode()) <= 40 and "\0" not in pid and re.fullmatch("[a-z][a-z0-9-]{0,39}", pid), "invalid fallback provider id")
-    integer(r,"autoSelect",0,1);integer(r,"preferFree",0,1);integer(r,"maxRetries",0,10);integer(r,"timeoutSeconds",5,300)
+    flag(r,"autoSelect");flag(r,"preferFree");integer(r,"maxRetries",0,10);integer(r,"timeoutSeconds",5,300)
 
 def validate(d, strict=True):
     require(type(d) is dict and d.get("schema") in (1,2),"invalid schema")
