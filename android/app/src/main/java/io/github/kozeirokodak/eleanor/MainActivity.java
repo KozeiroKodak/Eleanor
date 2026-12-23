@@ -662,7 +662,7 @@ public final class MainActivity extends Activity {
                     }
                 }catch(Exception e){ok=false;detail="erro interno ("+e.getClass().getSimpleName()+")";}
                 o.secret=null;
-                emitFlow(flow().credentialSaved(ok,detail,providerSnapshot()),false);
+                emitFlow(flow().credentialSaved(ok,detail,providerSnapshot()).text,false);
                 break;
             }
             case CONNECT_CUSTOM:{
@@ -695,7 +695,7 @@ public final class MainActivity extends Activity {
                     }
                 }catch(Exception e){ok=false;detail="erro interno ("+e.getClass().getSimpleName()+")";}
                 o.secret=null;
-                emitFlow(flow().credentialSaved(ok,detail,providerSnapshot()),false);
+                emitFlow(flow().credentialSaved(ok,detail,providerSnapshot()).text,false);
                 break;
             }
             case ADD_ACCOUNT:{
@@ -708,7 +708,7 @@ public final class MainActivity extends Activity {
                     detail=ok?("Conta '"+o.label+"' salva — chave "+ProviderConnectFlow.mask(o.secret)+" (criptografada)."):"falha ao salvar a conta";
                 }catch(Exception e){ok=false;detail="erro interno ("+e.getClass().getSimpleName()+")";}
                 o.secret=null;
-                emitFlow(flow().credentialSaved(ok,detail,providerSnapshot()),false);
+                emitFlow(flow().credentialSaved(ok,detail,providerSnapshot()).text,false);
                 break;
             }
             case TEST_PROVIDER:{
@@ -726,7 +726,7 @@ public final class MainActivity extends Activity {
                         }
                     }catch(Exception e){detail="erro ("+e.getClass().getSimpleName()+")";}
                     final boolean fok=ok;final String fd=detail;
-                    runOnUiThread(()->{if(destroyed)return;emitFlow(flow().actionDone(fok,fd,providerSnapshot()),false);});
+                    runOnUiThread(()->{if(destroyed)return;emitFlow(flow().actionDone(fok,fd,providerSnapshot()).text,false);});
                 });
                 break;
             }
@@ -745,7 +745,7 @@ public final class MainActivity extends Activity {
                         }
                     }catch(Exception e){detail="erro ("+e.getClass().getSimpleName()+")";}
                     final boolean fok=ok;final String fd=detail;
-                    runOnUiThread(()->{if(destroyed)return;emitFlow(flow().actionDone(fok,fd,providerSnapshot()),false);});
+                    runOnUiThread(()->{if(destroyed)return;emitFlow(flow().actionDone(fok,fd,providerSnapshot()).text,false);});
                 });
                 break;
             }
@@ -765,7 +765,7 @@ public final class MainActivity extends Activity {
                         detail=ok?("modelo padrão "+o.model+" definido para "+pc.name):"falha ao definir o modelo";
                     }
                 }catch(Exception e){detail="erro ("+e.getClass().getSimpleName()+")";}
-                emitFlow(flow().actionDone(ok,detail,providerSnapshot()),false);
+                emitFlow(flow().actionDone(ok,detail,providerSnapshot()).text,false);
                 break;
             }
             case TOGGLE_PROVIDER:{
@@ -780,7 +780,7 @@ public final class MainActivity extends Activity {
                         detail=ok?(was?"provedor desativado":"provedor ativado"):"falha ao alternar estado";
                     }
                 }catch(Exception e){detail="erro ("+e.getClass().getSimpleName()+")";}
-                emitFlow(flow().actionDone(ok,detail,providerSnapshot()),false);
+                emitFlow(flow().actionDone(ok,detail,providerSnapshot()).text,false);
                 break;
             }
             case SET_PRIORITY:{
@@ -790,7 +790,7 @@ public final class MainActivity extends Activity {
                     ok=mgr.setProviderPriority(o.providerId,o.priority);
                     detail=ok?("prioridade "+o.priority+" definida"):"falha ao definir prioridade";
                 }catch(Exception e){detail="erro ("+e.getClass().getSimpleName()+")";}
-                emitFlow(flow().actionDone(ok,detail,providerSnapshot()),false);
+                emitFlow(flow().actionDone(ok,detail,providerSnapshot()).text,false);
                 break;
             }
             case REMOVE_PROVIDER:{
@@ -800,7 +800,7 @@ public final class MainActivity extends Activity {
                     ok=mgr.removeProvider(o.providerId);
                     detail=ok?"provedor removido":"falha ao remover";
                 }catch(Exception e){detail="erro ("+e.getClass().getSimpleName()+")";}
-                emitFlow(flow().actionDone(ok,detail,providerSnapshot()),false);
+                emitFlow(flow().actionDone(ok,detail,providerSnapshot()).text,false);
                 break;
             }
             case ACTIVATE_ACCOUNT:{
@@ -810,7 +810,7 @@ public final class MainActivity extends Activity {
                     ok=mgr.setActiveAccount(o.providerId,o.label);
                     detail=ok?("conta '"+o.label+"' ativada"):"falha ao ativar a conta";
                 }catch(Exception e){detail="erro ("+e.getClass().getSimpleName()+")";}
-                emitFlow(flow().actionDone(ok,detail,providerSnapshot()),false);
+                emitFlow(flow().actionDone(ok,detail,providerSnapshot()).text,false);
                 break;
             }
             case RENAME_ACCOUNT:{
@@ -820,7 +820,7 @@ public final class MainActivity extends Activity {
                     ok=mgr.renameAccount(o.providerId,o.label,o.newLabel);
                     detail=ok?("conta renomeada para '"+o.newLabel+"'"):"falha ao renomear (rótulo inválido ou duplicado)";
                 }catch(Exception e){detail="erro ("+e.getClass().getSimpleName()+")";}
-                emitFlow(flow().actionDone(ok,detail,providerSnapshot()),false);
+                emitFlow(flow().actionDone(ok,detail,providerSnapshot()).text,false);
                 break;
             }
             case REMOVE_ACCOUNT:{
@@ -830,7 +830,7 @@ public final class MainActivity extends Activity {
                     ok=mgr.removeAccount(o.providerId,o.label);
                     detail=ok?("conta '"+o.label+"' removida"):"falha ao remover a conta";
                 }catch(Exception e){detail="erro ("+e.getClass().getSimpleName()+")";}
-                emitFlow(flow().actionDone(ok,detail,providerSnapshot()),false);
+                emitFlow(flow().actionDone(ok,detail,providerSnapshot()).text,false);
                 break;
             }
             case OPEN_PANEL:
