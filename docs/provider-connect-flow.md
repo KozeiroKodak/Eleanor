@@ -70,6 +70,22 @@ Lista os modelos dos provedores conectados (descobertos em cache, limitado a
 - **Validações mantidas**: endpoints HTTPS públicos apenas (SSRF), tipos e
   métodos de autenticação em whitelist, rótulos de conta únicos por provedor.
 
+### Diagnóstico de falhas ao salvar credencial (core 56)
+
+Relato do usuário na v0.1.53-alpha: `Falha ao salvar a credencial: erro interno
+(NoSuchAlgorithmException)`. Desde o core 56 os erros do fluxo são detalhados
+(classe + mensagem + causa) e falhas de segurança (`GeneralSecurityException`:
+NoSuchAlgorithm, KeyStore, Certificate etc.) acionam um **autoteste do
+Keystore** que reproduz a cadeia real — `KeyStore(AndroidKeyStore)` →
+`KeyGenerator(AES/GCM/NoPadding)` → `Cipher(AES/GCM/NoPadding)` — reportando a
+primeira operação que falhar (ou `ok`). A mensagem exibida não contém
+segredos (apenas algoritmo/provedor).
+
+Política: **fail-closed** — se o Keystore do aparelho não puder proteger a
+chave, nenhuma credencial é salva e não existe fallback não criptografado.
+O autoteste orienta o próximo passo (aparelho/ROM com Keystore restrito,
+versão do Android, etc.).
+
 ### Limitações conhecidas (documentadas, não lançadas às cegas)
 
 - **OAuth**: nenhum template atual usa OAuth (todos API key/bearer). O método

@@ -1,0 +1,45 @@
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class FlowDiagnosticsTests(unittest.TestCase):
+    """Guarda estrutural do hotfix de diagnóstico NoSuchAlgorithmException
+    (relato do usuário na v0.1.53-alpha ao salvar credencial no /conect).
+
+    Regras: erros do fluxo nunca podem ser engolidos sem mensagem/clausa, e
+    falhas de segurança (GeneralSecurityException) devem acionar o autoteste
+    do Keystore. Ver docs/provider-connect-flow.md (seção de diagnóstico).
+    """
+
+    def setUp(self):
+        self.main = (ROOT / "android/app/src/main/java/io/github/kozeirokodak/eleanor/MainActivity.java").read_text()
+        self.mgr = (ROOT / "android/app/src/main/java/io/github/kozeirokodak/eleanor/UniversalProviderManager.java").read_text()
+
+    def test_credential_catches_use_detailed_flow_error(self):
+        # O padrão antigo (apenas getSimpleName, sem mensagem) não pode voltar.
+        self.assertNotIn('detail="erro interno ("+e.getClass().getSimpleName()+")"', self.main)
+        self.assertNotIn('detail="erro ("+e.getClass().getSimpleName()+")"', self.main)
+        # Todos os 12 sítios de catch do fluxo usam flowError (3 credenciais + 9 demais).
+        self.assertGreaterEqual(self.main.count("flowError(e)"), 12)
+        self.assertIn("private static String flowError(Throwable e)", self.main)
+
+    def test_security_errors_trigger_keystore_self_test(self):
+        self.assertIn("GeneralSecurityException", self.main)
+        self.assertIn("UniversalProviderManager.keystoreSelfTest()", self.main)
+        self.assertIn("public static String keystoreSelfTest()", self.mgr)
+        # O autoteste reproduz a cadeia real: KeyStore → KeyGenerator → Cipher.
+        self.assertIn('KeyGenerator.getInstance("AES/GCM/NoPadding", KEYSTORE_PROVIDER)', self.mgr)
+        self.assertIn('Cipher.getInstance("AES/GCM/NoPadding", KEYSTORE_PROVIDER)', self.mgr)
+
+    def test_self_test_does_not_leak_secrets(self):
+        # O autoteste só criptografa a string fixa "probe"; nunca lê credenciais.
+        body = self.mgr.split("public static String keystoreSelfTest()")[1].split("private static String describeError")[0]
+        self.assertIn('"probe"', body)
+        self.assertNotIn("getCredentials", body)
+        self.assertNotIn("KEY_CREDENTIALS", body)
+
+
+if __name__ == "__main__":
+    unittest.main()

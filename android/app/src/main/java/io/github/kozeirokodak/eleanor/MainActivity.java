@@ -639,6 +639,27 @@ public final class MainActivity extends Activity {
         if(o.kind==ProviderConnectFlow.Kind.EXECUTE)executeFlowOutcome(o);
     }
 
+    /**
+     * Descrição segura e detalhada de erro do fluxo: classe + mensagem + causa,
+     * com autoteste do Keystore quando a falha é de segurança (NoSuchAlgorithm,
+     * KeyStore, Certificate etc.). Mensagens de exceção criptográfica não
+     * contêm segredos — apenas algoritmo/provedor.
+     */
+    private static String flowError(Throwable e){
+        StringBuilder sb=new StringBuilder(e.getClass().getSimpleName());
+        if(e.getMessage()!=null)sb.append(": ").append(e.getMessage());
+        Throwable c=e.getCause();
+        if(c!=null&&c!=e){
+            sb.append(" [causa: ").append(c.getClass().getSimpleName());
+            if(c.getMessage()!=null)sb.append(": ").append(c.getMessage());
+            sb.append(']');
+        }
+        if(e instanceof java.security.GeneralSecurityException){
+            try{sb.append(" · autoteste Keystore: ").append(UniversalProviderManager.keystoreSelfTest());}catch(Exception ignored){}
+        }
+        return sb.toString();
+    }
+
     private void executeFlowOutcome(ProviderConnectFlow.Outcome o){
         switch(o.command){
             case CONNECT_TEMPLATE:{
@@ -660,7 +681,7 @@ public final class MainActivity extends Activity {
                             detail="configuração rejeitada (endpoint HTTPS público obrigatório)";
                         }
                     }
-                }catch(Exception e){ok=false;detail="erro interno ("+e.getClass().getSimpleName()+")";}
+                }catch(Exception e){ok=false;detail="erro interno ("+flowError(e)+")";}
                 o.secret=null;
                 emitFlow(flow().credentialSaved(ok,detail,providerSnapshot()).text,false);
                 break;
@@ -693,7 +714,7 @@ public final class MainActivity extends Activity {
                     }else{
                         detail="configuração inválida (id existente com endpoint diferente, ou endpoint não é HTTPS público)";
                     }
-                }catch(Exception e){ok=false;detail="erro interno ("+e.getClass().getSimpleName()+")";}
+                }catch(Exception e){ok=false;detail="erro interno ("+flowError(e)+")";}
                 o.secret=null;
                 emitFlow(flow().credentialSaved(ok,detail,providerSnapshot()).text,false);
                 break;
@@ -706,7 +727,7 @@ public final class MainActivity extends Activity {
                     creds.providerId=o.providerId;creds.apiKey=o.secret;
                     ok=mgr.addAccount(o.providerId,creds,o.label!=null?o.label:"conta");
                     detail=ok?("Conta '"+o.label+"' salva — chave "+ProviderConnectFlow.mask(o.secret)+" (criptografada)."):"falha ao salvar a conta";
-                }catch(Exception e){ok=false;detail="erro interno ("+e.getClass().getSimpleName()+")";}
+                }catch(Exception e){ok=false;detail="erro interno ("+flowError(e)+")";}
                 o.secret=null;
                 emitFlow(flow().credentialSaved(ok,detail,providerSnapshot()).text,false);
                 break;
@@ -724,7 +745,7 @@ public final class MainActivity extends Activity {
                             ok=st.authenticated;
                             detail=st.authenticated?"Conexão OK":("falha: "+(st.error!=null?st.error:"resposta inválida"));
                         }
-                    }catch(Exception e){detail="erro ("+e.getClass().getSimpleName()+")";}
+                    }catch(Exception e){detail="erro ("+flowError(e)+")";}
                     final boolean fok=ok;final String fd=detail;
                     runOnUiThread(()->{if(destroyed)return;emitFlow(flow().actionDone(fok,fd,providerSnapshot()).text,false);});
                 });
@@ -743,7 +764,7 @@ public final class MainActivity extends Activity {
                             if(dm.error!=null){detail="descoberta falhou: "+dm.error;}
                             else{ok=true;detail=dm.models.size()+" modelos descobertos";}
                         }
-                    }catch(Exception e){detail="erro ("+e.getClass().getSimpleName()+")";}
+                    }catch(Exception e){detail="erro ("+flowError(e)+")";}
                     final boolean fok=ok;final String fd=detail;
                     runOnUiThread(()->{if(destroyed)return;emitFlow(flow().actionDone(fok,fd,providerSnapshot()).text,false);});
                 });
@@ -764,7 +785,7 @@ public final class MainActivity extends Activity {
                         ok=mgr.upsertProvider(copy);
                         detail=ok?("modelo padrão "+o.model+" definido para "+pc.name):"falha ao definir o modelo";
                     }
-                }catch(Exception e){detail="erro ("+e.getClass().getSimpleName()+")";}
+                }catch(Exception e){detail="erro ("+flowError(e)+")";}
                 emitFlow(flow().actionDone(ok,detail,providerSnapshot()).text,false);
                 break;
             }
@@ -779,7 +800,7 @@ public final class MainActivity extends Activity {
                         ok=mgr.setProviderEnabled(o.providerId,!was);
                         detail=ok?(was?"provedor desativado":"provedor ativado"):"falha ao alternar estado";
                     }
-                }catch(Exception e){detail="erro ("+e.getClass().getSimpleName()+")";}
+                }catch(Exception e){detail="erro ("+flowError(e)+")";}
                 emitFlow(flow().actionDone(ok,detail,providerSnapshot()).text,false);
                 break;
             }
@@ -789,7 +810,7 @@ public final class MainActivity extends Activity {
                     UniversalProviderManager mgr=new UniversalProviderManager(this);
                     ok=mgr.setProviderPriority(o.providerId,o.priority);
                     detail=ok?("prioridade "+o.priority+" definida"):"falha ao definir prioridade";
-                }catch(Exception e){detail="erro ("+e.getClass().getSimpleName()+")";}
+                }catch(Exception e){detail="erro ("+flowError(e)+")";}
                 emitFlow(flow().actionDone(ok,detail,providerSnapshot()).text,false);
                 break;
             }
@@ -799,7 +820,7 @@ public final class MainActivity extends Activity {
                     UniversalProviderManager mgr=new UniversalProviderManager(this);
                     ok=mgr.removeProvider(o.providerId);
                     detail=ok?"provedor removido":"falha ao remover";
-                }catch(Exception e){detail="erro ("+e.getClass().getSimpleName()+")";}
+                }catch(Exception e){detail="erro ("+flowError(e)+")";}
                 emitFlow(flow().actionDone(ok,detail,providerSnapshot()).text,false);
                 break;
             }
@@ -809,7 +830,7 @@ public final class MainActivity extends Activity {
                     UniversalProviderManager mgr=new UniversalProviderManager(this);
                     ok=mgr.setActiveAccount(o.providerId,o.label);
                     detail=ok?("conta '"+o.label+"' ativada"):"falha ao ativar a conta";
-                }catch(Exception e){detail="erro ("+e.getClass().getSimpleName()+")";}
+                }catch(Exception e){detail="erro ("+flowError(e)+")";}
                 emitFlow(flow().actionDone(ok,detail,providerSnapshot()).text,false);
                 break;
             }
@@ -819,7 +840,7 @@ public final class MainActivity extends Activity {
                     UniversalProviderManager mgr=new UniversalProviderManager(this);
                     ok=mgr.renameAccount(o.providerId,o.label,o.newLabel);
                     detail=ok?("conta renomeada para '"+o.newLabel+"'"):"falha ao renomear (rótulo inválido ou duplicado)";
-                }catch(Exception e){detail="erro ("+e.getClass().getSimpleName()+")";}
+                }catch(Exception e){detail="erro ("+flowError(e)+")";}
                 emitFlow(flow().actionDone(ok,detail,providerSnapshot()).text,false);
                 break;
             }
@@ -829,7 +850,7 @@ public final class MainActivity extends Activity {
                     UniversalProviderManager mgr=new UniversalProviderManager(this);
                     ok=mgr.removeAccount(o.providerId,o.label);
                     detail=ok?("conta '"+o.label+"' removida"):"falha ao remover a conta";
-                }catch(Exception e){detail="erro ("+e.getClass().getSimpleName()+")";}
+                }catch(Exception e){detail="erro ("+flowError(e)+")";}
                 emitFlow(flow().actionDone(ok,detail,providerSnapshot()).text,false);
                 break;
             }
