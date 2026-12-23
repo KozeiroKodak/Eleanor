@@ -36,6 +36,12 @@ final class ChatText {
     static boolean tableRow(String s){
         return s.length()<1024 && s.contains("|") && cells(s).length<=8;
     }
+    static boolean tableStart(String header,String separator){
+        return tableRow(header) && divider(separator) && cells(header).length==cells(separator).length;
+    }
+    static boolean tableData(String s,int columns){
+        return tableRow(s) && !divider(s) && cells(s).length==columns;
+    }
     static boolean divider(String s){
         if(!tableRow(s))return false;
         String[] cols=cells(s);
