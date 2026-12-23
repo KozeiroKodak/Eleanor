@@ -53,8 +53,9 @@ Deno.serve(async(req:Request)=>{
       if(!verified.ok)return verified.status===401||verified.status===403?error(401,"SESSION_INVALID"):error(503,"AUTH_SERVICE_UNAVAILABLE");
       const user=await boundedJson(verified,32768);
       if(user.id!==owner||user.is_anonymous!==false||!user.email_confirmed_at)return error(403,"OWNER_REQUIRED");
-      userId=user.id;
-      authCache.set(tokenHash,{userId,expires:Date.now()+AUTH_CACHE_TTL_MS});
+      const id=String(user.id);
+      authCache.set(tokenHash,{userId:id,expires:Date.now()+AUTH_CACHE_TTL_MS});
+      userId=id;
       if(authCache.size>256)authCache.delete(authCache.keys().next().value as string);
     }
     const authMs=Math.round(performance.now()-authStart);
