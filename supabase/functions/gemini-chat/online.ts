@@ -13,7 +13,8 @@ export async function onlineAnswer(query:string,language:string,provider:string,
  if(provider.startsWith("oss-"))return ossAnswer(provider,prompt,read,env,request,onInvalid,onFailure);
  // Perplexity is explicitly selected and explicitly enabled; never an automatic paid fallback.
  for(const id of provider==="auto"?["openrouter","gemini","groq"]:[provider]){
-  const left=(provider==="openrouter"?30000:provider==="auto"?28000:18000)-(now()-start);if(left<1200)break;
+  // Kaizen latency: total budgets aligned with the app's 32 s read timeout (worst case: auth ≤7 s + generation ≤24 s < 32 s).
+  const left=(provider==="openrouter"?24000:provider==="auto"?24000:18000)-(now()-start);if(left<1200)break;
   try{
    let result:null|{model:string;text:string}=null;
    if(id==="gemini")result=await gemini(prompt,Math.min(left,6000));

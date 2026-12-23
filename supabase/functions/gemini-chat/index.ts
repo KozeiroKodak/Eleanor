@@ -15,6 +15,9 @@ import {onlineAnswer,ONLINE_PROVIDERS,type OnlineFailure} from "./online.ts";
 const router=new ModelRouter();
 const GATEWAY_REVISION="0.1.31-alpha";
 const DEPLOY_SOURCE=/^[a-f0-9]{40}$/.test(Deno.env.get("ELEANOR_DEPLOY_SHA")??"")?Deno.env.get("ELEANOR_DEPLOY_SHA")!:"untracked";
+// Kaizen latency: short-lived per-isolate owner-auth cache (revocation delayed by TTL; keyed by SHA-256 of the bearer token).
+const AUTH_CACHE_TTL_MS=60_000;
+const authCache=new Map<string,{userId:string;expires:number}>();
 const budget=new RequestBudget(boundedLimit(Deno.env.get("ELEANOR_REQUESTS_PER_MINUTE"),30,300),boundedLimit(Deno.env.get("ELEANOR_REQUESTS_PER_DAY"),300,3000));
 const reply=(status:number,body:unknown,extra:Record<string,string>={})=>Response.json(body,{status,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","X-Eleanor-Gateway":GATEWAY_REVISION,"X-Eleanor-Source":DEPLOY_SOURCE.slice(0,12),...extra}});
 const error=(status:number,code:string)=>reply(status,{error:code});
@@ -41,10 +44,19 @@ Deno.serve(async(req:Request)=>{
   if(!url||!pub||!owner||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(owner))return error(503,"OWNER_SETUP_REQUIRED");
   try{
     const authStart=performance.now();
-    const verified=await fetch(url+"/auth/v1/user",{headers:{Authorization:auth,apikey:pub},redirect:"error",signal:AbortSignal.timeout(7000)});
-    if(!verified.ok)return verified.status===401||verified.status===403?error(401,"SESSION_INVALID"):error(503,"AUTH_SERVICE_UNAVAILABLE");
-    const user=await boundedJson(verified,32768);
-    if(user.id!==owner||user.is_anonymous!==false||!user.email_confirmed_at)return error(403,"OWNER_REQUIRED");
+    let userId:string|null=null;
+    const tokenHash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(auth)))).map(b=>b.toString(16).padStart(2,"0")).join("");
+    const cachedAuth=authCache.get(tokenHash);
+    if(cachedAuth&&cachedAuth.expires>Date.now())userId=cachedAuth.userId;
+    if(userId===null){
+      const verified=await fetch(url+"/auth/v1/user",{headers:{Authorization:auth,apikey:pub},redirect:"error",signal:AbortSignal.timeout(7000)});
+      if(!verified.ok)return verified.status===401||verified.status===403?error(401,"SESSION_INVALID"):error(503,"AUTH_SERVICE_UNAVAILABLE");
+      const user=await boundedJson(verified,32768);
+      if(user.id!==owner||user.is_anonymous!==false||!user.email_confirmed_at)return error(403,"OWNER_REQUIRED");
+      userId=user.id;
+      authCache.set(tokenHash,{userId,expires:Date.now()+AUTH_CACHE_TTL_MS});
+      if(authCache.size>256)authCache.delete(authCache.keys().next().value as string);
+    }
     const authMs=Math.round(performance.now()-authStart);
     let body:any;try{body=await boundedJson(req,4096);}catch{return error(400,"INVALID_REQUEST");}
     if(!body||typeof body!=="object"||Array.isArray(body))return error(400,"INVALID_REQUEST");
@@ -53,7 +65,7 @@ Deno.serve(async(req:Request)=>{
       const diagnostic=resolveDiagnostic(body);if(!diagnostic)return error(400,"UNKNOWN_DIAGNOSTIC");
       kind=diagnostic.kind;body=diagnostic.body;
     }
-    const allowance=budget.take(user.id);
+    const allowance=budget.take(userId as string);
     if(!allowance.ok)return reply(429,{error:"OWNER_RATE_LIMIT",retry_after_seconds:allowance.retryAfterSeconds},{"Retry-After":String(allowance.retryAfterSeconds)});
     const output=(status:number,data:Record<string,unknown>)=>reply(status,kind?{...data,diagnostic_kind:kind}:data);
     const key=Deno.env.get("GEMINI_API_KEY")?.trim()??"",preferred=Deno.env.get("GEMINI_MODEL")?.trim();
