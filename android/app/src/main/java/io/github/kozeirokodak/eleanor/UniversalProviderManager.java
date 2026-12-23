@@ -561,6 +561,62 @@ public final class UniversalProviderManager {
     // ==================== ENCRYPTION (Android Keystore) ====================
 
     /**
+     * Diagnóstico local e determinístico (sem segredos): reproduz exatamente a
+     * cadeia criptográfica do gerenciador (KeyStore → KeyGenerator AES/GCM no
+     * AndroidKeyStore → Cipher AES/GCM) e retorna a primeira operação que
+     * falhar, ou "ok". Usado apenas para reportar diagnóstico no fluxo /conect
+     * quando o salvamento de credencial falha com erro de segurança.
+     * Não grava nada fora do caminho normal (a chave criada é a chave real do app).
+     */
+    @NonNull
+    public static String keystoreSelfTest() {
+        try {
+            KeyStore keyStore = KeyStore.getInstance(KEYSTORE_PROVIDER);
+            keyStore.load(null);
+            if (!keyStore.containsAlias(KEYSTORE_KEY_ALIAS)) {
+                try {
+                    KeyGenerator kg = KeyGenerator.getInstance("AES/GCM/NoPadding", KEYSTORE_PROVIDER);
+                    kg.init(new KeyGenParameterSpec.Builder(KEYSTORE_KEY_ALIAS,
+                            KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+                        .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                        .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                        .setKeySize(256)
+                        .build());
+                    kg.generateKey();
+                } catch (Exception e) {
+                    return "KeyGenerator(" + KEYSTORE_PROVIDER + ", AES/GCM/NoPadding) → " + describeError(e);
+                }
+            }
+            try {
+                Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding", KEYSTORE_PROVIDER);
+                cipher.init(Cipher.ENCRYPT_MODE,
+                    new SecretKeySpec(KEYSTORE_KEY_ALIAS.getBytes(StandardCharsets.UTF_8), "AES"),
+                    new GCMParameterSpec(128, new byte[12]));
+                cipher.doFinal("probe".getBytes(StandardCharsets.UTF_8));
+            } catch (Exception e) {
+                return "Cipher(" + KEYSTORE_PROVIDER + ", AES/GCM/NoPadding) → " + describeError(e);
+            }
+            return "ok";
+        } catch (Exception e) {
+            return "KeyStore(" + KEYSTORE_PROVIDER + ") → " + describeError(e);
+        }
+    }
+
+    /** Descrição segura de exceção (classe + mensagem + causa). Nunca contém segredos. */
+    @NonNull
+    private static String describeError(@NonNull Throwable e) {
+        StringBuilder sb = new StringBuilder(e.getClass().getSimpleName());
+        if (e.getMessage() != null) sb.append(": ").append(e.getMessage());
+        Throwable cause = e.getCause();
+        if (cause != null && cause != e) {
+            sb.append(" [causa: ").append(cause.getClass().getSimpleName());
+            if (cause.getMessage() != null) sb.append(": ").append(cause.getMessage());
+            sb.append(']');
+        }
+        return sb.toString();
+    }
+
+    /**
      * Ensures a hardware-backed AES-256-GCM key exists in the Android Keystore and
      * returns the alias handle used to initialise ciphers. The raw key material never
      * leaves the Keystore and is never stored in SharedPreferences.
