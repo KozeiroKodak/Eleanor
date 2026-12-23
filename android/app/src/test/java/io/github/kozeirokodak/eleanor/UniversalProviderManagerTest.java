@@ -175,7 +175,7 @@ public class UniversalProviderManagerTest {
         org.json.JSONObject out = store.toJson();
         assertEquals(2, out.getInt("version"));
         assertTrue(out.has("accounts"));
-        assertEquals(1, out.getJSONArray("accounts").getJSONArray("groq").length());
+        assertEquals(1, out.getJSONObject("accounts").getJSONArray("groq").length());
         // Vista legada presente para rollback (apenas contas ativas)
         assertEquals("fake-key-1", out.getJSONObject("credentials").getJSONObject("groq").getString("apiKey"));
     }
@@ -195,7 +195,7 @@ public class UniversalProviderManagerTest {
         assertFalse(accounts.get(1).active);
 
         org.json.JSONObject out = store.toJson();
-        org.json.JSONArray arr = out.getJSONArray("accounts").getJSONArray("groq");
+        org.json.JSONArray arr = out.getJSONObject("accounts").getJSONArray("groq");
         assertEquals(2, arr.length());
         assertEquals("trabalho", arr.getJSONObject(1).getString("label"));
         // Vista legada contém SOMENTE a conta ativa
