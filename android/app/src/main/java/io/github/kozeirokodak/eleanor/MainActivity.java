@@ -1319,7 +1319,7 @@ public final class MainActivity extends Activity {
         cameraStatus=new TextView(this);cameraStatus.setGravity(17);controls.addView(cameraStatus);
         faceStatus=new TextView(this);faceStatus.setGravity(17);controls.addView(faceStatus);
         faceMetrics=new TextView(this);faceMetrics.setTextSize(11);faceMetrics.setGravity(17);controls.addView(faceMetrics);
-        robotAnswer=new TextView(this);robotAnswer.setGravity(17);robotAnswer.setMaxLines(4);controls.addView(robotAnswer);
+        robotAnswer=new TextView(this);robotAnswer.setGravity(17);robotAnswer.setMaxLines(4);robotAnswer.setTextIsSelectable(true);controls.addView(robotAnswer);
         voiceTranscript=new TextView(this);voiceTranscript.setTextSize(11);voiceTranscript.setGravity(17);voiceTranscript.setMaxLines(12);controls.addView(voiceTranscript);
         cameraMode=new Spinner(this);
         cameraMode.setContentDescription("Selecionar câmera");
