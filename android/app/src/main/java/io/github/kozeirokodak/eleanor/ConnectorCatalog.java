@@ -47,9 +47,30 @@ final class ConnectorCatalog {
         }
     }
     private static final List<Adapter> AVAILABLE=Collections.unmodifiableList(Arrays.asList(
-        new HttpAdapter("supabase","Supabase","Eleonor · ilbhnyrcgjcljxzaxuvd","Teste da API pública do projeto exclusivo. Sem sessão de usuário ou acesso às tabelas.","https://ilbhnyrcgjcljxzaxuvd.supabase.co/auth/v1/health"),
-        new HttpAdapter("github","GitHub","KozeiroKodak/Eleanor","Consulta pública e somente leitura do repositório. Login e repositórios privados ainda não disponíveis.","https://api.github.com/repos/KozeiroKodak/Eleanor")
+        new HttpAdapter("supabase","Supabase","Eleonor · ilbhnyrcgjcljxzaxuvd","Saúde pública ou acesso autenticado (Auth0 Third-Party Auth) ao eleonor_memory com escrita confirmada.","https://ilbhnyrcgjcljxzaxuvd.supabase.co/auth/v1/health"),
+        new HttpAdapter("github","GitHub","KozeiroKodak/Eleanor","Consulta pública ou acesso privado (Auth0 Token Vault via servidor) com leitura e criação de issues confirmada.","https://api.github.com/repos/KozeiroKodak/Eleanor")
     ));
+    static ProbeResult invokeAuthenticated(android.content.SharedPreferences authPrefs,
+                                           ConnectorActionPolicy.Action action,
+                                           String repo, String title, String body,
+                                           boolean confirmed,
+                                           java.util.function.BooleanSupplier cancel) throws Exception {
+        String invalid = ConnectorActionPolicy.validate(action, repo, title, body, confirmed);
+        if (!invalid.isEmpty()) return new ProbeResult(false, invalid);
+        JSONObject payload = new JSONObject().put("action", action.id);
+        if (action == ConnectorActionPolicy.Action.GITHUB_REPO_INFO
+                || action == ConnectorActionPolicy.Action.GITHUB_LIST_ISSUES
+                || action == ConnectorActionPolicy.Action.GITHUB_CREATE_ISSUE) {
+            payload.put("repo", repo.trim());
+        }
+        if (action == ConnectorActionPolicy.Action.GITHUB_CREATE_ISSUE) {
+            payload.put("title", title.trim()).put("body", body == null ? "" : body.trim()).put("confirm", confirmed);
+        } else if (action == ConnectorActionPolicy.Action.SUPABASE_APPEND_NOTE) {
+            payload.put("note", body.trim()).put("confirm", confirmed);
+        }
+        JSONObject reply = SupabaseSession.callFunction(authPrefs, SupabaseSession.CONNECTOR_PROXY_PATH, payload, cancel);
+        return new ProbeResult(reply.optBoolean("ok", false), reply.optString("summary", "Operação concluída."));
+    }
     static List<Adapter> available(){return AVAILABLE;}
     static List<Adapter> available(IntegrationSpec spec){List<Adapter> result=new ArrayList<>();for(String id:spec.connectors)for(Adapter a:AVAILABLE)if(id.equals(a.id()))result.add(a);return Collections.unmodifiableList(result);}
     static ProbeResult interpret(String id,int status,String body){return interpret(id,status,body,null,null);}

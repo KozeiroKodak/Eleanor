@@ -1,3 +1,16 @@
 project_id = "eleanor"
+
+# Third-Party Auth (Auth0): habilite apos preencher o tenant real e criar a Action
+# onExecutePostLogin que adiciona api.idToken.setCustomClaim('role', 'authenticated').
+# [auth.third_party.auth0]
+# enabled = true
+# tenant = "<tenant-id>"
+# tenant_region = "<region>" # opcional
+
 [functions.gemini-chat]
-verify_jwt = true
+# Verificacao RS256/JWKS do JWT Auth0 feita na propria Edge Function (_shared/auth0_jwt.ts).
+verify_jwt = false
+
+[functions.connector-proxy]
+# Verificacao RS256/JWKS do JWT Auth0 + troca Token Vault no servidor.
+verify_jwt = false
