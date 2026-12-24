@@ -12,8 +12,9 @@ import {multiResearch} from "./multi_research.ts";
 import {responseLanguage,languageRule,multilingualPrivate,informativeQuestion,executionCommand} from "./language.ts";
 import {boundedLimit,RequestBudget} from "./limits.ts";
 import {onlineAnswer,ONLINE_PROVIDERS,type OnlineFailure} from "./online.ts";
+import {readAuth0Config,verifyAuth0Owner} from "../_shared/auth0_jwt.ts";
 const router=new ModelRouter();
-const GATEWAY_REVISION="0.1.31-alpha";
+const GATEWAY_REVISION="0.1.32-alpha";
 const DEPLOY_SOURCE=/^[a-f0-9]{40}$/.test(Deno.env.get("ELEANOR_DEPLOY_SHA")??"")?Deno.env.get("ELEANOR_DEPLOY_SHA")!:"untracked";
 // Kaizen latency: short-lived per-isolate owner-auth cache (revocation delayed by TTL; keyed by SHA-256 of the bearer token).
 const AUTH_CACHE_TTL_MS=60_000;
@@ -37,11 +38,8 @@ Deno.serve(async(req:Request)=>{
   if(req.method!=="POST")return error(405,"POST_REQUIRED");
   const auth=req.headers.get("authorization")??"";
   if(!/^Bearer [A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(auth)||auth.length>8192)return error(401,"AUTH_REQUIRED");
-  const url=Deno.env.get("SUPABASE_URL"),owner=Deno.env.get("ELEANOR_OWNER_ID");
-  // Use the runtime's public key only for Auth verification; never a service-role key.
-  let pub=Deno.env.get("SUPABASE_ANON_KEY")??Deno.env.get("SUPABASE_PUBLISHABLE_KEY");
-  if(!pub)try{pub=Object.values(JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS")??"{}")).find(v=>typeof v==="string"&&v.startsWith("sb_publishable_")) as string|undefined;}catch{}
-  if(!url||!pub||!owner||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(owner))return error(503,"OWNER_SETUP_REQUIRED");
+  const auth0=readAuth0Config((name)=>Deno.env.get(name));
+  if(!auth0)return error(503,"OWNER_SETUP_REQUIRED");
   try{
     const authStart=performance.now();
     let userId:string|null=null;
@@ -49,13 +47,10 @@ Deno.serve(async(req:Request)=>{
     const cachedAuth=authCache.get(tokenHash);
     if(cachedAuth&&cachedAuth.expires>Date.now())userId=cachedAuth.userId;
     if(userId===null){
-      const verified=await fetch(url+"/auth/v1/user",{headers:{Authorization:auth,apikey:pub},redirect:"error",signal:AbortSignal.timeout(7000)});
-      if(!verified.ok)return verified.status===401||verified.status===403?error(401,"SESSION_INVALID"):error(503,"AUTH_SERVICE_UNAVAILABLE");
-      const user=await boundedJson(verified,32768);
-      if(user.id!==owner||user.is_anonymous!==false||!user.email_confirmed_at)return error(403,"OWNER_REQUIRED");
-      const id=String(user.id);
-      authCache.set(tokenHash,{userId:id,expires:Date.now()+AUTH_CACHE_TTL_MS});
-      userId=id;
+      const verified=await verifyAuth0Owner(auth,auth0);
+      if(!verified.ok)return error(verified.status,verified.code);
+      authCache.set(tokenHash,{userId:verified.sub,expires:Date.now()+AUTH_CACHE_TTL_MS});
+      userId=verified.sub;
       if(authCache.size>256)authCache.delete(authCache.keys().next().value as string);
     }
     const authMs=Math.round(performance.now()-authStart);

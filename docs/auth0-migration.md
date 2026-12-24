@@ -1,6 +1,6 @@
 # Auth0 Migration — Eleanor (core 57)
 
-Substituição direta do login direto por e-mail/senha do Supabase (`grant_type=password`) por **Auth0 Universal Login + PKCE** (`com.auth0.android:auth0:4.3.2`), com **Supabase Third-Party Auth** e **Auth0 Token Vault** (via Edge Function confidencial) para acesso autenticado ao GitHub com leitura e escrita controlada.
+Substituição direta do login direto por e-mail/senha do Supabase (`grant_type=password`) por **Auth0 Universal Login + PKCE** (`com.auth0.android:auth0:3.21.3` — compatível com `compileSdk 34` e `kotlin-bom:1.8.22`; a linha `4.x` exige `compileSdk 36` e Kotlin `2.0`), com **Supabase Third-Party Auth** e **Auth0 Token Vault** (via Edge Function confidencial) para acesso autenticado ao GitHub com leitura e escrita controlada.
 
 ## Escopo desta PR (PIM)
 - Agente: Antigravity
