@@ -11,17 +11,25 @@ JAVA_DIR = ROOT / "android/app/src/main/java/io/github/kozeirokodak/eleanor"
 
 
 class Auth0MigrationTests(unittest.TestCase):
-    def test_no_password_grant_or_embedded_admin_secrets(self):
+    def test_dual_auth_no_embedded_admin_secrets(self):
         session = (JAVA_DIR / "SupabaseSession.java").read_text(encoding="utf8")
         plugins = (JAVA_DIR / "PluginsActivity.java").read_text(encoding="utf8")
-        self.assertNotIn("grant_type=password", session)
-        self.assertNotIn("service_role", session)
-        self.assertNotIn("SUPABASE_SECRET", session)
-        self.assertNotIn("ghp_", session)
+        gateway = (ROOT / "supabase/functions/gemini-chat/index.ts").read_text(encoding="utf8")
+        # Nenhum segredo administrativo embutido no cliente
+        for secret in ("service_role", "SUPABASE_SECRET", "ghp_", "AUTH0_CLIENT_SECRET"):
+            self.assertNotIn(secret, session)
+        # Caminho Auth0 presente (Universal Login + PKCE)
         self.assertIn("WebAuthProvider.login", session)
         self.assertIn("Auth0.getInstance", session)
         self.assertIn("Entrar com Auth0", plugins)
-        self.assertNotIn("TYPE_TEXT_VARIATION_PASSWORD", plugins)
+        # Fallback legado não destrutivo enquanto o tenant Auth0 não está provisionado
+        self.assertIn("grant_type=password", session)
+        self.assertIn("AuthSessionPolicy", session)
+        self.assertIn("TYPE_TEXT_VARIATION_PASSWORD", plugins)
+        # Gateway valida as DUAS famílias de token (modo dual)
+        self.assertIn("verifyAuth0Owner", gateway)
+        self.assertIn("/auth/v1/user", gateway)
+        self.assertIn("bearerIssuer", gateway)
 
     def test_strings_xml_uses_safe_placeholders(self):
         xml_path = ROOT / "android/app/src/main/res/values/strings.xml"

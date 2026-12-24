@@ -35,3 +35,58 @@ Substituição direta do login direto por e-mail/senha do Supabase (`grant_type=
    - Secrets das Edge Functions: `AUTH0_DOMAIN`, `AUTH0_AUDIENCE`, `ELEANOR_OWNER_AUTH0_SUB`, `AUTH0_TOKEN_VAULT_CLIENT_ID`, `AUTH0_TOKEN_VAULT_CLIENT_SECRET`, `AUTH0_GITHUB_CONNECTION` (padrão `github`).
    - `supabase/config.toml`: preencher `tenant` (e `tenant_region`, se aplicável) em `[auth.third_party.auth0]` e habilitar no Dashboard.
 4. Validar fisicamente no Android: login/logout Universal Login, renovação de sessão, `gemini-chat`, leitura privada GitHub, prévia + confirmação de escrita e rejeição sem confirmação.
+
+## Revisão de implementação — modo dual não destrutivo (24/12/2026)
+
+A revisão pré-merge (autorização do proprietário: "implementar sem quebrar as
+funcionalidades do aplicativo") identificou risco de **quebra total do modo
+online** se o PR fosse publicado com o tenant Auth0 ainda não provisionado:
+
+1. **Gateway Auth0-only**: `gemini-chat` passou a exigir `AUTH0_DOMAIN`/
+   `AUTH0_AUDIENCE`/`ELEANOR_OWNER_AUTH0_SUB` e `verify_jwt=false` → após o
+   deploy, `503 OWNER_SETUP_REQUIRED` para **todos** os clientes, inclusive apps
+   legados já instalados (JWT Supabase legado).
+   **Correção**: `index.ts` valida as duas famílias de token. Roteamento pela
+   claim `iss` (decodificação não verificada — apenas hint; cada caminho exige
+   verificação completa): token do domínio Auth0 → `verifyAuth0Owner`
+   (RS256/JWKS); demais → verificação legada `/auth/v1/user` (owner + e-mail
+   confirmado, idêntica à produção atual). `503` somente quando nenhuma das duas
+   configurações existe. Segurança equivalente: com `verify_jwt=false` a
+   plataforma não pré-verifica, mas a função valida tudo internamente nos dois
+   caminhos. `GATEWAY_REVISION` 0.1.33-alpha.
+2. **App sem fallback**: login e-mail/senha removido sem substituto → app novo
+   sem tenant não lograria em nada.
+   **Correção**: `SupabaseSession` em modo dual — Auth0 quando configurado
+   (`Auth0Config.isConfigured`); login legado (`grant_type=password`),
+   armazenamento `PluginSecrets` e renovação/retry `AuthSessionPolicy`
+   restaurados como fallback. `present()` = sessão Auth0 OU legada (semântica
+   pré-migração preservada). Rótulos/botões adaptativos em Plugins e Connectors;
+   `connector-proxy` (Token Vault) exige sessão Auth0 ativa (`auth0Session`),
+   com erro explícito `AUTH0_REQUIRED` no caminho legado.
+3. **Logout mexia em consentimento**: o PR desligava `enabled.gemini` ao sair.
+   **Correção**: logout remove apenas sessões (Auth0 + legada); toggles de
+   consentimento do usuário são preservados (semântica legada).
+4. **connector-proxy fora do pipeline**: `deploy-supabase.yml` só publicava
+   `gemini-chat`. **Correção**: o workflow verifica (`deno check` + `deno test`)
+   e publica `connector-proxy` — fail-closed (`503 OWNER_SETUP_REQUIRED` sem
+   secrets Auth0), inofensivo até o provisionamento.
+5. **Teste de migração desatualizado**: `test_auth0_migration.py` proibia
+   `grant_type=password` e o campo de senha do diálogo legado — justamente o
+   fallback necessário. **Correção**: `test_dual_auth_no_embedded_admin_secrets`
+   exige caminho Auth0 + fallback legado + gateway dual + ausência de segredos
+   administrativos no cliente.
+
+### Caminho de ativação do Auth0 (quando o tenant for provisionado)
+
+1. Provisionar tenant + app Native + API/audience + Token Vault + Action
+   `onExecutePostLogin` (checklist acima).
+2. Substituir os placeholders em `strings.xml` (`com_auth0_domain`,
+   `com_auth0_client_id`) — o próximo build de core ativa o caminho Auth0 no
+   app; o gateway (já dual) aceita as duas famílias sem novo deploy.
+3. Configurar os secrets das Edge Functions no Supabase (`AUTH0_DOMAIN`,
+   `AUTH0_AUDIENCE`, `ELEANOR_OWNER_AUTH0_SUB`, `AUTH0_TOKEN_VAULT_CLIENT_ID`,
+   `AUTH0_TOKEN_VAULT_CLIENT_SECRET`, `AUTH0_GITHUB_CONNECTION`).
+4. Validar fisicamente: login/logout/renovação Auth0, gateway com token Auth0 e
+   com token legado, connector-proxy (leitura GitHub privada, escrita com
+   confirmação).
+5. Futuro (PR própria): descontinuar o caminho legado após migração completa.

@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import { readAuth0Config, verifyAuth0Owner } from "../_shared/auth0_jwt.ts";
+import { bearerIssuer, readAuth0Config, verifyAuth0Owner } from "../_shared/auth0_jwt.ts";
 
 function b64url(bytes: Uint8Array): string {
   let s = "";
@@ -103,4 +103,19 @@ Deno.test("verifyAuth0Owner accepts valid owner RS256 token and rejects forged/e
   const tampered = valid.slice(0, -2) + (valid.endsWith("AA") ? "BB" : "AA");
   const rTamper = await verifyAuth0Owner(`Bearer ${tampered}`, CFG, mockFetch, now * 1000, new Map());
   assertEquals(rTamper, { ok: false, status: 401, code: "SESSION_INVALID" });
+});
+
+Deno.test("bearerIssuer reads iss for routing without verifying", () => {
+  const header = b64urlJson({ alg: "RS256", typ: "JWT", kid: "k1" });
+  assertEquals(
+    bearerIssuer(`Bearer ${header}.${b64urlJson({ iss: "https://eleanor-test.us.auth0.com/", sub: "x" })}.sig`),
+    "https://eleanor-test.us.auth0.com/",
+  );
+  assertEquals(
+    bearerIssuer(`Bearer ${header}.${b64urlJson({ iss: "https://ilbhnyrcgjcljxzaxuvd.supabase.co/auth/v1" })}.sig`),
+    "https://ilbhnyrcgjcljxzaxuvd.supabase.co/auth/v1",
+  );
+  assertEquals(bearerIssuer("Bearer garbage"), undefined);
+  assertEquals(bearerIssuer(""), undefined);
+  assertEquals(bearerIssuer(`Bearer ${header}.${b64url(new TextEncoder().encode("not-json"))}.sig`), undefined);
 });

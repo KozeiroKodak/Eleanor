@@ -77,9 +77,9 @@ public final class ConnectorsActivity extends Activity {
         if (!authMessage.isEmpty()) title(list, authMessage, 14);
         if (!authBusy) {
             if (!SupabaseSession.present(authPrefs)) {
-                button(list, "Entrar com Auth0", v -> login());
+                button(list, SupabaseSession.auth0Configured(this) ? "Entrar com Auth0" : "Auth0 não configurado — ações autenticadas exigem Auth0", v -> login());
             } else {
-                button(list, "Sair do Auth0 neste aparelho", v -> logout());
+                button(list, SupabaseSession.auth0Session(authPrefs) ? "Sair do Auth0 neste aparelho" : "Sair do Supabase neste aparelho", v -> logout());
             }
         } else {
             title(list, "Autenticando…", 14);
@@ -166,7 +166,8 @@ public final class ConnectorsActivity extends Activity {
         Button test = button(list, spec.label("test", "Testar conexão pública"), v -> testPublic(a));
         test.setEnabled(!busy);
 
-        if (SupabaseSession.present(authPrefs)) {
+        // Ações autenticadas de conectores exigem sessão Auth0 ativa (Token Vault não existe no caminho legado).
+        if (SupabaseSession.auth0Session(authPrefs)) {
             if ("supabase".equals(a.id())) {
                 Button authRead = button(list, "Testar acesso autenticado (Auth0)", v ->
                     runProxy(a, ConnectorActionPolicy.Action.SUPABASE_MEMORY_STATUS, "", "", "", false));

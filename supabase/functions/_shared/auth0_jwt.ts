@@ -33,6 +33,29 @@ export function isValidAuth0Domain(domain: string): boolean {
     !/\s/.test(d) && /^[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(d);
 }
 
+/**
+ * Read the `iss` claim of a bearer JWT WITHOUT verifying it.
+ *
+ * Routing hint only — decides which verification path runs (legacy Supabase
+ * `/auth/v1/user` vs Auth0 JWKS). Both paths still perform full signature and
+ * claim verification before trusting the token, so an attacker-controlled `iss`
+ * can only pick a path that will reject the token.
+ */
+export function bearerIssuer(authHeader: string): string | undefined {
+  const m = /^Bearer [A-Za-z0-9_-]+\.([A-Za-z0-9_-]+)\.[A-Za-z0-9_-]+$/.exec(authHeader);
+  if (!m) return undefined;
+  try {
+    const segment = m[1];
+    const pad = "=".repeat((4 - (segment.length % 4)) % 4);
+    const raw = atob((segment + pad).replace(/-/g, "+").replace(/_/g, "/"));
+    const bytes = Uint8Array.from(raw, (c) => c.charCodeAt(0));
+    const claims = JSON.parse(new TextDecoder().decode(bytes));
+    return claims && typeof claims.iss === "string" ? claims.iss : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function readAuth0Config(env: (name: string) => string | undefined): Auth0VerifierConfig | null {
   const domain = (env("AUTH0_DOMAIN") ?? "").trim();
   const audience = (env("AUTH0_AUDIENCE") ?? "").trim();

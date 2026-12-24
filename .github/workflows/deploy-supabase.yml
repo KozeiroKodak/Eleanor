@@ -33,6 +33,8 @@ jobs:
           test "$(git rev-parse HEAD)" = "$DEPLOY_SHA"
           deno check supabase/functions/gemini-chat/index.ts
           deno test supabase/functions/gemini-chat/*_test.ts
+          deno check supabase/functions/connector-proxy/index.ts
+          deno test supabase/functions/connector-proxy/*_test.ts
       - name: Check deployment credential
         id: credential
         run: |
@@ -47,6 +49,10 @@ jobs:
           import json,os,datetime
           json.dump({"status":"deployed","project_ref":os.environ["PROJECT_REF"],"function":"gemini-chat","source_sha":os.environ["DEPLOY_SHA"],"deployed_at":datetime.datetime.now(datetime.timezone.utc).isoformat()},open("deployment-summary.json","w"),indent=2)
           PY
+      - name: Deploy connector-proxy (fail-closed until Auth0 configured)
+        if: steps.credential.outputs.configured == 'true'
+        run: |
+          npx --yes supabase@3.5.0 functions deploy connector-proxy --remote="$PROJECT_REF" --use-api --yes
       - name: Record unavailable deployment credential
         if: steps.credential.outputs.configured != 'true'
         run: |

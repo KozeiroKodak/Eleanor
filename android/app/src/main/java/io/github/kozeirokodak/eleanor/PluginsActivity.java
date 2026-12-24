@@ -3,6 +3,7 @@ import android.app.*;
 import android.os.Bundle;
 import android.content.*;
 import android.net.Uri;
+import android.text.InputType;
 import android.widget.*;
 public final class PluginsActivity extends Activity {
     private SharedPreferences prefs;private LinearLayout page;private IntegrationSpec spec;
@@ -25,7 +26,7 @@ public final class PluginsActivity extends Activity {
             String[] labels={"Automático (OpenRouter → Gemini → Groq)","OpenRouter","Gemini","Groq","Perplexity — API pública (pode gerar custos)","GPT-OSS automático (20B → 120B grátis)","GPT-OSS 20B grátis","GPT-OSS 120B grátis","NVIDIA NIM (sua chave)"};
             new AlertDialog.Builder(this).setTitle("Motor online").setSingleChoiceItems(labels,java.util.Arrays.asList(OnlineMode.PROVIDERS).indexOf(OnlineEngine.provider(prefs)),(d,i)->{prefs.edit().putString(OnlineMode.PROVIDER,OnlineMode.PROVIDERS[i]).apply();d.dismiss();render();}).setNegativeButton("Cancelar",null).show();
         });
-        label("A sessão Auth0 abaixo autentica os motores online, o Supabase (Third-Party Auth) e os conectores privados via servidor. OpenRouter/Groq exigem habilitação e chave no servidor; Perplexity exige seleção explícita e habilitação de custos no servidor. Configurado não significa disponível.",14);
+        label("A sessão Auth0/Supabase abaixo autentica os motores online e os conectores privados via servidor: Auth0 Universal Login quando o tenant está configurado; login legado Supabase enquanto isso não é provisionado (migração não destrutiva). OpenRouter/Groq exigem habilitação e chave no servidor; Perplexity exige seleção explícita e habilitação de custos no servidor. Configurado não significa disponível.",14);
         toggle("Permitir pesquisa na internet","online",false);
         toggle("Pesquisar automaticamente quando a resposta local for insuficiente ou exigir informação atual","auto",false);
         toggle("Somente Wi-Fi","wifi",false);
@@ -41,10 +42,10 @@ public final class PluginsActivity extends Activity {
                 if(spec.generalEnabled){toggle("Priorizar Gemini para perguntas gerais (envia a pergunta pública ao Gemini)","gemini.first",false);label("Sem prioridade, a geração auxilia quando o modelo local não consegue responder. Use Gemini: seguido de uma pergunta geral para testar diretamente.",14);}
                 label(SupabaseSession.status(prefs),14);
                 if(!authStatus.isEmpty())label(authStatus,14);
-                if(!authBusy){button("Entrar com Auth0",this::login);
+                if(!authBusy){button(SupabaseSession.auth0Configured(this)?"Entrar com Auth0":"Entrar no Supabase",this::login);
                     if(SupabaseSession.present(prefs)){
                         for(IntegrationSpec.Diagnostic action:spec.diagnostics)button(action.label,()->diagnostic(action.id));
-                        button("Sair do Auth0 neste aparelho",this::logout);
+                        button(SupabaseSession.auth0Session(prefs)?"Sair do Auth0 neste aparelho":"Sair do Supabase neste aparelho",this::logout);
                     }}
                 else label("Verificando...",14);
             }
@@ -59,22 +60,34 @@ public final class PluginsActivity extends Activity {
     }
     private void login(){
         if(authBusy||closed)return;
-        if(!OnlineEngine.enabled(prefs)){authStatus="Ative Eleonor online para conectar.";render();return;}
-        if(!OnlineResearch.network(this,prefs)){authStatus=OnlineResearch.networkDenied(prefs);render();return;}
-        authBusy=true;authStatus="";render();
-        SupabaseSession.login(this,prefs,
-            ()->runOnUiThread(()->{
-                if(closed)return;
-                authBusy=false;
-                runAuth(()->{SupabaseSession.call(prefs,new org.json.JSONObject().put("mode","online_status"),()->closed||!OnlineEngine.enabled(prefs));return "Login Auth0 e acesso ao gateway confirmados.";});
-            }),
-            msg->runOnUiThread(()->{if(closed)return;authBusy=false;authStatus=msg;render();}));
+        if(SupabaseSession.auth0Configured(this)){
+            if(!OnlineEngine.enabled(prefs)){authStatus="Ative Eleonor online para conectar.";render();return;}
+            if(!OnlineResearch.network(this,prefs)){authStatus=OnlineResearch.networkDenied(prefs);render();return;}
+            authBusy=true;authStatus="";render();
+            SupabaseSession.login(this,prefs,
+                ()->runOnUiThread(()->{
+                    if(closed)return;
+                    authBusy=false;
+                    runAuth(()->{SupabaseSession.call(prefs,new org.json.JSONObject().put("mode","online_status"),()->closed||!OnlineEngine.enabled(prefs));return "Login Auth0 e acesso ao gateway confirmados.";});
+                }),
+                msg->runOnUiThread(()->{if(closed)return;authBusy=false;authStatus=msg;render();}));
+            return;
+        }
+        // Login legado Supabase (e-mail/senha) — fallback não destrutivo enquanto o tenant Auth0 não está provisionado.
+        LinearLayout fields=new LinearLayout(this);fields.setOrientation(LinearLayout.VERTICAL);
+        EditText email=new EditText(this);email.setHint("E-mail do usuário Eleonor");email.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);email.setSingleLine(true);fields.addView(email);
+        EditText password=new EditText(this);password.setHint("Senha");password.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);password.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO);password.setSingleLine(true);fields.addView(password);
+        new AlertDialog.Builder(this).setTitle("Entrar no Supabase Eleonor").setMessage("Use o usuário autorizado do projeto. Não é a senha da sua conta administrativa Supabase.").setView(fields).setNegativeButton("Cancelar",null).setPositiveButton("Entrar",(d,w)->{
+            final String e=email.getText().toString().trim(),pw=password.getText().toString();password.setText("");
+            if(e.isEmpty()||pw.isEmpty()||e.length()>320||pw.length()>1024){authStatus="Informe e-mail e senha.";render();return;}
+            runAuth(()->{SupabaseSession.login(prefs,e,pw,()->closed);SupabaseSession.call(prefs,new org.json.JSONObject().put("mode","online_status"),()->closed||!OnlineEngine.enabled(prefs));return "Acesso ao serviço online confirmado.";});
+        }).show();
     }
     private void logout(){
         if(authBusy||closed)return;
         authBusy=true;authStatus="";render();
         SupabaseSession.logout(this,prefs,
-            ()->runOnUiThread(()->{if(closed)return;authBusy=false;authStatus="Sessão Auth0 removida.";render();}),
+            ()->runOnUiThread(()->{if(closed)return;authBusy=false;authStatus="Sessão removida deste aparelho.";render();}),
             msg->runOnUiThread(()->{if(closed)return;authBusy=false;authStatus=msg;render();}));
     }
     private void diagnostic(String id){

@@ -22,11 +22,22 @@ import java.util.function.Consumer;
 import javax.net.ssl.HttpsURLConnection;
 import org.json.*;
 
-/** Auth0 Universal Login (PKCE) session driving Supabase Edge Functions and Third-Party Auth. */
+/**
+ * Auth0 Universal Login (PKCE) session driving Supabase Edge Functions and Third-Party Auth.
+ *
+ * MIGRAÇÃO NÃO DESTRUTIVA (modo dual — review core 57): o caminho Auth0 vale quando
+ * configurado (strings.xml com tenant real). Enquanto o tenant Auth0 não está
+ * provisionado, o login legado Supabase (e-mail/senha) e a renovação via
+ * AuthSessionPolicy continuam funcionando, e o gateway valida as duas famílias de
+ * token (supabase/functions/gemini-chat/index.ts). O conector privado
+ * (connector-proxy) exige sessão Auth0: Token Vault não existe no caminho legado.
+ */
 final class SupabaseSession {
     static final String BASE = "https://ilbhnyrcgjcljxzaxuvd.supabase.co";
     static final String GEMINI_PATH = "/functions/v1/gemini-chat";
     static final String CONNECTOR_PROXY_PATH = "/functions/v1/connector-proxy";
+    static final String LEGACY_CIPHER = "supabase.session.cipher";
+    static final String LEGACY_IV = "supabase.session.iv";
 
     private static volatile SecureCredentialsManager credentialsManager;
     private static volatile Context appContext;
@@ -102,22 +113,46 @@ final class SupabaseSession {
         }
     }
 
-    static boolean present(SharedPreferences prefs) {
+    /** Auth0 session is active on this device. */
+    static boolean auth0Session(SharedPreferences prefs) {
         return prefs.getBoolean(Auth0Config.PREF_ACTIVE, false);
     }
 
+    /** Auth0 is configured in this build (real values, not placeholders). */
+    static boolean auth0Configured(Context ctx) {
+        return ctx != null && Auth0Config.isConfigured(ctx);
+    }
+
+    private static boolean legacyPresent(SharedPreferences p) {
+        try {
+            return !PluginSecrets.load(p).isEmpty();
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** A session exists (Auth0 or legacy) — same semantics as before the migration. */
+    static boolean present(SharedPreferences prefs) {
+        return auth0Session(prefs) || legacyPresent(prefs);
+    }
+
     static String status(SharedPreferences p) {
+        if (auth0Session(p)) {
+            String email = p.getString(Auth0Config.PREF_USER_EMAIL, "");
+            String who = email.isEmpty() ? "Sessão Auth0 ativa" : "Auth0: " + email;
+            return android.os.SystemClock.elapsedRealtime() < verifiedUntil
+                ? who + " (acesso confirmado nos últimos 5 minutos)."
+                : who + ". A próxima conexão verificará o acesso automaticamente.";
+        }
+        if (legacyPresent(p)) {
+            return android.os.SystemClock.elapsedRealtime() < verifiedUntil
+                ? "Supabase: acesso confirmado nos últimos 5 minutos."
+                : "Sessão salva. A próxima conexão verificará o acesso automaticamente.";
+        }
         if (appContext != null && !Auth0Config.isConfigured(appContext)) {
-            return Auth0Config.problem(appContext);
+            return Auth0Config.problem(appContext) + " Faça login com o usuário autorizado do Supabase (legado).";
         }
-        if (!present(p)) {
-            return "Entre com sua conta Auth0 autorizada (Universal Login + PKCE).";
-        }
-        String email = p.getString(Auth0Config.PREF_USER_EMAIL, "");
-        String who = email.isEmpty() ? "Sessão Auth0 ativa" : "Auth0: " + email;
-        return android.os.SystemClock.elapsedRealtime() < verifiedUntil
-            ? who + " (acesso confirmado nos últimos 5 minutos)."
-            : who + ". A próxima conexão verificará o acesso automaticamente.";
+        return "Entre com sua conta Auth0 autorizada (Universal Login + PKCE).";
     }
 
     static void login(Activity activity, SharedPreferences prefs, Runnable onSuccess, Consumer<String> onError) {
@@ -148,8 +183,8 @@ final class SupabaseSession {
                     ? result.getUser().getEmail() : "";
                 // Remove legacy password-grant ciphertext without toggling off user plugin consent.
                 boolean saved = prefs.edit()
-                    .remove("supabase.session.cipher")
-                    .remove("supabase.session.iv")
+                    .remove(LEGACY_CIPHER)
+                    .remove(LEGACY_IV)
                     .putBoolean(Auth0Config.PREF_ACTIVE, true)
                     .putString(Auth0Config.PREF_USER_SUB, sub)
                     .putString(Auth0Config.PREF_USER_EMAIL, email)
@@ -172,6 +207,45 @@ final class SupabaseSession {
                 }
             }
         });
+    }
+
+    /**
+     * Login legado Supabase (e-mail/senha) — fallback não destrutivo enquanto o
+     * tenant Auth0 não está provisionado. Mesmo contrato do pré-migração.
+     */
+    static synchronized void login(SharedPreferences p, String email, String password, BooleanSupplier cancel) throws Exception {
+        JSONObject j = request("/auth/v1/token?grant_type=password", new JSONObject().put("email", email).put("password", password), "", cancel);
+        if (cancel.getAsBoolean()) throw new InterruptedIOException("Cancelado");
+        verifiedUntil = 0;
+        store(p, j);
+    }
+
+    private static JSONObject stored(SharedPreferences p) throws Exception {
+        String s = PluginSecrets.load(p);
+        return s.isEmpty() ? null : new JSONObject(s);
+    }
+
+    private static JSONObject store(SharedPreferences p, JSONObject j) throws Exception {
+        String token = j.getString("access_token"), refresh = j.getString("refresh_token");
+        if (!token.matches("[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+") || refresh.isEmpty() || refresh.length() > 4096) throw new IOException("Sessão inválida");
+        long expires = j.optLong("expires_at", System.currentTimeMillis() / 1000 + Math.max(0, j.optLong("expires_in", 0)));
+        JSONObject save = new JSONObject().put("access_token", token).put("refresh_token", refresh).put("expires_at", expires);
+        PluginSecrets.save(p, save.toString());
+        return save;
+    }
+
+    private static JSONObject renew(SharedPreferences p, JSONObject j, BooleanSupplier cancel) throws Exception {
+        if (cancel.getAsBoolean()) throw new InterruptedIOException("Cancelado");
+        verifiedUntil = 0;
+        try {
+            // Once dispatched, persist the rotated token even if the caller leaves the screen.
+            return store(p, request("/auth/v1/token?grant_type=refresh_token",
+                new JSONObject().put("refresh_token", j.getString("refresh_token")), "", () -> false));
+        } catch (HttpError e) {
+            if (AuthSessionPolicy.revoked(e.code, e.reason)) PluginSecrets.clear(p);
+            if (e.code == 400 || e.code == 401 || e.code == 403) throw new HttpError(401, "AUTH_REQUIRED");
+            throw e;
+        }
     }
 
     static void logout(Activity activity, SharedPreferences prefs, Runnable onDone, Consumer<String> onError) {
@@ -203,19 +277,20 @@ final class SupabaseSession {
     private static boolean clearLocalState(Context context, SharedPreferences prefs) {
         SecureCredentialsManager mgr = manager(context);
         if (mgr != null) mgr.clearCredentials();
+        // Logout removes sessions ONLY (Auth0 + legacy); user consent toggles are
+        // preserved — legacy semantics kept intentionally (review core 57).
         return prefs.edit()
             .remove(Auth0Config.PREF_ACTIVE)
             .remove(Auth0Config.PREF_USER_SUB)
             .remove(Auth0Config.PREF_USER_EMAIL)
-            .remove("supabase.session.cipher")
-            .remove("supabase.session.iv")
-            .putBoolean("enabled.gemini", false)
+            .remove(LEGACY_CIPHER)
+            .remove(LEGACY_IV)
             .commit();
     }
 
     private static Credentials readCredentials(SharedPreferences prefs) throws HttpError, InterruptedException {
         SecureCredentialsManager mgr = credentialsManager;
-        if (mgr == null || !present(prefs)) throw new HttpError(401, "AUTH_REQUIRED");
+        if (mgr == null || !auth0Session(prefs)) throw new HttpError(401, "AUTH_REQUIRED");
         CountDownLatch latch = new CountDownLatch(1);
         AtomicReference<Credentials> ok = new AtomicReference<>();
         AtomicReference<CredentialsManagerException> fail = new AtomicReference<>();
@@ -253,16 +328,39 @@ final class SupabaseSession {
 
     static synchronized JSONObject callFunction(SharedPreferences p, String path, JSONObject body, BooleanSupplier cancel) throws Exception {
         if (path == null || !path.startsWith("/functions/v1/")) throw new IllegalArgumentException("Rota inválida");
-        Credentials creds = readCredentials(p);
-        String token = creds.getAccessToken();
-        if (token == null || token.isEmpty()) throw new HttpError(401, "AUTH_REQUIRED");
-        try {
-            JSONObject result = request(path, body, token, cancel);
-            verifiedUntil = android.os.SystemClock.elapsedRealtime() + 300000L;
-            return result;
-        } catch (HttpError e) {
-            if (e.code == 401 || e.code == 403) verifiedUntil = 0;
-            throw e;
+        if (CONNECTOR_PROXY_PATH.equals(path) && !auth0Session(p)) {
+            // Conector privado (Token Vault) exige Auth0; o caminho legado não o possui.
+            throw new HttpError(401, "AUTH0_REQUIRED");
+        }
+        if (auth0Session(p)) {
+            Credentials creds = readCredentials(p);
+            String token = creds.getAccessToken();
+            if (token == null || token.isEmpty()) throw new HttpError(401, "AUTH_REQUIRED");
+            try {
+                JSONObject result = request(path, body, token, cancel);
+                verifiedUntil = android.os.SystemClock.elapsedRealtime() + 300000L;
+                return result;
+            } catch (HttpError e) {
+                if (e.code == 401 || e.code == 403) verifiedUntil = 0;
+                throw e;
+            }
+        }
+        // Caminho legado (fallback não destrutivo): token armazenado + renovação/retry via AuthSessionPolicy.
+        JSONObject j = stored(p);
+        if (j == null) throw new HttpError(401, "AUTH_REQUIRED");
+        boolean refreshed = AuthSessionPolicy.refreshDue(j.optLong("expires_at"), System.currentTimeMillis() / 1000);
+        if (refreshed) j = renew(p, j, cancel);
+        for (;;) {
+            try {
+                JSONObject result = request(path, body, j.getString("access_token"), cancel);
+                verifiedUntil = android.os.SystemClock.elapsedRealtime() + 300000L;
+                return result;
+            } catch (HttpError e) {
+                if (e.code == 401 || e.code == 403) verifiedUntil = 0;
+                if (!AuthSessionPolicy.retry(e.code, refreshed)) throw e;
+                j = renew(p, j, cancel);
+                refreshed = true;
+            }
         }
     }
 
@@ -290,9 +388,10 @@ final class SupabaseSession {
             if ("TOKEN_VAULT_NOT_CONFIGURED".equals(h.reason)) return "Configure o Token Vault do Auth0 no servidor Supabase (connector-proxy).";
             if ("GITHUB_ACCOUNT_NOT_CONNECTED".equals(h.reason)) return "Conecte sua conta GitHub ao Auth0 (Connected Accounts / Token Vault).";
             if ("CONFIRMATION_REQUIRED".equals(h.reason)) return "Ação de escrita bloqueada: confirmação explícita obrigatória.";
+            if ("AUTH0_REQUIRED".equals(h.reason)) return "Ações autenticadas de conectores exigem sessão Auth0 ativa neste aparelho.";
             if ("GENERAL_QUERY_REQUIRES_SOURCE_OR_LOCAL".equals(h.reason)) return "Essa pergunta precisa de fonte atualizada ou processamento local; não será enviada à geração geral.";
             if ("NO_GROUNDED_RESULT".equals(h.reason)) return "Gemini não retornou fontes e evidências de pesquisa.";
-            if (h.code == 401) return "Sessão Auth0 ausente, inválida ou expirada. Entre com Auth0.";
+            if (h.code == 401) return "Sessão ausente, inválida ou expirada. Entre com Auth0 ou com o usuário Supabase autorizado.";
             if (h.code == 403) return "Acesso negado: somente o proprietário autorizado.";
             if ("GEMINI_FREE_LIMIT".equals(h.reason)) return "Limite gratuito Gemini atingido." + h.attempts;
             if ("FREE_SEARCH_MODEL_UNAVAILABLE".equals(h.reason)) return "Modelo gratuito de pesquisa Google indisponível neste projeto. A geração de texto pode funcionar separadamente.";
