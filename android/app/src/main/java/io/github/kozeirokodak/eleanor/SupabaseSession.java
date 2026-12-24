@@ -227,8 +227,13 @@ final class SupabaseSession {
         Credentials creds = ok.get();
         if (creds != null) return creds;
         CredentialsManagerException err = fail.get();
-        String code = err == null ? "NO_CREDENTIALS" : err.getCode();
-        if ("NO_CREDENTIALS".equals(code) || "REFRESH_FAILED".equals(code) || "CREDENTIALS_EXPIRED".equals(code)) {
+        String msg = err == null || err.getMessage() == null ? "" : err.getMessage();
+        if (err == null
+                || msg.contains("No Credentials")
+                || msg.contains("no Refresh Token")
+                || msg.contains("session_expiry")
+                || msg.contains("encryption keys invalid")
+                || msg.contains("Credentials must have a valid")) {
             prefs.edit().remove(Auth0Config.PREF_ACTIVE).commit();
         }
         throw new HttpError(401, "AUTH_REQUIRED");
