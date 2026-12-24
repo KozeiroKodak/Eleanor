@@ -86,6 +86,36 @@ chave, nenhuma credencial é salva e não existe fallback não criptografado.
 O autoteste orienta o próximo passo (aparelho/ROM com Keystore restrito,
 versão do Android, etc.).
 
+### Causa raiz confirmada e correção (core 58 / v0.1.56-alpha)
+
+O autoteste do usuário (Motorola Edge 20, Android 14) reportou:
+`KeyGenerator(AndroidKeyStore, AES/GCM/NoPadding) → NoSuchAlgorithmException:
+no such algorithm: AES/GCM/NoPadding for provider AndroidKeyStore` — ou seja,
+**o provider AndroidKeyStore deste aparelho não registra o algoritmo
+AES/GCM/NoPadding** (limitação de ROM/aparelho; o padrão canônico do Android
+pressupõe que existe). O padrão anterior exigia esse algoritmo e falhava em
+todo salvamento de credencial.
+
+Correção — cadeia de provisionamento não destrutiva em dois modos:
+
+- **Modo A (canônico)**: AES/GCM/NoPadding no AndroidKeyStore (comportamento
+  idêntico ao anterior; chave nunca sai do hardware). Dispositivos que já
+  funcionam não mudam nada (mesmo alias, mesmo formato de ciphertext).
+- **Modo B (fallback RSA-wrap)**: quando o modo A lança exceção, gera-se um
+  AES-256 aleatório (provider default/Conscrypt — presente em todo Android)
+  **embrulhado com uma chave RSA-2048 no AndroidKeyStore** (chave privada nunca
+  sai do hardware). O wrap (ciphertext) fica em SharedPreferences; os dados são
+  cifrados com AES/GCM do provider default. PKCS1 v1.5 no wrap é aceitável: a
+  chave embrulhada é aleatória e só o app a desenrola (sem oráculo exposto).
+- **Fail-closed mantido**: se RSA também falhar, o salvamento falha com
+  diagnóstico completo (o autoteste agora sonda o modo B e reporta exatamente
+  qual elo quebrou). Nunca há armazenamento em claro.
+
+Migração: nenhum dispositivo tem credenciais salvas no estado quebrado (o
+salvamento nunca concluiu), logo não há migração de ciphertext; o modo é
+escolhido na construção do gerenciador e persistido implicitamente (alias A
+existente ⇒ modo A; wrap presente ⇒ modo B).
+
 ### Limitações conhecidas (documentadas, não lançadas às cegas)
 
 - **OAuth**: nenhum template atual usa OAuth (todos API key/bearer). O método

@@ -33,6 +33,21 @@ class FlowDiagnosticsTests(unittest.TestCase):
         self.assertIn('KeyGenerator.getInstance("AES/GCM/NoPadding", KEYSTORE_PROVIDER)', self.mgr)
         self.assertIn('Cipher.getInstance("AES/GCM/NoPadding", KEYSTORE_PROVIDER)', self.mgr)
 
+    def test_rsa_wrap_fallback_present(self):
+        """Causa raiz confirmada em produção (MTP-040): Motorola Edge 20 / Android 14
+        sem 'AES/GCM/NoPadding' no AndroidKeyStore. O fallback RSA-wrap (modo B) deve
+        existir como caminho de armazenamento seguro não destrutivo."""
+        mgr = (ROOT / "android/app/src/main/java/io/github/kozeirokodak/eleanor/UniversalProviderManager.java").read_text(encoding="utf8")
+        self.assertIn("KEYSTORE_RSA_ALIAS", mgr)
+        self.assertIn("KEY_WRAPPED_AES", mgr)
+        self.assertIn("ENCRYPTION_PADDING_RSA_PKCS1", mgr)
+        self.assertIn("RSA/ECB/PKCS1Padding", mgr)
+        self.assertIn("provisionEncryptionKey", mgr)
+        self.assertIn("probeModeB", mgr)
+        self.assertIn("cipherProvider", mgr)
+        # Fail-closed: sem caminho seguro, lança exceção (nenhum armazenamento em claro)
+        self.assertNotIn("MODE_INSECURE", mgr)
+
     def test_self_test_does_not_leak_secrets(self):
         # O autoteste só criptografa a string fixa "probe"; nunca lê credenciais.
         body = self.mgr.split("public static String keystoreSelfTest()")[1].split("private static String describeError")[0]
