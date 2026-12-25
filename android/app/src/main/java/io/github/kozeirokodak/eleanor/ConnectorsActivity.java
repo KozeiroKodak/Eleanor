@@ -76,10 +76,13 @@ public final class ConnectorsActivity extends Activity {
         title(list, SupabaseSession.status(authPrefs), 14);
         if (!authMessage.isEmpty()) title(list, authMessage, 14);
         if (!authBusy) {
-            if (!SupabaseSession.present(authPrefs)) {
-                button(list, SupabaseSession.auth0Configured(this) ? "Entrar com Auth0" : "Auth0 não configurado — ações autenticadas exigem Auth0", v -> login());
-            } else {
-                button(list, SupabaseSession.auth0Session(authPrefs) ? "Sair do Auth0 neste aparelho" : "Sair do Supabase neste aparelho", v -> logout());
+            boolean auth0Session = SupabaseSession.auth0Session(authPrefs);
+            boolean sessionPresent = SupabaseSession.present(authPrefs);
+            if (!auth0Session && SupabaseSession.auth0Configured(this)) {
+                button(list, "Entrar com Auth0", v -> login());
+            }
+            if (sessionPresent) {
+                button(list, auth0Session ? "Sair do Auth0 neste aparelho" : "Sair do Supabase neste aparelho", v -> logout());
             }
         } else {
             title(list, "Autenticando…", 14);
