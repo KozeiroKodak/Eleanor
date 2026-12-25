@@ -25,6 +25,7 @@ jobs:
       SOURCE_BRANCH: ${{ github.event.workflow_run.head_branch }}
       SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
       RESULT: ${{ github.event.workflow_run.conclusion }}
+      AUTOPILOT_PAT: ${{ secrets.AUTOPILOT_PAT }}
     steps:
       - name: Create or ready a verified working-branch PR
         shell: bash
@@ -48,5 +49,12 @@ jobs:
           head="$(gh pr view "$pr" --repo "$GH_REPO" --json headRefOid --jq .headRefOid)"
           [[ "$head" == "$SOURCE_SHA" ]] || exit 0
           draft="$(gh pr view "$pr" --repo "$GH_REPO" --json isDraft --jq .isDraft)"
-          [[ "$draft" == false ]] || gh pr ready "$pr" --repo "$GH_REPO"
-          echo "PR #$pr ready; full Update/Brain gates will decide merge eligibility."
+          if [[ "$draft" == false ]]; then
+            echo "PR #$pr already ready; full Update/Brain gates will decide merge eligibility."
+            exit 0
+          fi
+          if GH_TOKEN="${AUTOPILOT_PAT:-$GH_TOKEN}" gh pr ready "$pr" --repo "$GH_REPO"; then
+            echo "PR #$pr ready; full Update/Brain gates will decide merge eligibility."
+          else
+            echo "::warning::PR #$pr ($SOURCE_BRANCH) validated but could not be marked ready: the github-actions integration cannot call markPullRequestReadyForReview. Run 'gh pr ready $pr' manually, or add the AUTOPILOT_PAT secret (fine-grained PAT with Pull requests: Read and write) to automate this step."
+          fi
