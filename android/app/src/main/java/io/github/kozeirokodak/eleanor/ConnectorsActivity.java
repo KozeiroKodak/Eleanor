@@ -175,6 +175,9 @@ public final class ConnectorsActivity extends Activity {
                 Button noteWrite = button(list, "Registrar nota em eleonor_memory", v -> promptSupabaseNote(a));
                 noteWrite.setEnabled(!busy);
             } else if ("github".equals(a.id())) {
+                Button link = button(list, "Vincular conta GitHub", v -> startActivity(
+                    GithubLinkActivity.newRequest(this)));
+                link.setEnabled(!busy);
                 Button authRead = button(list, "Testar GitHub via Token Vault", v ->
                     runProxy(a, ConnectorActionPolicy.Action.GITHUB_REPO_INFO, DEFAULT_REPO, "", "", false));
                 authRead.setEnabled(!busy);
