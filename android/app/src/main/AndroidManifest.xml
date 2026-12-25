@@ -16,7 +16,7 @@
         <activity android:name=".ApiImportActivity" android:exported="false"/>
         <activity android:name=".ConnectorsActivity" android:exported="false"/>
         <activity android:name=".GithubLinkActivity" android:exported="true"
-            android:launchMode="singleTop" android:configChanges="orientation|screenSize|keyboardHidden">
+            android:launchMode="singleTask" android:configChanges="orientation|screenSize|keyboardHidden">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>
