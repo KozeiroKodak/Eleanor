@@ -35,6 +35,7 @@ jobs:
           deno test supabase/functions/gemini-chat/*_test.ts
           deno check supabase/functions/connector-proxy/index.ts
           deno test supabase/functions/connector-proxy/*_test.ts
+          deno check supabase/functions/user-connectors/index.ts
       - name: Check deployment credential
         id: credential
         run: |
@@ -53,6 +54,17 @@ jobs:
         if: steps.credential.outputs.configured == 'true'
         run: |
           npx --yes supabase@3.5.0 functions deploy connector-proxy --remote="$PROJECT_REF" --use-api --yes
+      - name: Deploy public user-connectors (separate Auth0 audience)
+        if: steps.credential.outputs.configured == 'true'
+        run: |
+          set -euo pipefail
+          npx --yes supabase@3.5.0 functions deploy user-connectors --remote="$PROJECT_REF" --use-api --yes
+          python3 - <<'PY'
+          import json,os
+          with open("deployment-summary.json") as f: summary=json.load(f)
+          summary["user_connectors"]={"status":"deployed","source_sha":os.environ["DEPLOY_SHA"]}
+          with open("deployment-summary.json","w") as f: json.dump(summary,f,indent=2)
+          PY
       - name: Record unavailable deployment credential
         if: steps.credential.outputs.configured != 'true'
         run: |
