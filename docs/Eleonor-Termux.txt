@@ -1,0 +1,356 @@
+ELEONOR  /  MIGRAÇÃO DO TERMUX PARA UM ANDROID RESERVA
+Guia de bolso • Ubuntu ARM64 • OpenCode • GitHub • Supabase
+
+ESCOLHA O CAMINHO
+
+A  Reserva independente (recomendado para usar os dois aparelhos)
+   Siga 1 → 2 → 3A → 4 → 5 → 6. Recria o ambiente a partir do GitHub.
+   Conversas locais, alterações sem push e chaves não vêm com o clone.
+
+B  Substituição do aparelho com cópia do Ubuntu
+   Siga 1 → 3B origem → 2 no reserva → 3B destino → 4 → 5 → 6.
+   Preserva o que está dentro do Ubuntu, inclusive .git, configurações,
+   arquivos locais e possíveis credenciais. Não copia o aplicativo Android,
+   a pasta pessoal externa do Termux, processos vivos ou o banco remoto.
+   Use somente em aparelho próprio e confiável, com arquitetura compatível.
+
+Se o aparelho antigo quebrou e não existe backup, use A. Só é possível
+recuperar dados que foram enviados ao servidor ou salvos separadamente.
+
+COMO LER
+TERMUX = terminal normal do Android, geralmente com prompt $.
+UBUNTU = depois de proot-distro login ubuntu, prompt root@localhost.
+APP = interface gráfica do OpenCode. O servidor pode ficar no reserva
+e o app de controle no aparelho principal.
+Copie apenas as linhas recuadas, um bloco de cada vez. Pare se houver erro.
+Nunca envie capturas com tokens, links de pareamento ou códigos de login.
+
+1  ANTES DE MUDAR  /  aparelho antigo, se disponível
+
+UBUNTU • Aguarde o agente encerrar o trabalho. Confira a cópia local.
+
+    cd /root/Eleanor
+    git status --short --branch
+    git rev-parse HEAD
+    git branch -vv
+    git stash list
+    git fetch origin
+    git log --oneline '@{u}..HEAD'
+    gh pr view 61 --json state,headRefName,headRefOid
+
+Anote branch e SHA. Se o fetch falhar ou faltar upstream, não presuma
+sincronização. Se houver commits locais, stashes, arquivos novos, alterações
+ou configurações ignoradas importantes, preserve-os antes de usar A.
+Use B como cópia de segurança ou envie apenas alterações revisadas pelo PIM
+para a branch correta. Nunca inclua .env, tokens ou configurações pessoais
+num commit. Revise opencode.json e os arquivos criados por supabase link.
+Não apague o antigo até validar o reserva. Se ambos estiverem ligados,
+somente um agente deve escrever na mesma branch por vez.
+
+2  PREPARAR O RESERVA  /  TERMUX
+
+Instale Termux pelo F-Droid ou GitHub oficial. Plugins devem vir da mesma
+fonte do Termux. Instale o app OpenCode no aparelho que vai controlar o
+servidor. Use Wi-Fi estável, carregador e espaço livre suficiente.
+
+    pkg update && pkg upgrade -y
+    pkg install -y proot-distro git tmux gnupg
+    uname -m
+    df -h "$HOME"
+    proot-distro list
+
+Este roteiro pressupõe aarch64. Se aparecer armv7l, pare antes de instalar
+binários ARM64 ou restaurar o Ubuntu do Motorola. Se já houver ubuntu no
+destino, não restaure por cima. Faça um backup independente primeiro.
+Se escolheu B, pule agora para 3B DESTINO.
+
+3A  INSTALAÇÃO LIMPA
+
+TERMUX
+
+    proot-distro install ubuntu
+    proot-distro login ubuntu
+
+UBUNTU • Se aparecer o fuso horário de Brasília, use America → Sao_Paulo.
+Se aparecer uma pergunta sobre substituir um arquivo de configuração,
+leia a diferença. N mantém sua versão atual.
+
+    apt update
+    apt install -y ca-certificates curl git gh unzip zip jq tmux htop nano ripgrep build-essential python3 nodejs npm openjdk-21-jdk-headless
+    node --version
+    npm --version
+    npm install -g deno@2
+    deno --version
+
+OpenCode • Use o instalador oficial que funcionou no aparelho principal.
+
+    curl -fsSL https://opencode.ai/v2/install -o /tmp/install-opencode.sh
+    bash /tmp/install-opencode.sh
+    source ~/.bashrc
+    opencode --version
+
+GitHub • Prefira login no navegador. Se não abrir automaticamente, acesse
+https://github.com/login/device e use o código exibido pelo próprio gh.
+Se preferir PAT, use um token do reserva com permissões mínimas e cole
+somente no campo oculto de gh auth login. O gh pode armazená-lo em texto
+simples no Ubuntu. Não dê acesso administrativo ao agente por padrão.
+
+    gh auth login --hostname github.com --git-protocol https --web
+    gh auth setup-git
+    gh api user --jq .login
+
+Confira se retornou KozeiroKodak. Para o e-mail de commits, confirme o
+endereço noreply nas configurações de e-mail do GitHub.
+
+    git config --global user.name "KozeiroKodak"
+    git config --global user.email "$(gh api user --jq .id)+KozeiroKodak@users.noreply.github.com"
+    cd /root
+    gh repo clone KozeiroKodak/Eleanor
+    cd /root/Eleanor
+    gh pr view 61 --json state,headRefName,headRefOid
+
+Somente se a PR #61 continuar OPEN e você for retomar a Missão 5, execute
+
+    gh pr checkout 61
+
+Se estiver integrada, use main atualizada. Se estiver fechada sem merge,
+confira o checkpoint antes de escolher a branch. A branch histórica era
+feat/universal-provider-manager-m5. Não fixe um SHA antigo.
+
+Supabase CLI • Ubuntu ARM64. Se o download falhar, pare e confira os
+arquivos oficiais da release. Não instale um pacote incompleto.
+
+    cd /tmp
+    gh release download --repo supabase/cli --pattern '*linux*arm64*.deb' --output supabase.deb --clobber && apt install -y ./supabase.deb
+    supabase --version
+    supabase login --no-browser
+
+Abra o link de login no navegador. Na versão usada no Motorola, o código
+era de 8 caracteres. Cole o código de verificação solicitado. Nunca cole
+um token pessoal sbp_ nesse campo. Pule para 4.
+
+3B  CÓPIA CRIPTOGRAFADA DO UBUNTU
+
+ORIGEM • No Ubuntu antigo, conclua tarefas e interrompa o servidor.
+Se usava túnel, desligue o acesso remoto antes de copiar. Isso desconecta
+o app. Mantenha o servidor antigo parado durante a restauração.
+
+    opencode service set remote false
+    opencode service stop
+    exit
+
+TERMUX antigo • Feche outras sessões Ubuntu. Execute no Bash do Termux.
+Autorize o armazenamento. Use uma senha longa, única e guardada à parte.
+O arquivo inclui material sensível mesmo que o repositório seja público.
+
+    pkg install -y gnupg
+    termux-setup-storage
+
+Depois de liberar o acesso, confira o nome ubuntu e o espaço disponível.
+
+    proot-distro list
+    df -h "$HOME" ~/storage/downloads
+    cd ~/storage/downloads
+    pwd
+
+Confirme que está em Downloads. Escolha um nome novo se o arquivo existir.
+A saída é criptografada antes da gravação no armazenamento compartilhado.
+
+    export GPG_TTY=$(tty)
+    set -o pipefail
+    proot-distro backup ubuntu | gpg --pinentry-mode loopback --symmetric --cipher-algo AES256 --output eleonor-ubuntu.tar.gpg && sha256sum eleonor-ubuntu.tar.gpg > eleonor-ubuntu.tar.gpg.sha256
+    sha256sum -c eleonor-ubuntu.tar.gpg.sha256
+
+Exija sucesso sem avisos de arquivos incompletos. Se falhar, não use o
+arquivo parcial. Transfira os dois arquivos para Downloads no reserva,
+por exemplo via USB. Guarde a senha separadamente. Compare o hash também
+com o original por um canal confiável. Se ainda não fez 2, faça agora.
+
+DESTINO • TERMUX do reserva. Não instale Ubuntu antes de restaurar.
+ATENÇÃO: restaurar sobre um Ubuntu existente pode apagar todo o conteúdo
+anterior, inclusive se a restauração falhar. Prossiga só com destino vazio.
+
+    termux-setup-storage
+
+Depois de autorizar, execute
+
+    cd ~/storage/downloads
+    proot-distro list
+    sha256sum -c eleonor-ubuntu.tar.gpg.sha256
+
+Somente se aparecer OK e não houver ubuntu instalado, valide a senha e
+a integridade antes de restaurar.
+
+    export GPG_TTY=$(tty)
+    set -o pipefail
+    gpg --pinentry-mode loopback --decrypt eleonor-ubuntu.tar.gpg > /dev/null && gpg --pinentry-mode loopback --decrypt eleonor-ubuntu.tar.gpg | proot-distro restore
+
+Após sucesso
+
+    proot-distro login ubuntu
+
+UBUNTU • Compare com as anotações da etapa 1 antes de trocar de branch.
+
+    cd /root/Eleanor
+    git status --short --branch
+    git rev-parse HEAD
+    git stash list
+    gh api user --jq .login
+    supabase projects list
+
+Se faltarem credenciais, repita os logins de 3A. Confira se Deno e tmux
+foram instalados no antigo. Se necessário, instale as dependências de 3A.
+A cópia pode reutilizar sessões OAuth, tokens e identidade do túnel.
+Não ligue os dois servidores clonados em paralelo. Para uso simultâneo,
+prefira A no reserva. Após validar a troca, revogue credenciais antigas e
+refaça os logins afetados no reserva. Remova cópias desnecessárias de
+Downloads. Mantenha um backup protegido fora do aparelho.
+
+4  VINCULAR E VALIDAR  /  UBUNTU
+
+    cd /root/Eleanor
+    git status --short --branch
+    gh repo view KozeiroKodak/Eleanor-ota --json nameWithOwner
+    supabase projects list
+
+Confirme Eleonor • ilbhnyrcgjcljxzaxuvd • produção. Se já estiver
+vinculado ao projeto correto, pule o link. Se aparecer outro projeto,
+pare e confira a conta antes de continuar.
+
+    supabase link --project-ref ilbhnyrcgjcljxzaxuvd
+    supabase functions list
+    opencode mcp list
+
+Confira gemini-chat. Somente se supabase-eleonor estiver ausente, adicione
+o MCP dentro de /root/Eleanor. Isso grava configuração local no projeto.
+
+    opencode mcp add supabase-eleonor --url 'https://mcp.supabase.com/mcp?project_ref=ilbhnyrcgjcljxzaxuvd&read_only=true'
+
+Se a conexão já existir, confira se aponta para o mesmo projeto em modo
+somente leitura. Se precisar autenticar, autorize pelo navegador do reserva.
+
+    opencode mcp auth supabase-eleonor
+    opencode mcp list
+    git status --short
+
+Resultado esperado: supabase-eleonor connected. O modo de leitura vale
+para esse MCP. A CLI e o terminal têm permissões próprias. Não teste
+escrita em produção. A falta de Docker impede a pilha Supabase local,
+mas não impede listar funções remotas. Não execute deploy ou db push.
+
+5  CONECTAR O APP E CONFIGURAR OS MOTORES  /  UBUNTU
+
+    cd /root/Eleanor
+    opencode service start
+    opencode service status
+
+Para uso local pelo navegador no próprio reserva
+
+    opencode pair
+
+Abra o link no navegador do mesmo aparelho. O app Android testado recusou
+localhost. Para usar o aplicativo no celular principal ou quando o app
+recusar localhost, habilite o túnel apenas se aceitar acesso pela internet.
+
+    opencode pair --remote
+
+APP • Servidores → Inserir servidor manualmente → cole o link inteiro.
+Em dois aparelhos, também pode escanear o QR diretamente. O link é de uso
+único e expira em 5 minutos. Chame o servidor de “Termux reserva”.
+Mantenha o cadastro do PC separado. Não publique o link nem o QR.
+
+Escolha Eleanor (/root/Eleanor), abra uma nova sessão em Plan. Em Conexões
+ou /connect, autorize cada provedor que desejar. Use /models ou o seletor
+para escolher um modelo disponível. Big Pickle e Nemotron eram opções
+anteriores. Cotas e disponibilidade variam. As chaves dos motores do
+OpenCode são independentes das chaves do aplicativo Eleonor.
+
+6  TESTE DE ACEITAÇÃO  /  antes de aposentar o antigo
+
+UBUNTU • Confira os resultados separadamente. As verificações do projeto
+podem baixar dependências e gerar cache. Revise o git status ao final.
+
+    cd /root/Eleanor
+    gh pr view 61 --json state,headRefName,headRefOid
+    gh pr checks 61
+    deno --version
+    deno check supabase/functions/gemini-chat/index.ts
+    deno test supabase/functions/gemini-chat/*_test.ts
+    python3 scripts/validate-modules.py modules/content.json
+    git status --short --branch
+
+Uma falha de teste pode estar na branch. Compare com o CI do mesmo SHA
+antes de reinstalar ferramentas. O build Android e a OTA assinada continuam
+no pipeline oficial. Não altere manifest.json, não pule o PIM e não
+dispare release-request.json para testar uma migração.
+
+APP • Cole esta mensagem em Plan
+
+    Confirme o diretório, branch e SHA. Leia docs/PROJECT_STATUS.txt e
+    docs/PIM.md. Consulte a PR #61 e o último CI no GitHub. Pelo MCP
+    supabase-eleonor, consulte somente os IDs mais recentes de
+    eleonor_memory.timeline e eleonor_memory.relatorio. Informe o que
+    funcionou, o que falhou e o que não foi testado. Não exiba segredos,
+    não altere arquivos ou dados, não faça push, merge, deploy ou OTA.
+
+Confira se o SHA e os dados batem. Leitura bem-sucedida não comprova
+permissão de push. Não amplie permissões apenas para passar nesse teste.
+
+7  ROTINA DIÁRIA E RECUPERAÇÃO
+
+TERMUX • Após reiniciar o celular, abra uma sessão recuperável.
+
+    tmux new-session -A -s eleonor
+
+Se abriu um terminal novo do Termux, entre no Ubuntu. Se já voltou ao
+prompt root@localhost, pule o login.
+
+    proot-distro login ubuntu
+
+UBUNTU
+
+    cd /root/Eleanor
+    opencode service status
+
+Se estiver parado, use opencode service start. Para sair do tmux sem
+fechar a sessão, pressione Ctrl+B, solte e toque D. Para voltar, use o
+mesmo comando tmux no Termux. O tmux não sobrevive à reinicialização
+do celular nem impede o Android de encerrar processos.
+
+ANDROID • Em Aplicativos → Termux, permita dados em segundo plano e,
+se necessário, bateria sem restrições. Os nomes variam por fabricante.
+Teste com a tela apagada. Um reserva ligado em Wi-Fi estável evita que
+o próprio servidor troque de rede quando o celular principal sai de casa.
+
+WI-FI ↔ 4G • Se aparecer ECONNRESET, aguarde a rede estabilizar, toque
+Tentar novamente e confira opencode service status no reserva. Se houver
+tarefa ativa, evite reiniciar. Como último recurso, no Ubuntu execute
+
+    opencode service restart
+
+Reabra a sessão antes de reenviar trabalho. Só repita o pareamento se
+necessário. Para desligar o túnel, use opencode service set remote false.
+O navegador local evita depender do túnel, mas motores online, GitHub e
+Supabase ainda precisam de internet.
+
+SEGURANÇA • Revogue tokens pessoais expostos em capturas. Não guarde
+senhas neste guia. Em caso de perda do celular, revogue acessos GitHub,
+Supabase, OpenCode e provedores. Use o bloqueio de tela do Android.
+https://github.com/settings/personal-access-tokens
+https://supabase.com/dashboard/account/tokens
+
+REFERÊNCIAS E ATALHOS
+https://f-droid.org/packages/com.termux/
+https://github.com/termux/proot-distro
+https://opencode.ai/docs/cli/web/
+https://opencode.ai/docs/mcp-servers/
+https://cli.github.com/manual/gh_auth_login
+https://github.com/supabase/cli/releases
+https://supabase.com/docs/guides/ai-tools/mcp
+https://docs.deno.com/runtime/getting_started/installation/
+https://github.com/KozeiroKodak/Eleanor/pull/61
+https://github.com/KozeiroKodak/Eleanor-ota
+
+Referência do aparelho original: Android 14, Ubuntu ARM64, OpenCode CLI
+2.5.1, app 0.9.2, Supabase CLI 3.6.0 e Deno 2.x previsto pelo CI.
+Versões novas podem mudar menus e opções. Confira --help em caso de dúvida.
