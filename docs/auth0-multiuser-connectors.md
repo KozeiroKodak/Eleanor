@@ -25,3 +25,18 @@ Referências oficiais:
 - https://auth0.com/docs/authenticate/identity-providers/social-identity-providers/oauth2
 
 Estado: diagnóstico e reserva. Não publicado; não alterar produção até o proxy separado e o fluxo OAuth serem integrados e validados.
+
+## Checklist de atualização OTA — checkpoint 28/12/2026
+
+- [x] Reserva PIM e escopo multiusuário na PR #77 (base `bc7287e`).
+- [x] Proxy separado e autorização por subject/audience; guarda do proprietário preservada (SHA `365a0ca`).
+- [x] Regressões iniciais do proxy: 8/8 locais com upstream simulado; CI do SHA: 8 aprovadas, 1 ignorada.
+- [x] API Auth0 exclusiva Eleanor User Connectors: RS256; escopo `use:connectors` concedido ao Android.
+- [ ] OAuth App Supabase + conexão Auth0 Connected Accounts; login administrativo expirado, entrega segura de credenciais não confirmada.
+- [ ] UI Android independente por provedor, remoção dos recursos fixos e seleção dos recursos do usuário.
+- [ ] Desconexão independente, refresh, paginação e validação real com duas contas.
+- [ ] Deploy do proxy separado, configuração segura e CI do SHA final.
+- [ ] Revisão, merge e publicação oficial OTA assinada; versão vigente reportada: 0.1.58-alpha/Core 60.
+- [ ] Teste físico no aparelho e homologação.
+
+Falha de processo: provisionamento parcial e bloqueio de autenticação não foram comunicados prontamente; checklist anterior não atualizado no momento do checkpoint. Não considerar CI parcial como conclusão da missão. Sem merge/OTA nova. PROJECT_STATUS permanece reservado pela PR #55; este documento é o checkpoint da #77.
