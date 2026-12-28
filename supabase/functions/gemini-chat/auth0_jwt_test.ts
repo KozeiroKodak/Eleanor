@@ -140,7 +140,7 @@ Deno.test("public connector subjects are isolated from owner APIs, other clients
   const connector = { domain: CFG.domain, audience: "https://connectors.example.test", clientId: "native-client-id-42" };
   const bearer = async (claims: Record<string, unknown>) => "Bearer " + await signJwt(
     { alg: "RS256", typ: "JWT", kid: "public-kid" },
-    { iss: `https://${CFG.domain}/`, aud: connector.audience, azp: connector.clientId, exp: now + 300, ...claims }, privateKey,
+    { iss: `https://${CFG.domain}/`, aud: connector.audience, azp: connector.clientId, scope: "openid use:connectors", exp: now + 300, ...claims }, privateKey,
   );
   for (const sub of ["github|alice", "auth0|bob"]) {
     const token = await bearer({ sub });
@@ -149,7 +149,7 @@ Deno.test("public connector subjects are isolated from owner APIs, other clients
     const owner = await verifyAuth0Owner(token, CFG, fetchFn, now * 1000, new Map());
     assertEquals(owner.ok, false);
   }
-  for (const claims of [{ sub: "m2m@clients", gty: "client-credentials" }, { sub: "github|alice", azp: "wrong-client" }, { sub: "github|alice", aud: CFG.audience }, { sub: "github|alice", exp: now - 1 }]) {
+  for (const claims of [{ sub: "m2m@clients", gty: "client-credentials" }, { sub: "github|alice", azp: "wrong-client" }, { sub: "github|alice", scope: "openid" }, { sub: "github|alice", aud: CFG.audience }, { sub: "github|alice", exp: now - 1 }]) {
     assertEquals((await verifyAuth0ConnectorUser(await bearer(claims), connector, fetchFn, now * 1000, new Map())).ok, false);
   }
 });

@@ -33,10 +33,18 @@ Estado: diagnóstico e reserva. Não publicado; não alterar produção até o p
 - [x] Regressões iniciais do proxy: 8/8 locais com upstream simulado; CI do SHA: 8 aprovadas, 1 ignorada.
 - [x] API Auth0 exclusiva Eleanor User Connectors: RS256; escopo `use:connectors` concedido ao Android.
 - [ ] OAuth App Supabase + conexão Auth0 Connected Accounts; login administrativo expirado, entrega segura de credenciais não confirmada.
-- [ ] UI Android independente por provedor, remoção dos recursos fixos e seleção dos recursos do usuário.
-- [ ] Desconexão independente, refresh, paginação e validação real com duas contas.
+- [x] UI Android independente por provedor, remoção dos recursos fixos e seleção dos recursos do usuário.
+- [x] Código de desconexão independente e paginação GitHub implementado; validação CI pendente.
+- [ ] Renovação persistente/validação real com duas contas e desconexão confirmada.
 - [ ] Deploy do proxy separado, configuração segura e CI do SHA final.
 - [ ] Revisão, merge e publicação oficial OTA assinada; versão vigente reportada: 0.1.58-alpha/Core 60.
 - [ ] Teste físico no aparelho e homologação.
 
 Falha de processo: provisionamento parcial e bloqueio de autenticação não foram comunicados prontamente; checklist anterior não atualizado no momento do checkpoint. Não considerar CI parcial como conclusão da missão. Sem merge/OTA nova. PROJECT_STATUS permanece reservado pela PR #55; este documento é o checkpoint da #77.
+
+## Continuação — Android e isolamento
+
+- UI nativa: telas GitHub e Supabase independentes; login Auth0 no audience público; credenciais da API em memória por provedor; vinculação PKCE com nonce de uso único e verificação de subject; seleção de instalação/repositório/projeto após resposta real; issues com confirmação; remoção do vínculo por My Account API filtrada por conexão. Não há repo/projeto pré-selecionado nem sessão do proprietário. Sair da tela descarta tokens; novo acesso requer login, sem refresh persistente nesta etapa.
+- Segurança: exigir escopo use:connectors no JWT público, manter guard privado. Paginação GitHub até 10 páginas de 100; acima do limite erro explícito, não autorizar resultado parcial. O delete do vínculo remove tokens do Token Vault, não revoga tokens previamente exportados no provedor; app não exporta tokens.
+- Testes de contrato atualizados para verificar o novo fluxo no lugar do proxy proprietário (sem remover testes de autorização privada). 9/9 regressões TypeScript em Node 24/WebCrypto (harness local, não Deno), 2/2 verificações Python selecionadas; compilação Android, CI Deno real e testes físicos pendentes.
+- Bloqueio administrativo confirmado pela capacidade dos conectores: não há operação para registrar OAuth App Supabase, criar conexão Auth0 ou configurar grant/segredos Token Vault. Projeto Eleonor ativo; sem deploy incompleto. Necessário configurar escopos My Account read/create/delete, conexão supabase-management e Custom API Client associado à API pública. Não usar navegador conforme instrução do proprietário. Homologação/OTA pendentes.

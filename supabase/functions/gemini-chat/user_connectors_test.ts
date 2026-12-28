@@ -66,3 +66,17 @@ Deno.test("Supabase project authorization is isolated and only returns metadata"
   const b = await handleUserConnectors(request("bob", { action: "supabase_project_info", project_ref: "aaaaaaaaaaaaaaaaaaaa" }), deps);
   assertEquals(b.status, 403);
 });
+
+Deno.test("GitHub resources on a second page remain authorized for the same user", async () => {
+  const { deps } = mock();
+  const original = deps.fetchFn;
+  deps.fetchFn = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (url.includes("/user/installations/1/repositories?") && url.endsWith("page=1")) {
+      return Response.json({ repositories: Array.from({length: 100}, (_, i) => ({ full_name: "alice/repo" + i })) });
+    }
+    return original(input, init);
+  }) as typeof fetch;
+  const response = await handleUserConnectors(request("alice", { action: "github_repo_info", installation_id: 1, repo: "alice/private" }), deps);
+  assertEquals(response.status, 200);
+});

@@ -97,17 +97,30 @@ export async function handleUserConnectors(req: Request, deps: Deps): Promise<Re
     const token = await exchange(provider, verified.token, cfg, deps);
     if (token instanceof Response) return token;
     const get = (path: string, payload?: Record<string, unknown>) => providerRequest(provider, token, path, deps, payload);
+    // Enumerate only the current user resources. Fail closed rather than silently
+    // authorizing from an incomplete page or hiding additional repositories.
+    const githubPages = async (path: string, field: string): Promise<unknown[] | Response> => {
+      const items: unknown[] = [];
+      for (let page = 1; page <= 10; page++) {
+        const data = await get(`${path}?per_page=100&page=${page}`);
+        if (data instanceof Response) return data;
+        const rows = array(record(data)[field]);
+        items.push(...rows);
+        if (rows.length < 100) return items;
+      }
+      return reply(422, { error: "RESOURCE_LIMIT_EXCEEDED" });
+    };
     if (action === "github_installations") {
-      const data = await get("/user/installations?per_page=100");
+      const data = await githubPages("/user/installations", "installations");
       if (data instanceof Response) return data;
-      const items = array(record(data).installations).map(record).filter(x => safeInstallation(x.id)).map(x => ({ id: x.id, account: str(record(x.account).login) }));
+      const items = data.map(record).filter(x => safeInstallation(x.id)).map(x => ({ id: x.id, account: str(record(x.account).login) }));
       return reply(200, { ok: true, installations: items });
     }
     if (provider === "github") {
       // Recheck the installation-scoped repositories using this user's token on every action.
-      const data = await get(`/user/installations/${body.installation_id}/repositories?per_page=100`);
+      const data = await githubPages(`/user/installations/${body.installation_id}/repositories`, "repositories");
       if (data instanceof Response) return data;
-      const repos = array(record(data).repositories).map(record).filter(x => safeRepo(x.full_name)).map(x => ({ full_name: x.full_name, private: x.private === true }));
+      const repos = data.map(record).filter(x => safeRepo(x.full_name)).map(x => ({ full_name: x.full_name, private: x.private === true }));
       if (action === "github_repositories") return reply(200, { ok: true, repositories: repos });
       if (!repos.some(r => r.full_name === body.repo)) return reply(403, { error: "REPOSITORY_NOT_AUTHORIZED" });
       const repo = body.repo as string;

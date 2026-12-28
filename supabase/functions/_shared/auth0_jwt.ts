@@ -233,9 +233,12 @@ export async function verifyAuth0ConnectorUser(
 ): Promise<Auth0VerifyResult> {
   const result = await verifyAuth0Claims(authHeader, config, fetchFn, nowMs, cache);
   if (!result.ok) return result;
-  const { sub, azp, gty } = result.claims;
+  const { sub, azp, gty, scope } = result.claims;
   if (typeof sub !== "string" || sub.length < 3 || sub.length > 160 || sub.endsWith("@clients") || azp !== config.clientId || gty === "client-credentials") {
     return { ok: false, status: 403, code: "CONNECTOR_USER_REQUIRED" };
+  }
+  if (typeof scope !== "string" || !scope.split(/\s+/).includes("use:connectors")) {
+    return { ok: false, status: 403, code: "CONNECTOR_SCOPE_REQUIRED" };
   }
   return { ok: true, sub, token: result.token };
 }
