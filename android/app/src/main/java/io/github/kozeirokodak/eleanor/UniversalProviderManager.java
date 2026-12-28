@@ -98,8 +98,10 @@ public final class UniversalProviderManager {
     private final Context context;
     private final SharedPreferences prefs;
     private final SecretKey encryptionKey;
-    /** Provedor do Cipher AES/GCM: "AndroidKeyStore" (modo A) ou null = provider default/Conscrypt (modo B). */
+    /** Provedor do Cipher AES/GCM: "AndroidKeyStore" (modo A) ou null = provider default/Conscrypt (modos B/C). */
     private String cipherProvider;
+    /** Modo de provisionamento da chave ativo: "A" (hardware), "B" (RSA-wrap) ou "C" (software vinculado ao aparelho). */
+    private String keyMode;
     private final PublicKey otaPublicKey;
 
     private ProviderRegistry registry;
@@ -567,13 +569,14 @@ public final class UniversalProviderManager {
     /**
      * Diagnóstico local e determinístico (sem segredos): reproduz a cadeia de
      * provisionamento de chaves do gerenciador (modo A: AES/GCM no AndroidKeyStore;
-     * modo B: RSA-wrap + AES default) e retorna a primeira operação que falhar,
-     * ou "ok (modo A/B)". Usado apenas para reportar diagnóstico no fluxo /conect
-     * quando o salvamento de credencial falha com erro de segurança.
+     * modo B: RSA-wrap + AES default; modo C: software vinculado ao ANDROID_ID)
+     * e retorna o primeiro elo que falhar ou o estado completo dos fallbacks.
+     * Usado apenas para reportar diagnóstico no fluxo /conect quando o
+     * salvamento de credencial falha com erro de segurança.
      * Não grava nada fora do caminho normal (as chaves criadas são as reais do app).
      */
     @NonNull
-    public static String keystoreSelfTest() {
+    public static String keystoreSelfTest(@NonNull Context ctx) {
         try {
             KeyStore keyStore = KeyStore.getInstance(KEYSTORE_PROVIDER);
             keyStore.load(null);
@@ -592,8 +595,8 @@ public final class UniversalProviderManager {
                     kg.generateKey();
                     modeA = true;
                 } catch (Exception e) {
-                    // Modo A indisponível — sonda o modo B (RSA-wrap) para diagnóstico completo
-                    return probeModeB(keyStore, e);
+                    // Modo A indisponível — sonda B e C para diagnóstico completo
+                    return probeFallbacks(keyStore, e, ctx);
                 }
             }
             if (modeA) {
@@ -614,12 +617,13 @@ public final class UniversalProviderManager {
         }
     }
 
-    /** Sonda o modo B (RSA-wrap) quando o modo A falha; retorna diagnóstico completo. */
+    /** Sonda os fallbacks quando o modo A falha — B (RSA-wrap) e depois C (software vinculado ao aparelho). */
     @NonNull
-    private static String probeModeB(@NonNull KeyStore keyStore, @NonNull Exception modeAFailure) {
+    private static String probeFallbacks(@NonNull KeyStore keyStore, @NonNull Exception modeAFailure, @NonNull Context ctx) {
         StringBuilder sb = new StringBuilder();
         sb.append("AES/GCM AndroidKeyStore indisponível (").append(modeAFailure.getClass().getSimpleName())
             .append(") → modo B (RSA-wrap): ");
+        boolean modeBok = false;
         try {
             if (!keyStore.containsAlias(KEYSTORE_RSA_ALIAS)) {
                 KeyGenerator rg = KeyGenerator.getInstance("RSA", KEYSTORE_PROVIDER);
@@ -632,21 +636,42 @@ public final class UniversalProviderManager {
             }
             java.security.cert.Certificate[] chain = keyStore.getCertificateChain(KEYSTORE_RSA_ALIAS);
             if (chain == null || chain.length == 0) {
-                return sb.append("sem certificado RSA").toString();
+                sb.append("sem certificado RSA");
+            } else {
+                Cipher wrapper = Cipher.getInstance("RSA/ECB/PKCS1Padding", KEYSTORE_PROVIDER);
+                wrapper.init(Cipher.ENCRYPT_MODE, chain[0].getPublicKey());
+                wrapper.doFinal("probe".getBytes(StandardCharsets.UTF_8));
+                Cipher aes = Cipher.getInstance("AES/GCM/NoPadding");
+                KeyGenerator aesKg = KeyGenerator.getInstance("AES");
+                aesKg.init(256);
+                aes.init(Cipher.ENCRYPT_MODE, aesKg.generateKey(), new GCMParameterSpec(128, new byte[12]));
+                aes.doFinal("probe".getBytes(StandardCharsets.UTF_8));
+                modeBok = true;
+                sb.append("OK");
             }
-            Cipher wrapper = Cipher.getInstance("RSA/ECB/PKCS1Padding", KEYSTORE_PROVIDER);
-            wrapper.init(Cipher.ENCRYPT_MODE, chain[0].getPublicKey());
-            wrapper.doFinal("probe".getBytes(StandardCharsets.UTF_8));
-            Cipher aes = Cipher.getInstance("AES/GCM/NoPadding");
-            KeyGenerator aesKg = KeyGenerator.getInstance("AES");
-            aesKg.init(256);
-            aes.init(Cipher.ENCRYPT_MODE, aesKg.generateKey(), new GCMParameterSpec(128, new byte[12]));
-            aes.doFinal("probe".getBytes(StandardCharsets.UTF_8));
-            return sb.append("RSA OK + AES default OK — modo B deve funcionar; se o salvamento ainda falhar, reporte esta mensagem")
+        } catch (Exception e) {
+            sb.append(describeError(e));
+        }
+        if (modeBok) {
+            return sb.append(" — modo B ativo; se o salvamento ainda falhar, reporte esta mensagem").toString();
+        }
+        sb.append(" → modo C (software vinculado ao aparelho): ");
+        try {
+            String androidId = android.provider.Settings.Secure.getString(
+                ctx.getContentResolver(), android.provider.Settings.Secure.ANDROID_ID);
+            if (androidId == null || androidId.isEmpty()) {
+                return sb.append("ANDROID_ID indisponível — sem caminho de armazenamento seguro neste aparelho").toString();
+            }
+            byte[] derived = MessageDigest.getInstance("SHA-256")
+                .digest(("eleanor-universal-providers-credentials-v1:" + androidId).getBytes(StandardCharsets.UTF_8));
+            Cipher aes2 = Cipher.getInstance("AES/GCM/NoPadding");
+            aes2.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(derived, "AES"), new GCMParameterSpec(128, new byte[12]));
+            aes2.doFinal("probe".getBytes(StandardCharsets.UTF_8));
+            return sb.append("OK — modo C ativo: criptografia por chave software vinculada a este aparelho")
+                .append(" (Keystore de hardware indisponível; credenciais nunca saem em claro do aparelho)")
                 .toString();
         } catch (Exception e) {
-            return sb.append(describeError(e)).append(" — sem caminho de armazenamento seguro neste aparelho")
-                .toString();
+            return sb.append(describeError(e)).append(" — sem caminho de armazenamento seguro neste aparelho").toString();
         }
     }
 
@@ -678,10 +703,20 @@ public final class UniversalProviderManager {
      *   default (Conscrypt), presente em todo Android. PKCS1 v1.5 no wrap é
      *   aceitável: a chave embrulhada é aleatória e só o app a desenrola com a
      *   privada hardware-bound (sem oráculo de decriptação exposto).
+     * Modo C (fallback software vinculado ao aparelho): quando o provider
+     *   AndroidKeyStore não possui NENHUM key generator (confirmado em produção:
+     *   Moto Edge 20 / Android 14 em ambiente não canônico — AES/GCM e RSA ambos
+     *   ausentes). Chave AES-256 derivada de SHA-256(prefixo fixo do app +
+     *   ANDROID_ID — único por chave de assinatura + usuário + aparelho); nenhum
+     *   material de chave é gravado. Proteção: sandbox do app + vinculação ao
+     *   aparelho (arquivo/backup extraído é inútil sem o aparelho original).
+     *   Limitação documentada: NÃO resiste a comprometimento root completo;
+     *   factory reset/troca de aparelho invalida a derivação (credenciais são
+     *   reiniciadas graciosamente pelo loadCredentials).
      *
-     * Fail-closed: se nenhum modo estiver disponível, lança exceção (sem
-     * armazenamento inseguro). Dispositivos no modo A mantêm o comportamento
-     * idêntico ao anterior (mesmo alias, mesmo formato de ciphertext).
+     * Fail-closed: se nenhum modo estiver disponível (C exige ANDROID_ID), lança
+     * exceção (sem armazenamento inseguro). Dispositivos no modo A mantêm o
+     * comportamento idêntico ao anterior (mesmo alias, mesmo formato de ciphertext).
      */
     @NonNull
     private SecretKey provisionEncryptionKey() throws Exception {
@@ -700,45 +735,68 @@ public final class UniversalProviderManager {
                 kg.generateKey();
             }
             cipherProvider = KEYSTORE_PROVIDER;
+            keyMode = "A";
             return new SecretKeySpec(KEYSTORE_KEY_ALIAS.getBytes(StandardCharsets.UTF_8), "AES");
         } catch (Exception modeA) {
-            Log.w(TAG, "Keystore AES/GCM indisponível; usando fallback RSA-wrap (modo B)", modeA);
+            Log.w(TAG, "Keystore AES/GCM indisponível; tentando modo B (RSA-wrap)", modeA);
         }
         // ---- Modo B: RSA-wrap de um AES-256 aleatório ----
-        if (!keyStore.containsAlias(KEYSTORE_RSA_ALIAS)) {
-            KeyGenerator rg = KeyGenerator.getInstance("RSA", KEYSTORE_PROVIDER);
-            rg.init(new KeyGenParameterSpec.Builder(KEYSTORE_RSA_ALIAS,
-                    KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
-                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_RSA_PKCS1)
-                .setKeySize(2048)
-                .build());
-            rg.generateKey();
+        try {
+            if (!keyStore.containsAlias(KEYSTORE_RSA_ALIAS)) {
+                KeyGenerator rg = KeyGenerator.getInstance("RSA", KEYSTORE_PROVIDER);
+                rg.init(new KeyGenParameterSpec.Builder(KEYSTORE_RSA_ALIAS,
+                        KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_RSA_PKCS1)
+                    .setKeySize(2048)
+                    .build());
+                rg.generateKey();
+            }
+            java.security.cert.Certificate[] chain = keyStore.getCertificateChain(KEYSTORE_RSA_ALIAS);
+            if (chain == null || chain.length == 0 || !(chain[0] instanceof java.security.cert.X509Certificate)) {
+                throw new SecurityException("Chave RSA de wrapping sem certificado");
+            }
+            String wrappedB64 = prefs.getString(KEY_WRAPPED_AES, null);
+            SecretKey aes;
+            if (wrappedB64 != null) {
+                KeyStore.Entry entry = keyStore.getEntry(KEYSTORE_RSA_ALIAS, null);
+                if (!(entry instanceof KeyStore.PrivateKeyEntry)) throw new SecurityException("Chave privada RSA indisponível");
+                Cipher unwrapper = Cipher.getInstance("RSA/ECB/PKCS1Padding", KEYSTORE_PROVIDER);
+                unwrapper.init(Cipher.DECRYPT_MODE, ((KeyStore.PrivateKeyEntry) entry).getPrivateKey());
+                byte[] aesBytes = unwrapper.doFinal(Base64.decode(wrappedB64, Base64.DEFAULT));
+                if (aesBytes.length != 32) throw new SecurityException("Chave AES embrulhada corrompida");
+                aes = new SecretKeySpec(aesBytes, "AES");
+            } else {
+                KeyGenerator aesKg = KeyGenerator.getInstance("AES");
+                aesKg.init(256);
+                aes = aesKg.generateKey();
+                Cipher wrapper = Cipher.getInstance("RSA/ECB/PKCS1Padding", KEYSTORE_PROVIDER);
+                wrapper.init(Cipher.ENCRYPT_MODE, chain[0].getPublicKey());
+                byte[] wrapped = wrapper.doFinal(aes.getEncoded());
+                prefs.edit().putString(KEY_WRAPPED_AES, Base64.encodeToString(wrapped, Base64.DEFAULT)).apply();
+            }
+            cipherProvider = null; // provider default (Conscrypt) — presente em todo Android
+            keyMode = "B";
+            return aes;
+        } catch (Exception modeB) {
+            Log.w(TAG, "RSA-wrap indisponível; tentando modo C (software vinculado ao aparelho)", modeB);
         }
-        java.security.cert.Certificate[] chain = keyStore.getCertificateChain(KEYSTORE_RSA_ALIAS);
-        if (chain == null || chain.length == 0 || !(chain[0] instanceof java.security.cert.X509Certificate)) {
-            throw new SecurityException("Chave RSA de wrapping sem certificado");
+        // ---- Modo C: chave software derivada do aparelho (sem Keystore de hardware) ----
+        String androidId = android.provider.Settings.Secure.getString(
+            context.getContentResolver(), android.provider.Settings.Secure.ANDROID_ID);
+        if (androidId == null || androidId.isEmpty()) {
+            throw new SecurityException("Keystore de hardware e ANDROID_ID indisponíveis — sem caminho de armazenamento seguro neste aparelho");
         }
-        String wrappedB64 = prefs.getString(KEY_WRAPPED_AES, null);
-        SecretKey aes;
-        if (wrappedB64 != null) {
-            KeyStore.Entry entry = keyStore.getEntry(KEYSTORE_RSA_ALIAS, null);
-            if (!(entry instanceof KeyStore.PrivateKeyEntry)) throw new SecurityException("Chave privada RSA indisponível");
-            Cipher unwrapper = Cipher.getInstance("RSA/ECB/PKCS1Padding", KEYSTORE_PROVIDER);
-            unwrapper.init(Cipher.DECRYPT_MODE, ((KeyStore.PrivateKeyEntry) entry).getPrivateKey());
-            byte[] aesBytes = unwrapper.doFinal(Base64.decode(wrappedB64, Base64.DEFAULT));
-            if (aesBytes.length != 32) throw new SecurityException("Chave AES embrulhada corrompida");
-            aes = new SecretKeySpec(aesBytes, "AES");
-        } else {
-            KeyGenerator aesKg = KeyGenerator.getInstance("AES");
-            aesKg.init(256);
-            aes = aesKg.generateKey();
-            Cipher wrapper = Cipher.getInstance("RSA/ECB/PKCS1Padding", KEYSTORE_PROVIDER);
-            wrapper.init(Cipher.ENCRYPT_MODE, chain[0].getPublicKey());
-            byte[] wrapped = wrapper.doFinal(aes.getEncoded());
-            prefs.edit().putString(KEY_WRAPPED_AES, Base64.encodeToString(wrapped, Base64.DEFAULT)).apply();
-        }
-        cipherProvider = null; // provider default (Conscrypt) — presente em todo Android
-        return aes;
+        byte[] derived = MessageDigest.getInstance("SHA-256")
+            .digest(("eleanor-universal-providers-credentials-v1:" + androidId).getBytes(StandardCharsets.UTF_8));
+        cipherProvider = null;
+        keyMode = "C";
+        return new SecretKeySpec(derived, "AES");
+    }
+
+    /** Modo de proteção da chave ativo: "A" (Keystore hardware), "B" (RSA-wrap), "C" (software vinculado ao aparelho). */
+    @NonNull
+    public String keyProtectionMode() {
+        return keyMode == null ? "?" : keyMode;
     }
 
     /**

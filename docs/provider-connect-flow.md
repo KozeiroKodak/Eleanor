@@ -116,6 +116,42 @@ salvamento nunca concluiu), logo não há migração de ciphertext; o modo é
 escolhido na construção do gerenciador e persistido implicitamente (alias A
 existente ⇒ modo A; wrap presente ⇒ modo B).
 
+### Modo C — software vinculado ao aparelho (core 59 / v0.1.57-alpha)
+
+Segunda evidência de campo (mesmo aparelho): o autoteste reportou
+`NoSuchAlgorithmException: no such algorithm: RSA for provider AndroidKeyStore`
+— o provider AndroidKeyStore deste aparelho **não possui key generators
+alguns** (nem AES/GCM, nem RSA), embora `getInstance`/`load`/`containsAlias`
+funcionem. Indicativo de ROM/aparelho não canônico (o Moto Edge 20 sai de
+fábrica no Android 12/13; o usuário reporta Android 14 — sugestivo de ROM
+custom/GSI com HAL de Keystore incompleto, ou app executando em ambiente
+virtualizado/clonado).
+
+Correção — terceiro elo na cadeia (`provisionEncryptionKey`):
+
+- **Modo C**: chave AES-256 derivada de `SHA-256("eleanor-universal-providers-credentials-v1:" + ANDROID_ID)`.
+  `ANDROID_ID` é único por **chave de assinatura + usuário + aparelho** — a
+  derivação é determinística, estável entre updates/reinstalações (mesma
+  assinatura) e **nenhum material de chave é gravado**. O Cipher AES/GCM usa o
+  provider default (Conscrypt), presente em todo Android.
+- **Proteção real**: sandbox do app + vinculação ao aparelho. Arquivo de dados
+  ou backup extraído é inútil sem o `ANDROID_ID` do aparelho original.
+- **Limitação documentada (honestidade de segurança)**: NÃO resiste a
+  comprometimento root completo (attacker com root lê ANDROID_ID e o algoritmo
+  público do APK). Factory reset / troca de aparelho ⇒ nova derivação ⇒
+  credenciais anteriores são reiniciadas graciosamente (`loadCredentials`
+  falha ao decriptar → store vazio + aviso).
+- **Transparência no app**: quando o modo C protege a credencial, a mensagem
+  de sucesso informa ("Keystore de hardware indisponível neste aparelho —
+  proteção por software vinculada ao aparelho…"). O autoteste
+  (`keystoreSelfTest(ctx)`) sonda A → B → C e reporta o estado completo.
+- **Fail-closed mantido**: sem ANDROID_ID, o salvamento falha com diagnóstico
+  (nunca há armazenamento em claro).
+
+Modos A/B permanecem prioritários: dispositivos com Keystore funcional não
+sofrem qualquer mudança (mesmo alias, mesmo formato de ciphertext; o modo C
+só é alcançado quando A e B falham objetivamente).
+
 ### Limitações conhecidas (documentadas, não lançadas às cegas)
 
 - **OAuth**: nenhum template atual usa OAuth (todos API key/bearer). O método

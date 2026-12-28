@@ -645,7 +645,7 @@ public final class MainActivity extends Activity {
      * KeyStore, Certificate etc.). Mensagens de exceção criptográfica não
      * contêm segredos — apenas algoritmo/provedor.
      */
-    private static String flowError(Throwable e){
+    private String flowError(Throwable e){
         StringBuilder sb=new StringBuilder(e.getClass().getSimpleName());
         if(e.getMessage()!=null)sb.append(": ").append(e.getMessage());
         Throwable c=e.getCause();
@@ -655,9 +655,18 @@ public final class MainActivity extends Activity {
             sb.append(']');
         }
         if(e instanceof java.security.GeneralSecurityException){
-            try{sb.append(" · autoteste Keystore: ").append(UniversalProviderManager.keystoreSelfTest());}catch(Exception ignored){}
+            try{sb.append(" · autoteste Keystore: ").append(UniversalProviderManager.keystoreSelfTest(this));}catch(Exception ignored){}
         }
         return sb.toString();
+    }
+
+    /** Nota de transparência quando a proteção é por software (modo C) — Keystore de hardware indisponível. */
+    private static String protectionNote(UniversalProviderManager mgr){
+        try{
+            return "C".equals(mgr.keyProtectionMode())
+                ? "; Keystore de hardware indisponível neste aparelho — proteção por software vinculada ao aparelho (reset de fábrica invalida as credenciais)"
+                : "";
+        }catch(Exception e){return "";}
     }
 
     private void executeFlowOutcome(ProviderConnectFlow.Outcome o){
@@ -674,7 +683,7 @@ public final class MainActivity extends Activity {
                             UniversalProviderManager.ProviderCredentials creds=new UniversalProviderManager.ProviderCredentials();
                             creds.providerId=cfg.id;creds.apiKey=o.secret;
                             ok=mgr.addAccount(cfg.id,creds,"padrão");
-                            detail=ok?("Credencial "+ProviderConnectFlow.mask(o.secret)+" salva (criptografada)."):"falha ao salvar a credencial";
+                            detail=ok?("Credencial "+ProviderConnectFlow.mask(o.secret)+" salva (criptografada"+protectionNote(mgr)+")."):"falha ao salvar a credencial";
                         }else if(ok){
                             detail="Provedor adicionado (autenticação: nenhuma).";
                         }else{
@@ -707,7 +716,7 @@ public final class MainActivity extends Activity {
                             UniversalProviderManager.ProviderCredentials creds=new UniversalProviderManager.ProviderCredentials();
                             creds.providerId=cfg.id;creds.apiKey=o.secret;
                             ok=mgr.addAccount(cfg.id,creds,"padrão");
-                            detail=ok?("Credencial "+ProviderConnectFlow.mask(o.secret)+" salva (criptografada)."):"falha ao salvar a credencial";
+                            detail=ok?("Credencial "+ProviderConnectFlow.mask(o.secret)+" salva (criptografada"+protectionNote(mgr)+")."):"falha ao salvar a credencial";
                         }else{
                             detail="Provedor adicionado (autenticação: nenhuma).";
                         }
@@ -726,7 +735,7 @@ public final class MainActivity extends Activity {
                     UniversalProviderManager.ProviderCredentials creds=new UniversalProviderManager.ProviderCredentials();
                     creds.providerId=o.providerId;creds.apiKey=o.secret;
                     ok=mgr.addAccount(o.providerId,creds,o.label!=null?o.label:"conta");
-                    detail=ok?("Conta '"+o.label+"' salva — chave "+ProviderConnectFlow.mask(o.secret)+" (criptografada)."):"falha ao salvar a conta";
+                    detail=ok?("Conta '"+o.label+"' salva — chave "+ProviderConnectFlow.mask(o.secret)+" (criptografada"+protectionNote(mgr)+")."):"falha ao salvar a conta";
                 }catch(Exception e){ok=false;detail="erro interno ("+flowError(e)+")";}
                 o.secret=null;
                 emitFlow(flow().credentialSaved(ok,detail,providerSnapshot()).text,false);
