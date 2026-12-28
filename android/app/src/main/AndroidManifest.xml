@@ -15,6 +15,16 @@
         <activity android:name=".PluginsActivity" android:exported="false"/>
         <activity android:name=".ApiImportActivity" android:exported="false"/>
         <activity android:name=".ConnectorsActivity" android:exported="false"/>
+        <activity android:name=".GithubLinkActivity" android:exported="true"
+            android:launchMode="singleTask" android:configChanges="orientation|screenSize|keyboardHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="${auth0Scheme}" android:host="${auth0Domain}"
+                    android:path="/android/${applicationId}/github-connected"/>
+            </intent-filter>
+        </activity>
         <activity android:name=".SpeechLabActivity" android:exported="false"/>
         <activity android:name=".VoiceSettingsActivity" android:exported="false"/>
         <activity android:name=".KnowledgeActivity" android:exported="false"/>
