@@ -22,10 +22,18 @@ class Auth0MigrationTests(unittest.TestCase):
         self.assertIn("WebAuthProvider.login", session)
         self.assertIn("Auth0.getInstance", session)
         self.assertIn("Entrar com Auth0", plugins)
-        # Fallback legado não destrutivo enquanto o tenant Auth0 não está provisionado
-        self.assertIn("grant_type=password", session)
-        self.assertIn("AuthSessionPolicy", session)
-        self.assertIn("TYPE_TEXT_VARIATION_PASSWORD", plugins)
+        # O APK não oferece mais login manual nem usa tokens legados.
+        self.assertNotIn("grant_type=password", session)
+        self.assertNotIn("AuthSessionPolicy", session)
+        self.assertNotIn("PluginSecrets.load", session)
+        self.assertNotIn("TYPE_TEXT_VARIATION_PASSWORD", plugins)
+        connectors = (JAVA_DIR / "ConnectorsActivity.java").read_text(encoding="utf8")
+        self.assertNotIn("testPublic(", connectors)
+        self.assertIn("ConnectorCatalog.invokeAuthenticated", connectors)
+        self.assertIn("if (!auth0Session(p)) throw new HttpError(401,", session)
+        login = session[session.index("static void login("):session.index("static void logout(")]
+        self.assertLess(login.index("request(GEMINI_PATH"), login.index("mgr.saveCredentials"))
+        self.assertLess(login.index("mgr.saveCredentials"), login.index(".putBoolean(Auth0Config.PREF_ACTIVE, true)"))
         # Gateway valida as DUAS famílias de token (modo dual)
         self.assertIn("verifyAuth0Owner", gateway)
         self.assertIn("/auth/v1/user", gateway)

@@ -13,11 +13,11 @@ class FoundationTests(unittest.TestCase):
         self.assertEqual(c["target_device"], "Moto E20")
         self.assertEqual(c["development_device"], "Moto Edge 20 5G")
         self.assertEqual(c["phase"], "integrated-alpha")
-        self.assertEqual(c["core_version"], 59)
-        self.assertEqual(c["version_name"], "0.1.57-alpha")
+        self.assertEqual(c["core_version"], 60)
+        self.assertEqual(c["version_name"], "0.1.58-alpha")
         gradle = (ROOT / "android/app/build.gradle").read_text()
-        self.assertIn("versionCode 59", gradle)
-        self.assertIn("versionName '0.1.57-alpha'", gradle)
+        self.assertIn("versionCode 60", gradle)
+        self.assertIn("versionName '0.1.58-alpha'", gradle)
 
     def test_modules(self):
         for path in ("android", "brain", "perception", "hardware/leonardo",

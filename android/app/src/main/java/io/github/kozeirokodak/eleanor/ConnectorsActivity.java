@@ -77,12 +77,10 @@ public final class ConnectorsActivity extends Activity {
         if (!authMessage.isEmpty()) title(list, authMessage, 14);
         if (!authBusy) {
             boolean auth0Session = SupabaseSession.auth0Session(authPrefs);
-            boolean sessionPresent = SupabaseSession.present(authPrefs);
-            if (!auth0Session && SupabaseSession.auth0Configured(this)) {
+            if (!auth0Session) {
                 button(list, "Entrar com Auth0", v -> login());
-            }
-            if (sessionPresent) {
-                button(list, auth0Session ? "Sair do Auth0 neste aparelho" : "Sair do Supabase neste aparelho", v -> logout());
+            } else {
+                button(list, "Sair do Auth0 neste aparelho", v -> logout());
             }
         } else {
             title(list, "Autenticando…", 14);
@@ -166,10 +164,7 @@ public final class ConnectorsActivity extends Activity {
         String current = status.getOrDefault(a.id(), "Adicionado — acesso ainda não verificado.");
         title(list, current, 14);
         boolean busy = "Verificando acesso…".equals(current);
-        Button test = button(list, spec.label("test", "Testar conexão pública"), v -> testPublic(a));
-        test.setEnabled(!busy);
-
-        // Ações autenticadas de conectores exigem sessão Auth0 ativa (Token Vault não existe no caminho legado).
+        // Todas as operações do conector passam pelo proxy autenticado.
         if (SupabaseSession.auth0Session(authPrefs)) {
             if ("supabase".equals(a.id())) {
                 Button authRead = button(list, "Testar acesso autenticado (Auth0)", v ->
@@ -266,28 +261,6 @@ public final class ConnectorsActivity extends Activity {
             .setPositiveButton("Confirmar e executar", (d, w) ->
                 runProxy(a, action, repo, title, body, true))
             .show();
-    }
-
-    private void testPublic(ConnectorCatalog.Adapter a) {
-        if (!enabled(a.id()) || closed) return;
-        int ticket = next(a.id());
-        status.put(a.id(), "Verificando acesso…");
-        render();
-        executor.execute(() -> {
-            String result;
-            try {
-                ConnectorCatalog.ProbeResult x = a.probe(spec);
-                result = (x.ok ? "Verificado — " : "Falha — ") + x.message;
-            } catch (Exception e) {
-                result = "Falha — " + ConnectorCatalog.error(e);
-            }
-            final String message = result;
-            runOnUiThread(() -> {
-                if (closed || !enabled(a.id()) || generation.getOrDefault(a.id(), 0) != ticket) return;
-                status.put(a.id(), message);
-                render();
-            });
-        });
     }
 
     private void runProxy(ConnectorCatalog.Adapter a, ConnectorActionPolicy.Action action,
