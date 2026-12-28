@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import { bearerIssuer, readAuth0Config, verifyAuth0Owner } from "../_shared/auth0_jwt.ts";
+import { bearerIssuer, readAuth0Config, verifyAuth0Owner, readAuth0ConnectorConfig, verifyAuth0ConnectorUser } from "../_shared/auth0_jwt.ts";
 
 function b64url(bytes: Uint8Array): string {
   let s = "";
@@ -118,4 +118,38 @@ Deno.test("bearerIssuer reads iss for routing without verifying", () => {
   assertEquals(bearerIssuer("Bearer garbage"), undefined);
   assertEquals(bearerIssuer(""), undefined);
   assertEquals(bearerIssuer(`Bearer ${header}.${b64url(new TextEncoder().encode("not-json"))}.sig`), undefined);
+});
+
+Deno.test("public connector configuration fails closed without separate audience and native client", () => {
+  const values: Record<string, string> = {
+    AUTH0_DOMAIN: CFG.domain,
+    AUTH0_AUDIENCE: CFG.audience,
+    AUTH0_CONNECTORS_AUDIENCE: "https://connectors.example.test",
+    AUTH0_CONNECTORS_NATIVE_CLIENT_ID: "native-client-id-42",
+  };
+  const read = (k: string) => values[k];
+  assertEquals(readAuth0ConnectorConfig(read)?.clientId, "native-client-id-42");
+  values.AUTH0_CONNECTORS_AUDIENCE = CFG.audience;
+  assertEquals(readAuth0ConnectorConfig(read), null);
+});
+
+Deno.test("public connector subjects are isolated from owner APIs, other clients and machine tokens", async () => {
+  const { privateKey, jwks } = await makeKeyAndJwks("public-kid");
+  const now = 1_766_540_000;
+  const fetchFn: typeof fetch = () => Promise.resolve(Response.json(jwks));
+  const connector = { domain: CFG.domain, audience: "https://connectors.example.test", clientId: "native-client-id-42" };
+  const bearer = async (claims: Record<string, unknown>) => "Bearer " + await signJwt(
+    { alg: "RS256", typ: "JWT", kid: "public-kid" },
+    { iss: `https://${CFG.domain}/`, aud: connector.audience, azp: connector.clientId, exp: now + 300, ...claims }, privateKey,
+  );
+  for (const sub of ["github|alice", "auth0|bob"]) {
+    const token = await bearer({ sub });
+    const result = await verifyAuth0ConnectorUser(token, connector, fetchFn, now * 1000, new Map());
+    assertEquals(result.ok && result.sub, sub);
+    const owner = await verifyAuth0Owner(token, CFG, fetchFn, now * 1000, new Map());
+    assertEquals(owner.ok, false);
+  }
+  for (const claims of [{ sub: "m2m@clients", gty: "client-credentials" }, { sub: "github|alice", azp: "wrong-client" }, { sub: "github|alice", aud: CFG.audience }, { sub: "github|alice", exp: now - 1 }]) {
+    assertEquals((await verifyAuth0ConnectorUser(await bearer(claims), connector, fetchFn, now * 1000, new Map())).ok, false);
+  }
 });

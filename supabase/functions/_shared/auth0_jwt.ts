@@ -1,8 +1,26 @@
 // Shared Auth0 RS256 JWT verifier (Web Crypto, no external dependencies).
-export interface Auth0VerifierConfig {
+interface Auth0AudienceConfig {
   domain: string;
   audience: string;
+}
+
+export interface Auth0VerifierConfig extends Auth0AudienceConfig {
   ownerSub: string;
+}
+
+export interface Auth0ConnectorConfig extends Auth0AudienceConfig {
+  clientId: string;
+}
+
+// Separate audience and native client: public connector tokens cannot be used as
+// the private owner's gateway audience, and machine identities are not accepted.
+export function readAuth0ConnectorConfig(env: (name: string) => string | undefined): Auth0ConnectorConfig | null {
+  const domain = (env("AUTH0_DOMAIN") ?? "").trim();
+  const audience = (env("AUTH0_CONNECTORS_AUDIENCE") ?? "").trim();
+  const ownerAudience = (env("AUTH0_AUDIENCE") ?? "").trim();
+  const clientId = (env("AUTH0_CONNECTORS_NATIVE_CLIENT_ID") ?? "").trim();
+  if (!isValidAuth0Domain(domain) || !audience.startsWith("https://") || !ownerAudience || audience === ownerAudience || !/^[A-Za-z0-9_-]{8,128}$/.test(clientId)) return null;
+  return { domain, audience, clientId };
 }
 
 export type Auth0VerifyResult =
@@ -131,13 +149,13 @@ async function loadSigningKey(
   return keys.get(kid) ?? null;
 }
 
-export async function verifyAuth0Owner(
+async function verifyAuth0Claims(
   authHeader: string,
-  config: Auth0VerifierConfig,
+  config: Auth0AudienceConfig,
   fetchFn: typeof fetch = fetch,
   nowMs: number = Date.now(),
   cache: Map<string, JwksCacheEntry> = jwksCache,
-): Promise<Auth0VerifyResult> {
+): Promise<{ ok: true; claims: Record<string, unknown>; token: string } | { ok: false; status: number; code: string }> {
   if (!/^Bearer [A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(authHeader) || authHeader.length > 8192) {
     return { ok: false, status: 401, code: "AUTH_REQUIRED" };
   }
@@ -191,8 +209,33 @@ export async function verifyAuth0Owner(
   if (typeof claims.nbf === "number" && claims.nbf > nowSec + 60) {
     return { ok: false, status: 401, code: "SESSION_INVALID" };
   }
-  if (typeof claims.sub !== "string" || claims.sub !== config.ownerSub) {
+  return { ok: true, claims, token };
+}
+
+// Preserve the existing owner-only boundary and error contract.
+export async function verifyAuth0Owner(
+  authHeader: string, config: Auth0VerifierConfig, fetchFn: typeof fetch = fetch,
+  nowMs: number = Date.now(), cache: Map<string, JwksCacheEntry> = jwksCache,
+): Promise<Auth0VerifyResult> {
+  const result = await verifyAuth0Claims(authHeader, config, fetchFn, nowMs, cache);
+  if (!result.ok) return result;
+  if (typeof result.claims.sub !== "string" || result.claims.sub !== config.ownerSub) {
     return { ok: false, status: 403, code: "OWNER_REQUIRED" };
   }
-  return { ok: true, sub: claims.sub, token };
+  return { ok: true, sub: result.claims.sub, token: result.token };
+}
+
+// Public connector boundary. Only the verified end-user subject and designated
+// native client may invoke this API; callers cannot specify a different subject.
+export async function verifyAuth0ConnectorUser(
+  authHeader: string, config: Auth0ConnectorConfig, fetchFn: typeof fetch = fetch,
+  nowMs: number = Date.now(), cache: Map<string, JwksCacheEntry> = jwksCache,
+): Promise<Auth0VerifyResult> {
+  const result = await verifyAuth0Claims(authHeader, config, fetchFn, nowMs, cache);
+  if (!result.ok) return result;
+  const { sub, azp, gty } = result.claims;
+  if (typeof sub !== "string" || sub.length < 3 || sub.length > 160 || sub.endsWith("@clients") || azp !== config.clientId || gty === "client-credentials") {
+    return { ok: false, status: 403, code: "CONNECTOR_USER_REQUIRED" };
+  }
+  return { ok: true, sub, token: result.token };
 }
