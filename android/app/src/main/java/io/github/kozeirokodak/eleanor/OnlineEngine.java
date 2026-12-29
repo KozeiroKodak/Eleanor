@@ -83,8 +83,9 @@ final class OnlineEngine {
         if(key.isEmpty())return null;
         String endpoint=pc.endpoint==null?"":pc.endpoint.trim();
         if(!nvidiaEndpoint(endpoint)){OnlineMode.note(OnlineMode.INVALID);return OnlineResearch.Result.fail("Online","endpoint do provedor nim inválido (exigido https em nvidia.com).");}
-        String model=p.getString("eleonor.model.nim","").trim();
-        if(model.isEmpty()&&pc.defaultModel!=null)model=pc.defaultModel.trim();
+        String selected=p.getString("eleonor.model.nim","").trim();
+        if(selected.isEmpty()&&pc.defaultModel!=null)selected=pc.defaultModel.trim();
+        final String model=selected;
         if(!model.matches("[A-Za-z0-9][A-Za-z0-9_./:-]{0,120}")){
             OnlineMode.note(OnlineMode.INVALID);
             return OnlineResearch.Result.fail("Online","modelo NVIDIA não definido: selecione um modelo do provedor NVIDIA NIM no fluxo /models.");
