@@ -3,22 +3,33 @@
 Agente Codex; base 8b7250eb3e826d0f49e6de6c940f454f0787f41a, core 61 / 0.1.59-alpha. Regressão de requisito observada no aparelho: ConnectorsActivity abre Universal Login Auth0 antes de cada provedor. O proprietário rejeitou intermediário: conectar diretamente nos sites oficiais, sem login Auth0, sem tokens manuais ou conta/projeto fixo.
 
 ## Reserva PIM
-Android: ConnectorsActivity, GithubLinkActivity/Protocol, novo cliente OAuth direto, recursos e manifest, testes relacionados. Backend: novo endpoint first-party de troca OAuth Supabase (segredo de aplicativo fica exclusivamente no servidor), config e workflow deploy. Documentação/checklist; versão somente antes OTA. Guard do proprietário e memória privada intocados. Não editar PROJECT_STATUS reservado pela #55; #40/#62 sem sobreposição conhecida. Não deletar configurações existentes do tenant, não duplicar provisionamento administrativo delegado ao OpenCode.
+Android: ConnectorsActivity, GithubLinkActivity/Protocol, novo cliente OAuth direto, recursos e manifest, testes relacionados. Backend: novo endpoint first-party de troca OAuth Supabase (segredo de aplicativo fica exclusivamente no servidor), config e workflow deploy. Documentação/checklist; versão somente antes OTA. Guard do proprietário e memória privada intocados. Não editar PROJECT_STATUS reservado pela #55; #40/#62 sem sobreposição conhecida. Não deletar configurações existentes do tenant. Continuação autorizada pelo proprietário; escopo de versão reservado na #78, sem interseção com #40/#55/#62.
 
 ## Checklist
 - [x] Regressão documentada e base confirmada.
 - [x] Código GitHub App: authorization code + PKCE no próprio GitHub, instalação/repositórios próprios e operações confirmadas.
 - [x] Código Supabase OAuth de plataforma, PKCE + state; callback HTTPS fixo, troca e revogação sem segredo no APK.
 - [x] Código de sessões independentes, refresh, revogação e validação PKCE/state; sem Auth0 nos conectores.
-- [ ] CI e validações reais de cancelamento, expiração, replay, escopos e duas contas.
-- [ ] Provisionamento de registros oficiais, teste real com dois usuários, CI, build e OTA assinada.
+- [x] CI integral (PIM, foundation, Android e Brain) na SHA revisada `3aa0c4e4fa61eb108b60247bccd93d7ed81fa757`.
+- [x] Revisão independente OpenCode na mesma SHA.
+- [x] Deploy isolado do endpoint direct-oauth e probes HTTP reais.
+- [x] Preparar candidato core 62 / 0.1.60-alpha, sem merge nem publicação.
+- [ ] CI do candidato com bump.
+- [ ] Registros oficiais e secrets; validação do OAuth real, cancelamento, expiração, replay, escopos e duas contas.
+- [ ] Merge, build oficial, OTA assinada e verificação do artefato.
 
-Não considerar CI de código como autenticação real. Nenhuma alteração em produção nesta etapa.
+Não considerar CI de código como autenticação real. Continuação de 29/12 autorizou deploy isolado do endpoint, preservando funções existentes. Merge e OTA somente após provisionamento e homologação.
 
 ## Evidências locais
 - 4 testes do handler com fetch simulado executados em Node; parser PKCE/state Java executado no JRE; XML/TOML válidos.
 - Testes estáticos de migração: 2 aprovados; 1 teste de política depende de `javac` ausente neste ambiente. Deno e build Android pendentes do CI.
 - Gate PIM na SHA `319dc4f` rejeitou exclusão integral da Activity histórica (redução grande); a remoção física foi separada para revisão explícita. A Activity continua fora do manifesto e sem rota pública. Nenhum gate alterado.
+
+## Continuação e evidência de produção
+- Projeto `ilbhnyrcgjcljxzaxuvd` / Eleonor, ACTIVE_HEALTHY. Função `direct-oauth` v1 ACTIVE, verify_jwt=false, bundle SHA-256 `1f1afc45a1315f9290cfe9b73b7a58dab5aa43f86058faf7a0c1d73a3658bad4`, fonte `3aa0c4e`. Funções anteriores não alteradas.
+- POST begin GitHub e Supabase → HTTP 503 `OAUTH_APP_NOT_CONFIGURED`; callback state inválido → 400; callback de cancelamento simulado válido → 302 deep link fixo. Autorização real não executada.
+- Conector Supabase permite deploy mas não gerenciar secrets/registrar OAuth Apps da Management API; GitHub permite PR/CI mas não criar GitHub App nem editar environment secrets; CLI gh sem sessão. Sem navegador interno por decisão do proprietário. Não usar PAT/service_role como substituição. Header apikey público enviado pelo Android não autentica usuários; não adicionar verificação cosmética do header como barreira de segurança (begin público, code protegido por PKCE/ticket).
+- Deploy direto via conector contorna apenas a indisponibilidade de credencial do workflow para esta função, sem editar ou desabilitar workflow. Secret CI SUPABASE_ACCESS_TOKEN permanece pendente para automação futura.
 
 ## Configuração oficial (executor administrativo)
 
