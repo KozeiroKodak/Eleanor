@@ -311,6 +311,9 @@ public final class ConnectorsActivity extends Activity {
         c.setReadTimeout(30000);
         c.setRequestMethod("POST");
         c.setRequestProperty("Authorization", "Bearer " + token);
+        // apikey do projeto (chave publishable, pública por design): obrigatório no
+        // gateway Edge Supabase — paridade com todos os demais chamadores de funções.
+        c.setRequestProperty("apikey", ConnectorCatalog.SUPABASE_KEY);
         c.setRequestProperty("Content-Type", "application/json");
         c.setRequestProperty("Accept", "application/json");
         c.setDoOutput(true);

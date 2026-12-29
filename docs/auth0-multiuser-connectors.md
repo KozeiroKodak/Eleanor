@@ -50,3 +50,36 @@ Falha de processo: provisionamento parcial e bloqueio de autenticação não for
 - Bloqueio administrativo confirmado pela capacidade dos conectores: não há operação para registrar OAuth App Supabase, criar conexão Auth0 ou configurar grant/segredos Token Vault. Projeto Eleonor ativo; sem deploy incompleto. Necessário configurar escopos My Account read/create/delete, conexão supabase-management e Custom API Client associado à API pública. Não usar navegador conforme instrução do proprietário. Homologação/OTA pendentes.
 
 - Pipeline oficial: incluído `deno check` e publicação/atestado do novo endpoint no workflow Deploy Supabase; ausência de credencial de deploy continua distinguida de publicação. O novo endpoint só será publicado pela pipeline após integração autorizada.
+
+## Continuação — revisão OpenCode e publicação (28/12/2026)
+
+Agente: OpenCode/Qwen4-35B-A3B (eleanor-principal), a pedido do proprietário
+("o chatGPT está enfrentando alguns problemas, você consegue continuar o
+trabalho dele?"). Revisão integral do diff de #77 (12 arquivos, +768/−260) na
+SHA 2886550:
+
+- **Achado e corrigido**: `ConnectorsActivity.request()` não enviava o header
+  `apikey` ao gateway Edge Supabase — todos os demais chamadores de funções do
+  código enviam (`SupabaseSession` usa `ConnectorCatalog.SUPABASE_KEY`, chave
+  publishable pública). Como a função `user-connectors` ainda não estava
+  publicada, o gap não apareceria em CI/testes locais e falharia em produção
+  (401 do gateway). Corrigido com paridade aos demais chamadores.
+- **Versão**: bump core 61 / 0.1.59-alpha ("versão somente antes OTA", conforme
+  contrato da PR).
+- **Revisão de segurança (sem achados bloqueantes)**: audiências separadas
+  fail-closed (connector ≠ owner), binding `azp` ao client nativo, bloqueio de
+  tokens de máquina (`gty=client-credentials`, `@clients`), escopo
+  `use:connectors` exigido, reenumeração de repositórios com o token do próprio usuário
+  (403 REPOSITORY_NOT_AUTHORIZED), paginação fail-closed (10×100 → 422),
+  Supabase retorna somente metadados (segredos de banco nunca retornam),
+  guard de proprietário preservado em gemini-chat/connector-proxy, ações de
+  memória privada fora do allowlist (400 + zero chamadas upstream), tokens
+  somente em memória do Activity (limpos em onDestroy), desconexão com
+  confirmação e escopos próprios.
+- **Pendências externas inalteradas** (não bloqueiam merge/OTA; bloqueiam a
+  funcionalidade completa do conector Supabase): provisionamento do OAuth App
+  Supabase + conexão Auth0 `supabase-management` + Custom API Client/Token
+  Vault; deploy do `user-connectors` (requer `SUPABASE_ACCESS_TOKEN` no
+  environment GitHub — hoje vazio); teste físico com duas contas; homologação.
+- Publicação: merge + OTA assinada v0.1.59-alpha pelo pipeline oficial, com
+  verificação de artefato (SHA-256/tamanho/certificado/publication-state).
