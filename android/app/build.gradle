@@ -7,8 +7,8 @@ android {
         applicationId 'io.github.kozeirokodak.eleanor'
         minSdk 29
         targetSdk 34
-        versionCode 62
-        versionName '0.1.60-alpha'
+        versionCode 63
+        versionName '0.1.61-alpha'
         manifestPlaceholders = [
             auth0Domain: '@string/com_auth0_domain',
             auth0Scheme: '@string/com_auth0_scheme'

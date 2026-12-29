@@ -1,0 +1,64 @@
+{
+  "schema_version": 1,
+  "event_id": "MTP-ELEANOR-20261229-044",
+  "timestamp_utc": "2026-12-29T13:55:00Z",
+  "project": "Eleanor",
+  "agent": "OpenCode/Qwen4-35B-A3B (eleanor-principal)",
+  "level": "INFO",
+  "authorization": "Follow-up do proprietário (29/12/2026), antes do lançamento da OTA: 'Calma, antes de lavar a ota... A correção que você fez foi só pra NVIDIA? Pq eu tenho outros provedores, quem me garante que eles vão funcionar também? Faça essa correção ser global por gentileza' — expansão da correção #261 (MTP-043) de NVIDIA NIM para todos os provedores com chave pessoal.",
+  "objective": "Tornar a geração direta com chave pessoal global: todo provedor selecionável com chave pessoal gravada via /conect gera direto no provedor oficial (sem gateway Supabase, sem Auth0), mantendo zero regressão no caminho do gateway.",
+  "diagnosis": "A implementação inicial (MTP-043, commit 43a653b) cobria apenas o provedor nim. Análise do escopo real: provedores selecionáveis pelo motor (OnlineMode.PROVIDERS) com template de credencial pessoal = openrouter (openai-compatible), groq (openai-compatible), nim (openai-compatible) e gemini (tipo gemini — protocolo distinto: generateContent + x-goog-api-key, base .../v1beta/models). perplexity/oss-auto/oss-20b/oss-120b não têm template de chave pessoal (recursos só-de-gateway por design, chaves de servidor). anthropic-compatible/cloudflare etc. têm template mas não são selecionáveis como engine. Portanto o escopo global correto = protocolos openai-compatible + gemini para o provedor selecionado, tudo dirigido pelo registro (UniversalProviderManager), sem hardcoded por provedor.",
+  "evidence": [
+    "OnlineMode.PROVIDERS = auto, openrouter, gemini, groq, perplexity, oss-auto, oss-20b, oss-120b, nim",
+    "getProviderTemplates(): openrouter/groq/nim = openai-compatible (Bearer/Authorization); gemini = tipo gemini (api-key/x-goog-api-key, defaultModel gemini-1.5-flash, base https://generativelanguage.googleapis.com/v1beta/models)",
+    "MainActivity.isGatewayProvider: ids de OnlineMode.PROVIDERS (exceto auto) gravam pref eleonor.model.<id> na seleção de modelo",
+    "UniversalProviderManager.ProviderConfig expõe type/authType/authHeader/endpoint/defaultModel — base para dirigir protocolo e cabeçalhos sem hardcoded"
+  ],
+  "decision": "Refatorar directNimGenerate -> directProviderGenerate (genérico): gate 'auto'/motor desligado => null (gateway); registro findProvider(selected)+getCredentials(selected) (applyModuleConfig antes); tipo deve ser openai-compatible ou gemini (demais => null/gateway); chave pessoal obrigatória; endpoint https no host do template oficial do provedor (trustedEndpoint compara com getProviderTemplates — anti-exfiltração generalizada); modelo pref eleonor.model.<id> -> defaultModel -> dica /models; callDirect monta URL/corpo/cabeçalhos pelo protocolo (openai: {model, messages, stream:false} + Bearer; gemini: {contents:[{role, parts}]} em .../models/<modelo>:generateContent + header do registro, valor Bearer só quando authType=bearer); parseDirect concatena parts do Gemini ou lê choices[0].message.content; Result em paridade total com parse() do gateway: '<provedor> (<modelo>) — online, não verificado'. Limites idênticos (8s/30s/256KiB/4000 chars/cancelamento por bloco). Teste renomeado test_nim_direct_generation.py -> test_direct_generation.py (11 regressões estruturais). Docs/provider-connect-flow.md: seção e limitação atualizadas para escopo global. Versão mantida core 63 / 0.1.61-alpha (ainda não publicada).",
+  "alternatives": [
+    "Manter só NVIDIA e explicar que perplexity/oss-* são de gateway (rejeitado: openrouter/groq/gemini também têm chave pessoal e o proprietário pediu global)",
+    "Hardcoded por provedor (rejeitado: registro já expõe type/authType/authHeader/endpoint — dirigência genérica é menos código e cobre templates futuros)",
+    "Suportar anthropic-compatible na geração direta (rejeitado: não é selecionável como engine — seria código morto; cai no gateway com segurança)",
+    "Expandir OnlineMode.PROVIDERS com mais provedores (rejeitado como fora de escopo: mudança estrutural de roteamento, não pedida)"
+  ],
+  "changes": [
+    "android/app/src/main/java/io/github/kozeirokodak/eleanor/OnlineEngine.java",
+    "tests/test_direct_generation.py (renomeado de test_nim_direct_generation.py)",
+    "docs/provider-connect-flow.md",
+    "docs/continuity/events/MTP-ELEANOR-20261229-044.json"
+  ],
+  "dependencies": [
+    "PR #79 (mesma branch feat/nim-direct-personal-key — ainda não mergeada)",
+    "quality gate",
+    "CI android-pr da nova SHA",
+    "lançamento OTA v0.1.61-alpha após confirmação do proprietário"
+  ],
+  "before_sha": "6fe1afb999c616d0ffde8934b02703c2b8f3076a",
+  "after_sha": "7bd93eb77562798ab394a85b745a6ae9c0590e05",
+  "tests": [
+    "tests/test_direct_generation.py: 11 regressões estruturais — todas OK local (Python puro, sem JDK)",
+    "suíte local: 122 testes — 117 passaram; 5 falhas ambientais SEM JDK (chat_menta, github_link_protocol, direct_oauth_protocol, auth0_migration harness, online_mode — baseline imutável)",
+    "validate-modules: Modules OK; pim.py: PIM OK 7 paths",
+    "validação física (Android real com chaves de múltiplos provedores): pendente — sem dispositivo no ambiente"
+  ],
+  "ota": {
+    "status": "pending",
+    "version": "0.1.61-alpha",
+    "evidence": []
+  },
+  "rollback": "Reverter os commits da branch feat/nim-direct-personal-key (não mergeada): comportamento anterior restaurado integralmente — geração online exclusivamente via gateway owner-authenticated. Nenhuma mudança de dados, credenciais ou servidor.",
+  "pending": [
+    "CI android-pr/foundation da nova SHA",
+    "merge + OTA v0.1.61-alpha após confirmação do proprietário",
+    "teste físico no Edge 20 com chaves pessoais (gerar com provider=openrouter/groq/gemini/nim)",
+    "registros de publicação MTP (0.1.55/0.1.56/0.1.57/0.1.59/0.1.60/0.1.61) — padrão do próximo PR",
+    "provisionamento OAuth Apps (GitHub App + Supabase) — PR #78 já mergeada; bloqueio administrativo do proprietário",
+    "deploy user-connectors (SUPABASE_ACCESS_TOKEN vazio no environment GitHub)"
+  ],
+  "checkpoint": "Correção #261 expandida para escopo global (openai-compatible + gemini, dirigida pelo registro), testada (11/11) e documentada; branch pronta para novo ciclo de CI.",
+  "validation": {
+    "automated": "not_run",
+    "physical": "not_run"
+  },
+  "visibility": "public_sanitized"
+}

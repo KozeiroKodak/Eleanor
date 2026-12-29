@@ -152,16 +152,48 @@ Modos A/B permanecem prioritários: dispositivos com Keystore funcional não
 sofrem qualquer mudança (mesmo alias, mesmo formato de ciphertext; o modo C
 só é alcançado quando A e B falham objetivamente).
 
+### Geração direta com chave pessoal — todos os provedores (core 63 / correção #261)
+
+Erro documentado no Supabase (#261): o `/conect` salvava a chave do provedor,
+mas o motor online continuava gerando via gateway Supabase + sessão Auth0 do
+proprietário, ignorando a chave pessoal. Correção em `OnlineEngine` —
+**escopo global**:
+
+- **Quando**: provedor selecionado diferente de `auto`, motor ligado,
+  provedor habilitado no registro com **chave pessoal** gravada via `/conect`
+  (`UniversalProviderManager.getCredentials`) e protocolo suportado
+  (`openai-compatible` ou `gemini`).
+- **Como**: POST direto ao provedor com a chave pessoal — sem
+  `SupabaseSession`, sem gateway, sem Auth0. Protocolo, cabeçalhos e endpoint
+  vêm do registro: `openai-compatible` (OpenRouter, Groq, NVIDIA NIM, ...) →
+  `{model, messages, stream:false}` com `Authorization: Bearer`; `gemini` →
+  `{contents:[{role, parts}]}` em `.../models/<modelo>:generateContent` com
+  `x-goog-api-key`. Modelo: pref `eleonor.model.<id>` → `defaultModel` do
+  provedor → sem modelo, o erro orienta o fluxo `/models`.
+- **Limites**: endpoint restrito a `https` no **host do template oficial**
+  (anti-exfiltração; o binding credencial↔host já é aplicado ao gravar a
+  chave); timeout de leitura 30 s; resposta limitada a 256 KiB com checagem de
+  cancelamento por bloco; texto ≤4000 caracteres validado; resultado em
+  paridade com o `parse()` do gateway
+  (`<provedor> (<modelo>) — online, não verificado`).
+- **Zero regressão**: `auto`, sem chave pessoal, provedor ausente/desabilitado,
+  protocolo sem suporte ou provedores de engine sem chave pessoal
+  (perplexity, oss-*) → o fluxo do gateway ocorre exatamente como antes;
+  demais conectores intocados.
+
 ### Limitações conhecidas (documentadas, não lançadas às cegas)
 
 - **OAuth**: nenhum template atual usa OAuth (todos API key/bearer). O método
   existe no modelo de dados (`oauthToken`), mas não há fluxo browser/dispositivo
   — seria código morto sem provedor real e teste físico. Evolução futura.
-- **Geração direta com chave do usuário**: as respostas online continuam via
-  gateway (chaves de servidor, owner-authenticated). Credenciais universais do
-  usuário alimentam teste/descoberta/seleção de modelo e a validação de
-  provedor; geração direta do aparelho contra o provedor é mudança estrutural
-  própria (fora do escopo deste fluxo).
+- **Geração direta com chave do usuário**: implementada globalmente (correção
+  #261 — seção anterior): com provedor selecionado e chave pessoal registrada
+  via `/conect`, a geração ocorre direto do aparelho para o provedor oficial
+  (OpenRouter, Groq, NVIDIA NIM, Gemini — protocolos `openai-compatible` e
+  `gemini`), sem gateway e sem Auth0. `auto`, provedores só-de-engine
+  (perplexity, oss-*), falta de chave pessoal ou protocolo sem suporte →
+  fluxo do gateway inalterado. Credenciais universais continuam alimentando
+  teste/descoberta/seleção de modelo e a validação de provedor.
 - **Rascunhos de instância**: se o app for morto pelo sistema entre a digitação
   e o envio, o rascunho do campo de texto pode persistir no bundle de estado
   da instância (comportamento padrão do Android). Orientação: digitar a chave
@@ -181,6 +213,10 @@ antigas do app continuem funcionais em rollback. Sem ação do usuário.
   confirmação, cancelamento.
 - `UniversalProviderManagerTest` — migração v1→v2, round-trip v2, vista legada
   apenas com contas ativas, compatibilidade `ProviderAccount`→`ProviderCredentials`.
+- `test_direct_generation.py` — regressões estruturais da geração direta com
+  chave pessoal (escopo global): branch antes do gate do gateway, queda sem
+  chave pessoal, protocolos suportados, host fixado ao template oficial,
+  paridade do resultado, limites de resposta e caminho do gateway preservado.
 - Validação física (Android real): pendente — sem dispositivo no ambiente.
 
 ## Publicação
