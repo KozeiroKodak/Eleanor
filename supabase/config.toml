@@ -18,3 +18,7 @@ verify_jwt = false
 [functions.user-connectors]
 # Separate public connector audience; the function verifies Auth0 signature, issuer, audience and native client.
 verify_jwt = false
+
+[functions.direct-oauth]
+# Public provider callback and PKCE code exchange; fixed upstreams, no owner session.
+verify_jwt = false
