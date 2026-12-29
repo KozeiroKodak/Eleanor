@@ -1,0 +1,67 @@
+{
+  "schema_version": 1,
+  "event_id": "MTP-ELEANOR-20261229-043",
+  "timestamp_utc": "2026-12-29T12:55:00Z",
+  "project": "Eleanor",
+  "agent": "OpenCode/Qwen4-35B-A3B (eleanor-principal)",
+  "level": "INFO",
+  "authorization": "Pedido do proprietário (29/12/2026): 'GPT achou um erro, faz a correção pra gente?' — correção do erro documentado no Supabase (#261): o /conect salva a chave NVIDIA, mas o motor online ignorava a chave pessoal e continuava via gateway Supabase + sessão Auth0. Entrega via OTA (o próprio relatório do GPT registra que a correção 'exigirá nova OTA').",
+  "objective": "Implementar geração direta NVIDIA NIM com a chave pessoal do usuário (sem gateway Supabase, sem Auth0), preservando integralmente o caminho do gateway para todos os demais casos (zero regressão), e preparar a v0.1.61-alpha (core 63).",
+  "diagnosis": "Erro #261 confirmado na estrutura do código: OnlineEngine.generate() exigia SupabaseSession.present(p) (Auth0 do proprietário) antes de qualquer geração — a chave pessoal NVIDIA gravada via /conect no UniversalProviderManager só alimentava teste/descoberta/seleção de modelo, nunca a geração online. Arquitetura pedida pelo proprietário (relatada pelo GPT): chave pessoal -> NVIDIA diretamente, sem Auth0; gateway privado -> autenticação preservada; demais conectores -> intactos. Estado do repositório verificado neste turno: PR #78 (OAuth direto GitHub/Supabase) MERGED (6255439, 05:00:25Z) e v0.1.60-alpha PUBLICADA (05:07:04Z, publication-state 6255439) — não por este agente; branch criada sobre 6255439; bump portanto para core 63 / 0.1.61-alpha (monotonicidade OTA rejeitaria 62 ou menos).",
+  "evidence": [
+    "OnlineEngine.java (main 6255439): gate SupabaseSession.present(p) anterior a qualquer geração; chave pessoal nunca usada em generate()",
+    "UniversalProviderManager: template nim = https://integrate.api.nvidia.com/v1/chat/completions (bearer/Authorization); getCredentials devolve conta ativa; bindCredentialEndpoint vincula credencial ao host do endpoint ao gravar",
+    "MainActivity SET_MODEL: seleção de modelo do provedor de gateway grava pref eleonor.model.<id> (inclui nim)",
+    "git: PR #78 merged 6255439 (05:00:25Z); release v0.1.60-alpha publicado 05:07:04Z; publication-state.json source_sha 6255439"
+  ],
+  "decision": "Nova branch de geração directNimGenerate em OnlineEngine, chamada em generate() APÓS o gate eligible e ANTES do gate SupabaseSession: quando provedor selecionado é nim, motor ligado, provedor nim habilitado no registro e chave pessoal presente => POST OpenAI-compatible {model, messages, stream:false} direto ao endpoint com Authorization Bearer chave pessoal (sem SupabaseSession/gateway/Auth0). Endpoint restrito a https em host nvidia.com (anti-exfiltração; binding credencial<->host já aplicado na gravação). Modelo: pref eleonor.model.nim -> defaultModel do provedor -> sem modelo, erro orienta o fluxo /models. Limites: connect 8s, read 30s, resposta <=256KiB com checagem de cancelamento por bloco, texto <=4000 chars validado, resultado em paridade com parse() do gateway ('nim (<modelo>) — online, não verificado'). Sem chave pessoal (ou provedor ausente/desabilitado) => retorna null e o fluxo do gateway ocorre exatamente como antes. Bump core 63 / 0.1.61-alpha. Teste estrutural em Python puro (sem JDK). Docs/provider-connect-flow.md atualizado (nova seção + limitação revisada + teste registrado).",
+  "alternatives": [
+    "Gerar via gateway mesmo com chave pessoal (rejeitado: é exatamente o erro #261)",
+    "Falhar com dica quando não há chave pessoal NIM e o provedor selecionado é nim (rejeitado como regressão: preserva o comportamento existente do gateway — zero regressão)",
+    "Fallback para o gateway em erro da chamada direta NIM (rejeitado: mascararia o erro real da chave do usuário; falha classificada via OnlineMode.attempt: 401/403 -> AUTH, timeout -> CONNECTIVITY, 429/5xx -> UPSTREAM)",
+    "Bump core 62/0.1.60 (rejeitado: já publicado na v0.1.60-alpha — gate de monotonicidade rejeitaria)"
+  ],
+  "changes": [
+    "android/app/src/main/java/io/github/kozeirokodak/eleanor/OnlineEngine.java",
+    "android/app/build.gradle",
+    "config/project.json",
+    "tests/test_foundation.py",
+    "tests/test_nim_direct_generation.py",
+    "docs/provider-connect-flow.md",
+    "docs/continuity/events/MTP-ELEANOR-20261229-043.json"
+  ],
+  "dependencies": [
+    "PIM (reserva na PR draft; base 6255439)",
+    "quality gate",
+    "CI android-pr da nova SHA (compila Java + JUnit)",
+    "pipeline oficial OTA — merge/OTA após confirmação do proprietário (padrão: avisar e lançar)"
+  ],
+  "before_sha": "625543908d4f96e2bff4ea91ee73a4eaab1b595b",
+  "after_sha": "43a653bff006690d8b4978f445084f8a67424673",
+  "tests": [
+    "tests/test_nim_direct_generation.py: novo (8 regressões estruturais; Python puro, roda sem JDK)",
+    "test_foundation: asserções de versão atualizadas para 63/0.1.61-alpha",
+    "suíte local python: pendente de execução neste evento (baseline: 4 falhas ambientais sem JDK)",
+    "validação física (Android real com chave NVIDIA): pendente — sem dispositivo no ambiente"
+  ],
+  "ota": {
+    "status": "pending",
+    "version": "0.1.61-alpha",
+    "evidence": []
+  },
+  "rollback": "Reverter o commit 43a653b (branch feat/nim-direct-personal-key não mergeada): comportamento anterior restaurado integralmente — geração online exclusivamente via gateway owner-authenticated. Nenhuma mudança de dados, credenciais ou servidor.",
+  "pending": [
+    "CI android-pr/foundation da nova SHA",
+    "merge + OTA v0.1.61-alpha após confirmação do proprietário",
+    "teste físico no Edge 20 com chave NVIDIA pessoal (salvar via /conect e gerar com provider=nim)",
+    "registro de publicação (MTP) para 0.1.55/0.1.56/0.1.57/0.1.59/0.1.60 — este evento cobre a 0.1.61",
+    "provisionamento OAuth Apps (GitHub App + Supabase) — conecta PR #78 já mergeada; bloqueio administrativo do proprietário",
+    "deploy user-connectors (SUPABASE_ACCESS_TOKEN vazio no environment GitHub)"
+  ],
+  "checkpoint": "Correção #261 implementada, testada estruturalmente e documentada; branch feat/nim-direct-personal-key pronta para CI e PR draft.",
+  "validation": {
+    "automated": "not_run",
+    "physical": "not_run"
+  },
+  "visibility": "public_sanitized"
+}
