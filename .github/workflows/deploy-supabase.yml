@@ -36,6 +36,7 @@ jobs:
           deno check supabase/functions/connector-proxy/index.ts
           deno test supabase/functions/connector-proxy/*_test.ts
           deno check supabase/functions/user-connectors/index.ts
+          deno check supabase/functions/direct-oauth/index.ts
       - name: Check deployment credential
         id: credential
         run: |
@@ -63,6 +64,17 @@ jobs:
           import json,os
           with open("deployment-summary.json") as f: summary=json.load(f)
           summary["user_connectors"]={"status":"deployed","source_sha":os.environ["DEPLOY_SHA"]}
+          with open("deployment-summary.json","w") as f: json.dump(summary,f,indent=2)
+          PY
+      - name: Deploy direct-oauth (official provider OAuth)
+        if: steps.credential.outputs.configured == 'true'
+        run: |
+          set -euo pipefail
+          npx --yes supabase@3.5.0 functions deploy direct-oauth --remote="$PROJECT_REF" --use-api --yes
+          python3 - <<'PY'
+          import json,os
+          with open("deployment-summary.json") as f: summary=json.load(f)
+          summary["direct_oauth"]={"status":"deployed","source_sha":os.environ["DEPLOY_SHA"]}
           with open("deployment-summary.json","w") as f: json.dump(summary,f,indent=2)
           PY
       - name: Record unavailable deployment credential

@@ -15,14 +15,12 @@
         <activity android:name=".PluginsActivity" android:exported="false"/>
         <activity android:name=".ApiImportActivity" android:exported="false"/>
         <activity android:name=".ConnectorsActivity" android:exported="false"/>
-        <activity android:name=".GithubLinkActivity" android:exported="true"
-            android:launchMode="singleTop" android:configChanges="orientation|screenSize|keyboardHidden">
+        <activity android:name=".DirectOAuthCallbackActivity" android:exported="true" android:noHistory="true">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>
                 <category android:name="android.intent.category.BROWSABLE"/>
-                <data android:scheme="${auth0Scheme}" android:host="${auth0Domain}"
-                    android:path="/android/${applicationId}/github-connected"/>
+                <data android:scheme="eleanor" android:host="connectors" android:pathPrefix="/oauth/"/>
             </intent-filter>
         </activity>
         <activity android:name=".SpeechLabActivity" android:exported="false"/>

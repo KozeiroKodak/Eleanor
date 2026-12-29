@@ -3,37 +3,49 @@ package io.github.kozeirokodak.eleanor;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.net.Uri;
+import android.os.SystemClock;
+import java.lang.ref.WeakReference;
+import java.net.URI;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.*;
-import com.auth0.android.Auth0;
-import com.auth0.android.authentication.AuthenticationException;
-import com.auth0.android.callback.Callback;
-import com.auth0.android.provider.WebAuthProvider;
-import com.auth0.android.result.Credentials;
 import java.io.*;
-import java.net.URL;
-import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.*;
-import javax.net.ssl.HttpsURLConnection;
 import org.json.*;
 
 /** Public connectors are isolated from the owner-only motor and memory session. */
 public final class ConnectorsActivity extends Activity {
-    private static final String AUDIENCE = "https://ilbhnyrcgjcljxzaxuvd.supabase.co/functions/v1/user-connectors";
-    private static final String SCOPE = "openid profile use:connectors";
     private static final int CONNECT = 31, DISCONNECT = 32;
+    private static WeakReference<ConnectorsActivity> active = new WeakReference<>(null);
+    // Provider tokens remain in process memory only, never in preferences or the private owner session.
+    private static String githubInstallationUrl;
+    private static final Map<String, DirectOAuthClient.Session> sessions = new HashMap<>();
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
-    private final Map<String, Credentials> sessions = new HashMap<>();
     private final Map<String, String> status = new HashMap<>();
     private LinearLayout list;
     private boolean busy;
     private volatile boolean closed;
-    private String pendingProvider;
+    private Pending pending;
+    private static final class Pending {
+        final String provider, state, verifier;
+        final long deadline;
+        String ticket;
+        Pending(String id) {
+            provider=id; state=DirectOAuthProtocol.random(); verifier=DirectOAuthProtocol.random();
+            deadline=SystemClock.elapsedRealtime()+600000;
+        }
+    }
+    static void receiveCallback(Intent intent) {
+        ConnectorsActivity target=active.get();
+        if(target!=null && intent!=null && Intent.ACTION_VIEW.equals(intent.getAction()) && intent.getData()!=null)
+            target.acceptCallback(intent.getDataString());
+    }
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        active = new WeakReference<>(this);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         int pad = dp(16);
@@ -74,11 +86,15 @@ public final class ConnectorsActivity extends Activity {
         list.removeAllViews();
         for (String id : new String[]{"github", "supabase"}) {
             title(list, name(id), 19);
-            title(list, status.getOrDefault(id, "Vínculo ainda não verificado."), 14);
+            title(list, status.getOrDefault(id, sessions.containsKey(id) ? "Sessão disponível; consulte seus recursos." : "Não conectado."), 14);
             button(list, "Conectar " + name(id), v -> authenticate(id, CONNECT)).setEnabled(!busy);
             button(list, "Consultar meus recursos", v -> authenticate(id, 0)).setEnabled(!busy);
+            if("github".equals(id)&&githubInstallationUrl!=null)button(list,"Autorizar repositórios no GitHub",v -> startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(githubInstallationUrl)).addCategory(Intent.CATEGORY_BROWSABLE))).setEnabled(!busy);
             button(list, "Desconectar " + name(id), v -> authenticate(id, DISCONNECT)).setEnabled(!busy);
         }
+        if (pending != null) button(list, "Cancelar autorização", v -> {
+            String id=pending.provider;pending=null;message(id,"Autorização cancelada.");
+        });
         UiTheme.applyTree((View) list.getParent().getParent(), UiSpec.load(this).theme);
     }
 
@@ -88,66 +104,77 @@ public final class ConnectorsActivity extends Activity {
         render();
     }
 
-    // A separate public access token is acquired for each requested provider.
-    // Tokens live only in Activity memory: no owner credentials, preference aliases,
-    // OAuth secrets, or upstream tokens are stored in the app.
     private void authenticate(String id, int operation) {
         if (busy || closed) return;
-        if (!Auth0Config.isConfigured(this)) { message(id, Auth0Config.problem(this)); return; }
-        busy = true;
-        status.put(id, "Autenticando com Auth0…");
-        render();
-        WebAuthProvider.login(Auth0.getInstance(this))
-            .withScheme(Auth0Config.scheme(this))
-            .withAudience(AUDIENCE)
-            .withScope(SCOPE)
-            .start(this, new Callback<Credentials, AuthenticationException>() {
-                @Override public void onSuccess(Credentials creds) {
-                    runOnUiThread(() -> {
-                        if (closed) return;
-                        if (creds.getUser() == null || creds.getUser().getId() == null
-                                || creds.getUser().getId().isEmpty()
-                                || creds.getAccessToken() == null || creds.getAccessToken().isEmpty()) {
-                            sessions.remove(id);
-                            message(id, "Identidade Auth0 ausente.");
-                            return;
-                        }
-                        sessions.put(id, creds);
-                        if (operation != 0) {
-                            pendingProvider = id;
-                            startActivityForResult(GithubLinkActivity.newRequest(
-                                ConnectorsActivity.this, creds.getUser().getId(), id,
-                                operation == DISCONNECT), operation);
-                        } else {
-                            busy = false;
-                            resources(id);
-                        }
-                    });
-                }
-                @Override public void onFailure(AuthenticationException error) {
-                    runOnUiThread(() -> {
-                        if (closed) return;
-                        sessions.remove(id);
-                        message(id, error.isCanceled() ? "Autorização cancelada." : "Auth0 não autorizou a sessão.");
-                    });
-                }
-            });
+        DirectOAuthClient.Session session = sessions.get(id);
+        if (operation == DISCONNECT) {
+            if (session == null) { message(id,"Nenhuma sessão neste aparelho. Revogue autorizações anteriores no painel do provedor."); return; }
+            new AlertDialog.Builder(this).setTitle("Desconectar " + name(id) + "?")
+                .setMessage("Revogar a autorização da Eleanor neste provedor. Outros dispositivos com a mesma autorização também poderão perder acesso.")
+                .setNegativeButton("Cancelar", null).setPositiveButton("Revogar", (d,w) -> disconnect(id,session)).show();
+            return;
+        }
+        if (operation == 0 && session != null) { resources(id); return; }
+        Pending flow = new Pending(id); pending = flow; busy = true;
+        status.put(id,"Preparando autorização oficial de " + name(id) + "…");render();
+        executor.execute(() -> {
+            try {
+                String challenge=DirectOAuthProtocol.challenge(flow.verifier);
+                JSONObject reply=DirectOAuthClient.exchange(DirectOAuthClient.body("begin",id)
+                    .put("state",flow.state).put("challenge",challenge));
+                URI url=DirectOAuthProtocol.authorization(id,reply.getString("authorization_url"),flow.state,challenge);
+                String ticket=reply.getString("ticket");
+                String installationUrl="github".equals(id)?reply.getString("installation_url"):null;
+                if(installationUrl!=null&&!installationUrl.matches("https://github\\.com/apps/[a-z0-9][a-z0-9-]{0,99}/installations/new"))throw new IOException("Invalid installation URL");
+                if(!ticket.matches("[0-9]{10}\\.[A-Za-z0-9_-]{43}"))throw new IOException("Invalid ticket");
+                runOnUiThread(() -> {
+                    if(closed||pending!=flow)return;
+                    flow.ticket=ticket;
+                    if(installationUrl!=null)githubInstallationUrl=installationUrl;
+                    status.put(id,"Autorize no próprio " + name(id) + " e retorne ao Eleanor.");render();
+                    try { startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url.toString())).addCategory(Intent.CATEGORY_BROWSABLE)); }
+                    catch(RuntimeException e){pending=null;message(id,"Não foi possível abrir o login oficial.");}
+                });
+            }catch(Exception e){runOnUiThread(() -> {
+                if(closed||pending!=flow)return;pending=null;
+                message(id,e instanceof DirectOAuthClient.Failure?((DirectOAuthClient.Failure)e).code:"Falha ao iniciar OAuth.");
+            });}
+        });
     }
 
-    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode != CONNECT && requestCode != DISCONNECT) return;
-        String id = pendingProvider;
-        pendingProvider = null;
-        if (closed || id == null) return;
-        busy = false;
-        if (resultCode != RESULT_OK) { message(id, "Vínculo não confirmado."); return; }
-        if (requestCode == DISCONNECT) {
-            sessions.remove(id);
-            message(id, "Vínculo removido do Token Vault.");
-        } else {
-            resources(id); // Only claim connected after the provider's real resource response.
-        }
+    private void acceptCallback(String value) {
+        Pending flow=pending;if(closed||flow==null||flow.ticket==null)return;
+        if(SystemClock.elapsedRealtime()>=flow.deadline){pending=null;message(flow.provider,"Autorização expirada.");return;}
+        String code;
+        try{code=DirectOAuthProtocol.callback(flow.provider,URI.create(value),flow.state);}
+        catch(IllegalArgumentException e){return;}
+        pending=null; // Consume state before the exchange. Replayed callbacks cannot be accepted.
+        if(code==null){message(flow.provider,"Autorização cancelada.");return;}
+        status.put(flow.provider,"Concluindo autorização…");render();
+        executor.execute(() -> {
+            try {
+                DirectOAuthClient.Session session=new DirectOAuthClient.Session(
+                    DirectOAuthClient.exchange(DirectOAuthClient.body("exchange",flow.provider)
+                        .put("state",flow.state).put("verifier",flow.verifier).put("ticket",flow.ticket).put("code",code)));
+                runOnUiThread(() -> {if(closed)return;sessions.put(flow.provider,session);busy=false;resources(flow.provider);});
+            }catch(Exception e){runOnUiThread(() -> {if(!closed)message(flow.provider,e instanceof DirectOAuthClient.Failure?((DirectOAuthClient.Failure)e).code:"Falha na troca OAuth.");});}
+        });
+    }
+
+    private void disconnect(String id, DirectOAuthClient.Session session) {
+        if(busy||closed||sessions.get(id)!=session)return;
+        busy=true;status.put(id,"Revogando autorização…");render();
+        executor.execute(() -> {
+            DirectOAuthClient.Session current=session;
+            try {
+                if(current.expired())current=DirectOAuthClient.refresh(id,current);
+                DirectOAuthClient.revoke(id,current);
+                runOnUiThread(() -> {if(sessions.get(id)==session)sessions.remove(id);if(!closed)message(id,"Autorização revogada.");});
+            }catch(Exception e){
+                DirectOAuthClient.Session refreshed=current;
+                runOnUiThread(() -> {if(sessions.get(id)==session)sessions.put(id,refreshed);if(!closed)message(id,"Revogação não confirmada. Tente novamente.");});
+            }
+        });
     }
 
     private interface Result { void accept(JSONObject result) throws Exception; }
@@ -163,30 +190,27 @@ public final class ConnectorsActivity extends Activity {
     }
 
     private void invoke(String id, JSONObject body, Result result) {
-        Credentials session = sessions.get(id);
-        if (busy || closed || session == null) return;
-        busy = true;
-        status.put(id, "Consultando " + name(id) + "…");
-        render();
+        DirectOAuthClient.Session original=sessions.get(id);
+        if(busy||closed||original==null)return;
+        busy=true;status.put(id,"Consultando " + name(id) + "…");render();
         executor.execute(() -> {
+            DirectOAuthClient.Session current=original;
             try {
-                JSONObject response = request(session.getAccessToken(), body);
+                if(current.expired())current=DirectOAuthClient.refresh(id,current);
+                JSONObject response=DirectOAuthClient.resources(id,current,body);
+                DirectOAuthClient.Session refreshed=current;
                 runOnUiThread(() -> {
-                    if (closed || sessions.get(id) != session) return;
-                    busy = false;
-                    try { result.accept(response); }
-                    catch (Exception e) { message(id, "Resposta de recursos inválida."); }
+                    if(sessions.get(id)!=original)return;
+                    sessions.put(id,refreshed);if(closed)return;busy=false;
+                    try{result.accept(response);}catch(Exception e){message(id,"Resposta de recursos inválida.");}
                 });
-            } catch (ProxyError e) {
+            }catch(Exception e){
+                DirectOAuthClient.Session refreshed=current;
                 runOnUiThread(() -> {
-                    if (closed || sessions.get(id) != session) return;
-                    if (e.httpStatus == 401) sessions.remove(id);
-                    message(id, e.code + " (HTTP " + e.httpStatus + ")");
-                });
-            } catch (Exception e) {
-                runOnUiThread(() -> {
-                    if (closed || sessions.get(id) != session) return;
-                    message(id, "Não foi possível consultar o serviço.");
+                    if(sessions.get(id)!=original)return;
+                    if(e instanceof DirectOAuthClient.Failure && ((DirectOAuthClient.Failure)e).status==401)sessions.remove(id);
+                    else sessions.put(id,refreshed);
+                    if(!closed)message(id,e instanceof DirectOAuthClient.Failure?((DirectOAuthClient.Failure)e).code:"Não foi possível consultar o serviço.");
                 });
             }
         });
@@ -196,7 +220,7 @@ public final class ConnectorsActivity extends Activity {
         if ("github".equals(id)) {
             invoke(id, payload("github_installations"), response -> {
                 JSONArray items = response.getJSONArray("installations");
-                message(id, "Acesso GitHub verificado.");
+                message(id, items.length()==0?"Autorize os repositórios no GitHub e consulte novamente.":"Acesso GitHub verificado.");
                 choose("Instalações GitHub", items, "account", selected -> {
                     long installation = selected.getLong("id");
                     githubRepos(installation);
@@ -298,58 +322,10 @@ public final class ConnectorsActivity extends Activity {
             }).show();
     }
 
-    private static final class ProxyError extends IOException {
-        final int httpStatus;
-        final String code;
-        ProxyError(int status, String code) { this.httpStatus = status; this.code = code; }
-    }
-
-    private static JSONObject request(String token, JSONObject payload) throws Exception {
-        HttpsURLConnection c = (HttpsURLConnection) new URL(AUDIENCE).openConnection();
-        c.setInstanceFollowRedirects(false);
-        c.setConnectTimeout(8000);
-        c.setReadTimeout(30000);
-        c.setRequestMethod("POST");
-        c.setRequestProperty("Authorization", "Bearer " + token);
-        // apikey do projeto (chave publishable, pública por design): obrigatório no
-        // gateway Edge Supabase — paridade com todos os demais chamadores de funções.
-        c.setRequestProperty("apikey", ConnectorCatalog.SUPABASE_KEY);
-        c.setRequestProperty("Content-Type", "application/json");
-        c.setRequestProperty("Accept", "application/json");
-        c.setDoOutput(true);
-        byte[] bytes = payload.toString().getBytes(StandardCharsets.UTF_8);
-        c.setFixedLengthStreamingMode(bytes.length);
-        try {
-            try (OutputStream out = c.getOutputStream()) { out.write(bytes); }
-            int status = c.getResponseCode();
-            boolean ok = status >= 200 && status < 300;
-            InputStream source = ok ? c.getInputStream() : c.getErrorStream();
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            if (source != null) try (InputStream in = source) {
-                byte[] buffer = new byte[4096];
-                int n;
-                while ((n = in.read(buffer)) != -1) {
-                    if (out.size() + n > 1024 * 1024) throw new IOException("Response too large");
-                    out.write(buffer, 0, n);
-                }
-            }
-            if (!ok) {
-                String code = "CONNECTOR_REQUEST_FAILED";
-                try {
-                    String candidate = new JSONObject(new String(out.toByteArray(), StandardCharsets.UTF_8)).optString("error");
-                    if (candidate.matches("[A-Z_]{1,64}")) code = candidate;
-                } catch (JSONException ignored) {}
-                throw new ProxyError(status, code);
-            }
-            JSONObject result = new JSONObject(new String(out.toByteArray(), StandardCharsets.UTF_8));
-            if (!result.optBoolean("ok", false)) throw new IOException("Invalid response");
-            return result;
-        } finally { c.disconnect(); }
-    }
-
     @Override protected void onDestroy() {
         closed = true;
-        sessions.clear();
+        pending=null;
+        if(active.get()==this)active.clear();
         executor.shutdownNow();
         super.onDestroy();
     }
