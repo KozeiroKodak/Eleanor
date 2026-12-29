@@ -2,43 +2,44 @@ package io.github.kozeirokodak.eleanor;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.content.SharedPreferences;
+import android.content.Intent;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.*;
+import com.auth0.android.Auth0;
+import com.auth0.android.authentication.AuthenticationException;
+import com.auth0.android.callback.Callback;
+import com.auth0.android.provider.WebAuthProvider;
+import com.auth0.android.result.Credentials;
+import java.io.*;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.*;
+import javax.net.ssl.HttpsURLConnection;
+import org.json.*;
 
-/** Separate settings screen with Auth0 login, authenticated tests, and confirmed write actions. */
+/** Public connectors are isolated from the owner-only motor and memory session. */
 public final class ConnectorsActivity extends Activity {
-    private static final String DEFAULT_REPO = "KozeiroKodak/Eleanor";
+    private static final String AUDIENCE = "https://ilbhnyrcgjcljxzaxuvd.supabase.co/functions/v1/user-connectors";
+    private static final String SCOPE = "openid profile use:connectors";
+    private static final int CONNECT = 31, DISCONNECT = 32;
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
-    private final Map<String, Integer> generation = new HashMap<>();
+    private final Map<String, Credentials> sessions = new HashMap<>();
     private final Map<String, String> status = new HashMap<>();
-    private SharedPreferences prefs;
-    private SharedPreferences authPrefs;
-    private IntegrationSpec spec;
     private LinearLayout list;
-    private boolean closed;
-    private boolean authBusy;
-    private String authMessage = "";
+    private boolean busy;
+    private volatile boolean closed;
+    private String pendingProvider;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        prefs = getSharedPreferences("connectors", MODE_PRIVATE);
-        authPrefs = OnlineResearch.prefs(this);
-        SupabaseSession.init(this);
-        spec = IntegrationSpec.load(this);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         int pad = dp(16);
         root.setPadding(pad, pad, pad, pad);
-        title(root, spec.label("connectors_title", "Conectores"), 23);
-        button(root, spec.label("connectors_back", "Voltar às configurações"), v -> finish());
-        TextView intro = new TextView(this);
-        intro.setText(spec.label("connectors_intro",
-            "Conecte GitHub e Supabase via Auth0 (Universal Login + PKCE). Tokens do GitHub ficam somente no servidor (Token Vault); ações de escrita exigem confirmação explícita."));
-        root.addView(intro);
+        title(root, "Conectores", 23);
+        button(root, "Voltar às configurações", v -> finish());
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         list = new LinearLayout(this);
@@ -50,6 +51,7 @@ public final class ConnectorsActivity extends Activity {
     }
 
     private int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
+    private String name(String id) { return "github".equals(id) ? "GitHub" : "Supabase"; }
 
     private void title(LinearLayout parent, String text, int size) {
         TextView v = new TextView(this);
@@ -67,229 +69,287 @@ public final class ConnectorsActivity extends Activity {
         return b;
     }
 
-    private boolean enabled(String id) { return prefs.getBoolean("enabled." + id, false); }
-    private int next(String id) { int n = generation.getOrDefault(id, 0) + 1; generation.put(id, n); return n; }
-
     private void render() {
+        if (closed) return;
         list.removeAllViews();
-        title(list, "Conta Auth0 (Supabase + GitHub)", 19);
-        title(list, SupabaseSession.status(authPrefs), 14);
-        if (!authMessage.isEmpty()) title(list, authMessage, 14);
-        if (!authBusy) {
-            boolean auth0Session = SupabaseSession.auth0Session(authPrefs);
-            if (!auth0Session) {
-                button(list, "Entrar com Auth0", v -> login());
-            } else {
-                button(list, "Sair do Auth0 neste aparelho", v -> logout());
-            }
-        } else {
-            title(list, "Autenticando…", 14);
+        for (String id : new String[]{"github", "supabase"}) {
+            title(list, name(id), 19);
+            title(list, status.getOrDefault(id, "Vínculo ainda não verificado."), 14);
+            button(list, "Conectar " + name(id), v -> authenticate(id, CONNECT)).setEnabled(!busy);
+            button(list, "Consultar meus recursos", v -> authenticate(id, 0)).setEnabled(!busy);
+            button(list, "Desconectar " + name(id), v -> authenticate(id, DISCONNECT)).setEnabled(!busy);
         }
-
-        title(list, spec.label("active", "Meus conectores"), 19);
-        boolean any = false;
-        for (ConnectorCatalog.Adapter a : ConnectorCatalog.available(spec)) {
-            if (enabled(a.id())) { any = true; row(a, true); }
-        }
-        if (!any) title(list, spec.label("empty", "Nenhum conector adicionado."), 14);
-
-        title(list, spec.label("available", "Disponíveis para adicionar"), 19);
-        boolean others = false;
-        for (ConnectorCatalog.Adapter a : ConnectorCatalog.available(spec)) {
-            if (!enabled(a.id())) { others = true; row(a, false); }
-        }
-        if (!others) title(list, spec.label("all_added", "Todos os conectores disponíveis foram adicionados."), 14);
-
-        title(list, spec.label("future_title", "Novas integrações"), 19);
-        title(list, spec.label("future_help", "Outros conectores poderão ser disponibilizados em atualizações compatíveis."), 14);
         UiTheme.applyTree((View) list.getParent().getParent(), UiSpec.load(this).theme);
     }
 
-    private void login() {
-        if (authBusy || closed) return;
-        authBusy = true;
-        authMessage = "";
+    private void message(String id, String value) {
+        status.put(id, value);
+        busy = false;
         render();
-        SupabaseSession.login(this, authPrefs,
-            () -> runOnUiThread(() -> {
-                if (closed) return;
-                authBusy = false;
-                authMessage = "Login Auth0 concluído.";
-                render();
-            }),
-            msg -> runOnUiThread(() -> {
-                if (closed) return;
-                authBusy = false;
-                authMessage = msg;
-                render();
-            }));
     }
 
-    private void logout() {
-        if (authBusy || closed) return;
-        authBusy = true;
-        authMessage = "";
+    // A separate public access token is acquired for each requested provider.
+    // Tokens live only in Activity memory: no owner credentials, preference aliases,
+    // OAuth secrets, or upstream tokens are stored in the app.
+    private void authenticate(String id, int operation) {
+        if (busy || closed) return;
+        if (!Auth0Config.isConfigured(this)) { message(id, Auth0Config.problem(this)); return; }
+        busy = true;
+        status.put(id, "Autenticando com Auth0…");
         render();
-        SupabaseSession.logout(this, authPrefs,
-            () -> runOnUiThread(() -> {
-                if (closed) return;
-                authBusy = false;
-                authMessage = "Sessão Auth0 encerrada.";
-                render();
-            }),
-            msg -> runOnUiThread(() -> {
-                if (closed) return;
-                authBusy = false;
-                authMessage = msg;
-                render();
-            }));
-    }
-
-    private void row(ConnectorCatalog.Adapter a, boolean active) {
-        String name = spec.label(a.id() + "_name", a.name());
-        title(list, name, 18);
-        title(list, a.target(), 14);
-        title(list, spec.label(a.id() + "_help", a.description()), 14);
-        if (!active) {
-            button(list, spec.label("add", "Adicionar") + " " + name, v -> {
-                if (prefs.edit().putBoolean("enabled." + a.id(), true).commit()) {
-                    status.remove(a.id());
-                    render();
-                } else {
-                    Toast.makeText(this, "Não foi possível salvar a configuração.", Toast.LENGTH_SHORT).show();
+        WebAuthProvider.login(Auth0.getInstance(this))
+            .withScheme(Auth0Config.scheme(this))
+            .withAudience(AUDIENCE)
+            .withScope(SCOPE)
+            .start(this, new Callback<Credentials, AuthenticationException>() {
+                @Override public void onSuccess(Credentials creds) {
+                    runOnUiThread(() -> {
+                        if (closed) return;
+                        if (creds.getUser() == null || creds.getUser().getId() == null
+                                || creds.getUser().getId().isEmpty()
+                                || creds.getAccessToken() == null || creds.getAccessToken().isEmpty()) {
+                            sessions.remove(id);
+                            message(id, "Identidade Auth0 ausente.");
+                            return;
+                        }
+                        sessions.put(id, creds);
+                        if (operation != 0) {
+                            pendingProvider = id;
+                            startActivityForResult(GithubLinkActivity.newRequest(
+                                ConnectorsActivity.this, creds.getUser().getId(), id,
+                                operation == DISCONNECT), operation);
+                        } else {
+                            busy = false;
+                            resources(id);
+                        }
+                    });
+                }
+                @Override public void onFailure(AuthenticationException error) {
+                    runOnUiThread(() -> {
+                        if (closed) return;
+                        sessions.remove(id);
+                        message(id, error.isCanceled() ? "Autorização cancelada." : "Auth0 não autorizou a sessão.");
+                    });
                 }
             });
-            return;
+    }
+
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != CONNECT && requestCode != DISCONNECT) return;
+        String id = pendingProvider;
+        pendingProvider = null;
+        if (closed || id == null) return;
+        busy = false;
+        if (resultCode != RESULT_OK) { message(id, "Vínculo não confirmado."); return; }
+        if (requestCode == DISCONNECT) {
+            sessions.remove(id);
+            message(id, "Vínculo removido do Token Vault.");
+        } else {
+            resources(id); // Only claim connected after the provider's real resource response.
         }
-        String current = status.getOrDefault(a.id(), "Adicionado — acesso ainda não verificado.");
-        title(list, current, 14);
-        boolean busy = "Verificando acesso…".equals(current);
-        // Todas as operações do conector passam pelo proxy autenticado.
-        if (SupabaseSession.auth0Session(authPrefs)) {
-            if ("supabase".equals(a.id())) {
-                Button authRead = button(list, "Testar acesso autenticado (Auth0)", v ->
-                    runProxy(a, ConnectorActionPolicy.Action.SUPABASE_MEMORY_STATUS, "", "", "", false));
-                authRead.setEnabled(!busy);
-                Button noteWrite = button(list, "Registrar nota em eleonor_memory", v -> promptSupabaseNote(a));
-                noteWrite.setEnabled(!busy);
-            } else if ("github".equals(a.id())) {
-                Button link = button(list, "Vincular conta GitHub", v -> startActivity(
-                    GithubLinkActivity.newRequest(this)));
-                link.setEnabled(!busy);
-                Button authRead = button(list, "Testar GitHub via Token Vault", v ->
-                    runProxy(a, ConnectorActionPolicy.Action.GITHUB_REPO_INFO, DEFAULT_REPO, "", "", false));
-                authRead.setEnabled(!busy);
-                Button issuesRead = button(list, "Listar issues abertas", v ->
-                    runProxy(a, ConnectorActionPolicy.Action.GITHUB_LIST_ISSUES, DEFAULT_REPO, "", "", false));
-                issuesRead.setEnabled(!busy);
-                Button issueWrite = button(list, "Criar issue (com confirmação)", v -> promptGitHubIssue(a));
-                issueWrite.setEnabled(!busy);
-            }
-        }
-
-        button(list, spec.label("remove", "Remover") + " " + name, v -> {
-            if (!prefs.edit().remove("enabled." + a.id()).commit()) {
-                Toast.makeText(this, "Não foi possível remover a configuração.", Toast.LENGTH_SHORT).show();
-                return;
-            }
-            next(a.id());
-            status.remove(a.id());
-            render();
-        });
     }
 
-    private void promptGitHubIssue(ConnectorCatalog.Adapter a) {
-        LinearLayout fields = new LinearLayout(this);
-        fields.setOrientation(LinearLayout.VERTICAL);
-        EditText repo = new EditText(this);
-        repo.setHint("Repositório (KozeiroKodak/...)");
-        repo.setText(DEFAULT_REPO);
-        repo.setSingleLine(true);
-        fields.addView(repo);
-        EditText issueTitle = new EditText(this);
-        issueTitle.setHint("Título da issue");
-        issueTitle.setSingleLine(true);
-        fields.addView(issueTitle);
-        EditText issueBody = new EditText(this);
-        issueBody.setHint("Descrição (opcional)");
-        fields.addView(issueBody);
-        new AlertDialog.Builder(this)
-            .setTitle("Preparar issue no GitHub")
-            .setView(fields)
-            .setNegativeButton("Cancelar", null)
-            .setPositiveButton("Pré-visualizar", (d, w) -> {
-                String r = repo.getText().toString().trim();
-                String t = issueTitle.getText().toString().trim();
-                String b = issueBody.getText().toString().trim();
-                String err = ConnectorActionPolicy.validate(ConnectorActionPolicy.Action.GITHUB_CREATE_ISSUE, r, t, b, true);
-                if (!err.isEmpty()) {
-                    status.put(a.id(), "Bloqueado — " + err);
-                    render();
-                    return;
-                }
-                confirmWrite(a, ConnectorActionPolicy.Action.GITHUB_CREATE_ISSUE, r, t, b);
-            })
-            .show();
+    private interface Result { void accept(JSONObject result) throws Exception; }
+
+    private static JSONObject payload(String action) {
+        try { return new JSONObject().put("action", action); }
+        catch (JSONException e) { throw new IllegalArgumentException(e); }
     }
 
-    private void promptSupabaseNote(ConnectorCatalog.Adapter a) {
-        EditText note = new EditText(this);
-        note.setHint("Texto da nota para eleonor_memory.timeline");
-        new AlertDialog.Builder(this)
-            .setTitle("Preparar nota no Supabase")
-            .setView(note)
-            .setNegativeButton("Cancelar", null)
-            .setPositiveButton("Pré-visualizar", (d, w) -> {
-                String n = note.getText().toString().trim();
-                String err = ConnectorActionPolicy.validate(ConnectorActionPolicy.Action.SUPABASE_APPEND_NOTE, "", "", n, true);
-                if (!err.isEmpty()) {
-                    status.put(a.id(), "Bloqueado — " + err);
-                    render();
-                    return;
-                }
-                confirmWrite(a, ConnectorActionPolicy.Action.SUPABASE_APPEND_NOTE, "", "", n);
-            })
-            .show();
+    private static JSONObject field(JSONObject object, String key, Object value) {
+        try { return object.put(key, value); }
+        catch (JSONException e) { throw new IllegalArgumentException(e); }
     }
 
-    private void confirmWrite(ConnectorCatalog.Adapter a, ConnectorActionPolicy.Action action,
-                              String repo, String title, String body) {
-        new AlertDialog.Builder(this)
-            .setTitle("Confirmar ação de escrita")
-            .setMessage(ConnectorActionPolicy.preview(action, repo, title, body))
-            .setNegativeButton("Cancelar", null)
-            .setPositiveButton("Confirmar e executar", (d, w) ->
-                runProxy(a, action, repo, title, body, true))
-            .show();
-    }
-
-    private void runProxy(ConnectorCatalog.Adapter a, ConnectorActionPolicy.Action action,
-                          String repo, String title, String body, boolean confirmed) {
-        if (!enabled(a.id()) || closed) return;
-        int ticket = next(a.id());
-        status.put(a.id(), "Verificando acesso…");
+    private void invoke(String id, JSONObject body, Result result) {
+        Credentials session = sessions.get(id);
+        if (busy || closed || session == null) return;
+        busy = true;
+        status.put(id, "Consultando " + name(id) + "…");
         render();
         executor.execute(() -> {
-            String result;
             try {
-                ConnectorCatalog.ProbeResult x = ConnectorCatalog.invokeAuthenticated(
-                    authPrefs, action, repo, title, body, confirmed,
-                    () -> closed || !enabled(a.id()) || generation.getOrDefault(a.id(), 0) != ticket);
-                result = (x.ok ? "Verificado — " : "Falha — ") + x.message;
+                JSONObject response = request(session.getAccessToken(), body);
+                runOnUiThread(() -> {
+                    if (closed || sessions.get(id) != session) return;
+                    busy = false;
+                    try { result.accept(response); }
+                    catch (Exception e) { message(id, "Resposta de recursos inválida."); }
+                });
+            } catch (ProxyError e) {
+                runOnUiThread(() -> {
+                    if (closed || sessions.get(id) != session) return;
+                    if (e.httpStatus == 401) sessions.remove(id);
+                    message(id, e.code + " (HTTP " + e.httpStatus + ")");
+                });
             } catch (Exception e) {
-                result = "Falha — " + SupabaseSession.describe(e);
+                runOnUiThread(() -> {
+                    if (closed || sessions.get(id) != session) return;
+                    message(id, "Não foi possível consultar o serviço.");
+                });
             }
-            final String message = result;
-            runOnUiThread(() -> {
-                if (closed || !enabled(a.id()) || generation.getOrDefault(a.id(), 0) != ticket) return;
-                status.put(a.id(), message);
-                render();
-            });
         });
+    }
+
+    private void resources(String id) {
+        if ("github".equals(id)) {
+            invoke(id, payload("github_installations"), response -> {
+                JSONArray items = response.getJSONArray("installations");
+                message(id, "Acesso GitHub verificado.");
+                choose("Instalações GitHub", items, "account", selected -> {
+                    long installation = selected.getLong("id");
+                    githubRepos(installation);
+                });
+            });
+        } else {
+            invoke(id, payload("supabase_projects"), response -> {
+                JSONArray items = response.getJSONArray("projects");
+                message(id, "Acesso Supabase verificado.");
+                choose("Meus projetos", items, "name", selected -> {
+                    String ref = selected.getString("ref");
+                    invoke(id, field(payload("supabase_project_info"), "project_ref", ref), info -> {
+                        JSONObject project = info.getJSONObject("project");
+                        message(id, project.getString("name") + " · " + project.getString("ref"));
+                        new AlertDialog.Builder(this).setTitle(project.getString("name"))
+                            .setMessage("Projeto: " + project.getString("ref") + "\nRegião: "
+                                + project.optString("region") + "\nEstado: " + project.optString("status"))
+                            .setPositiveButton("Fechar", null).show();
+                    });
+                });
+            });
+        }
+    }
+
+    private void githubRepos(long installation) {
+        invoke("github", field(payload("github_repositories"), "installation_id", installation), response -> {
+            message("github", "Repositórios autorizados.");
+            choose("Meus repositórios", response.getJSONArray("repositories"), "full_name",
+                selected -> githubActions(installation, selected.getString("full_name")));
+        });
+    }
+
+    private void choose(String label, JSONArray items, String key, Result action) throws JSONException {
+        if (items.length() == 0) {
+            new AlertDialog.Builder(this).setTitle(label).setMessage("Nenhum recurso autorizado.")
+                .setPositiveButton("Fechar", null).show();
+            return;
+        }
+        String[] labels = new String[items.length()];
+        for (int i = 0; i < labels.length; i++) labels[i] = items.getJSONObject(i).getString(key);
+        new AlertDialog.Builder(this).setTitle(label).setItems(labels, (d, which) -> {
+            try { action.accept(items.getJSONObject(which)); }
+            catch (Exception e) { Toast.makeText(this, "Recurso inválido.", Toast.LENGTH_SHORT).show(); }
+        }).setNegativeButton("Cancelar", null).show();
+    }
+
+    private JSONObject repoAction(String action, long installation, String repo) {
+        return field(field(payload(action), "installation_id", installation), "repo", repo);
+    }
+
+    private void githubActions(long installation, String repo) {
+        message("github", "Repositório: " + repo);
+        new AlertDialog.Builder(this).setTitle(repo)
+            .setItems(new String[]{"Informações", "Issues abertas", "Criar issue"}, (d, which) -> {
+                if (which == 0) invoke("github", repoAction("github_repo_info", installation, repo), r -> {
+                    message("github", "Repositório verificado: " + r.getString("repo"));
+                    new AlertDialog.Builder(this).setTitle(r.getString("repo"))
+                        .setMessage("Branch padrão: " + r.optString("default_branch") + "\nPrivado: " + r.optBoolean("private"))
+                        .setPositiveButton("Fechar", null).show();
+                });
+                else if (which == 1) invoke("github", repoAction("github_list_issues", installation, repo), r -> {
+                    JSONArray items = r.getJSONArray("issues");
+                    StringBuilder b = new StringBuilder();
+                    for (int i = 0; i < items.length(); i++) {
+                        JSONObject issue = items.getJSONObject(i);
+                        b.append("#").append(issue.getInt("number")).append(" ").append(issue.getString("title")).append("\n");
+                    }
+                    message("github", "Issues consultadas.");
+                    new AlertDialog.Builder(this).setTitle(repo).setMessage(b.length() == 0 ? "Nenhuma issue aberta." : b.toString())
+                        .setPositiveButton("Fechar", null).show();
+                });
+                else promptIssue(installation, repo);
+            }).setNegativeButton("Cancelar", null).show();
+    }
+
+    private void promptIssue(long installation, String repo) {
+        LinearLayout fields = new LinearLayout(this);
+        fields.setOrientation(LinearLayout.VERTICAL);
+        EditText title = new EditText(this);
+        title.setHint("Título");
+        title.setSingleLine(true);
+        fields.addView(title);
+        EditText body = new EditText(this);
+        body.setHint("Descrição (opcional)");
+        fields.addView(body);
+        new AlertDialog.Builder(this).setTitle("Criar issue em " + repo).setView(fields)
+            .setNegativeButton("Cancelar", null).setPositiveButton("Pré-visualizar", (d,w) -> {
+                String t = title.getText().toString().trim(), b = body.getText().toString();
+                if (t.isEmpty() || t.length() > 120 || b.length() > 2000) {
+                    message("github", "Título ou descrição inválidos."); return;
+                }
+                new AlertDialog.Builder(this).setTitle("Confirmar criação")
+                    .setMessage(repo + "\n" + t + "\n" + b)
+                    .setNegativeButton("Cancelar", null).setPositiveButton("Confirmar", (d2,w2) -> {
+                        JSONObject p = repoAction("github_create_issue", installation, repo);
+                        field(field(field(p,"title", t),"body", b),"confirm", true);
+                        invoke("github", p, r -> message("github", "Issue criada: #" + r.getInt("number")));
+                    }).show();
+            }).show();
+    }
+
+    private static final class ProxyError extends IOException {
+        final int httpStatus;
+        final String code;
+        ProxyError(int status, String code) { this.httpStatus = status; this.code = code; }
+    }
+
+    private static JSONObject request(String token, JSONObject payload) throws Exception {
+        HttpsURLConnection c = (HttpsURLConnection) new URL(AUDIENCE).openConnection();
+        c.setInstanceFollowRedirects(false);
+        c.setConnectTimeout(8000);
+        c.setReadTimeout(30000);
+        c.setRequestMethod("POST");
+        c.setRequestProperty("Authorization", "Bearer " + token);
+        // apikey do projeto (chave publishable, pública por design): obrigatório no
+        // gateway Edge Supabase — paridade com todos os demais chamadores de funções.
+        c.setRequestProperty("apikey", ConnectorCatalog.SUPABASE_KEY);
+        c.setRequestProperty("Content-Type", "application/json");
+        c.setRequestProperty("Accept", "application/json");
+        c.setDoOutput(true);
+        byte[] bytes = payload.toString().getBytes(StandardCharsets.UTF_8);
+        c.setFixedLengthStreamingMode(bytes.length);
+        try {
+            try (OutputStream out = c.getOutputStream()) { out.write(bytes); }
+            int status = c.getResponseCode();
+            boolean ok = status >= 200 && status < 300;
+            InputStream source = ok ? c.getInputStream() : c.getErrorStream();
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            if (source != null) try (InputStream in = source) {
+                byte[] buffer = new byte[4096];
+                int n;
+                while ((n = in.read(buffer)) != -1) {
+                    if (out.size() + n > 1024 * 1024) throw new IOException("Response too large");
+                    out.write(buffer, 0, n);
+                }
+            }
+            if (!ok) {
+                String code = "CONNECTOR_REQUEST_FAILED";
+                try {
+                    String candidate = new JSONObject(new String(out.toByteArray(), StandardCharsets.UTF_8)).optString("error");
+                    if (candidate.matches("[A-Z_]{1,64}")) code = candidate;
+                } catch (JSONException ignored) {}
+                throw new ProxyError(status, code);
+            }
+            JSONObject result = new JSONObject(new String(out.toByteArray(), StandardCharsets.UTF_8));
+            if (!result.optBoolean("ok", false)) throw new IOException("Invalid response");
+            return result;
+        } finally { c.disconnect(); }
     }
 
     @Override protected void onDestroy() {
         closed = true;
+        sessions.clear();
         executor.shutdownNow();
         super.onDestroy();
     }
