@@ -1048,7 +1048,7 @@ public final class MainActivity extends Activity {
             return;
         }
         if(!Models.file(dir,selected).isFile()&&!remoteAlreadyTried&&OnlineResearch.auto(pluginPrefs)&&OnlineResearch.generalAllowed(pluginPrefs,cfg.integrations,original)){researchTurn(original,spoken,turn,null,true,false);return;}
-        if(!Models.file(dir,selected).isFile()){String missing=prefixNote(onlineNote,"Importe "+selected.label+" em Configurações > Inteligência.");result.setText(missing);if(spoken){eyes.state("idle");robotStatus.setText(missing);}return;}
+        if(!Models.file(dir,selected).isFile()){String missing=prefixNote(onlineNote,LocalEngineFallback.missingModel(selected.label));result.setText(missing);if(spoken){eyes.state("idle");robotStatus.setText(missing);}return;}
         final DeviceProfile p=profile();
         if(!p.allowed&&!remoteAlreadyTried&&OnlineResearch.auto(pluginPrefs)&&OnlineResearch.generalAllowed(pluginPrefs,cfg.integrations,original)){researchTurn(original,spoken,turn,null,true,false);return;}
         if(!p.allowed){String blocked=prefixNote(onlineNote,selected.qwen()?"Qwen requer processo 64-bit, RAM total >= 3072 MiB e livre >= "+p.minMiB+" MiB, sem pressão crítica de RAM/temperatura. Selecione Gemma para aparelhos menores.":"RAM ou temperatura fora do limite. Feche outros aplicativos ou aguarde esfriar. Selecione Gemma Q4 se disponível.");result.setText(blocked);if(spoken){eyes.state("idle");robotStatus.setText(blocked);}return;}
@@ -1097,7 +1097,7 @@ public final class MainActivity extends Activity {
                     }
                 }
                 if(cancelRequested||destroyed)throw new IllegalStateException("Cancelado");
-            }catch(Exception|LinkageError|OutOfMemoryError e){out="Falha de inferência: "+e.getClass().getSimpleName()+": "+e.getMessage();}
+            }catch(Exception|LinkageError|OutOfMemoryError e){out=LocalEngineFallback.inferenceFailure(e.getClass().getSimpleName()+": "+e.getMessage());}
             final boolean requested=CognitiveTurn.wantsResearch(CognitiveTurn.body(out));
             final String candidate=requested?"Pesquisa necessária\n\nPreciso consultar informações externas para responder com segurança.":out;
             final VerificationPolicy.Decision verification=CognitiveOrchestrator.verify(original,CognitiveTurn.body(candidate),OnlineResearch.auto(pluginPrefs));
