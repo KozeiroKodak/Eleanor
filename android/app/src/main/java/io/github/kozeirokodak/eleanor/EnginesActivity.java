@@ -5,13 +5,15 @@ import android.content.*;
 import android.os.Bundle;
 import android.widget.*;
 
+import java.io.File;
+
 /**
  * Motores de IA (missão OC-01 Rev 7, seção 6): área centralizada dos motores —
- * remotos (gateway), provedores universais com chave pessoal e diagnóstico dos
- * motores online. Plugins e pesquisa permanecem exclusivos da busca; a sessão
- * Auth0 do gateway (auth de motor) é gerenciada aqui; os conectores diretos permanecem isolados em Integrações. Os motores locais
- * (Gemma/Qwen) seguem em Configurações até a integração multimotor completa
- * (seção 3); esta tela concentra o que é movível sem duplicação.
+ * remotos (gateway), locais (Gemma/Qwen, gestão em LocalEnginesActivity),
+ * provedores universais com chave pessoal e diagnóstico dos motores online.
+ * Plugins e pesquisa permanecem exclusivos da busca; a sessão Auth0 do gateway
+ * (auth de motor) é gerenciada aqui; os conectores diretos permanecem isolados
+ * em Integrações.
  */
 public final class EnginesActivity extends Activity {
     private SharedPreferences prefs;
@@ -61,7 +63,9 @@ public final class EnginesActivity extends Activity {
         label("Contas, modelos e chaves pessoais são gerenciados no gerenciador universal e no fluxo /conect dentro do chat.",14);
 
         label("Motores locais",19);
-        label("Os modelos no aparelho (Gemma/Qwen) são selecionados e importados em Configurações > Inteligência. O fallback automático usa o motor local quando o online falhar.",14);
+        button("GERENCIAR MOTORES LOCAIS (GEMMA/QWEN)",()->startActivity(new Intent(this,LocalEnginesActivity.class)));
+        label(localSummary(),14);
+        label("O fallback automático usa o motor local quando o online falhar.",14);
 
         label("Diagnóstico",19);
         button("DIAGNÓSTICO DOS MOTORES ONLINE",this::onlineDiagnostics);
@@ -75,6 +79,22 @@ public final class EnginesActivity extends Activity {
     }
 
     private void onlineDiagnostics(){runAuth(()->{org.json.JSONObject j=SupabaseSession.call(prefs,new org.json.JSONObject().put("mode","online_status"),()->closed||!OnlineEngine.enabled(prefs));return j.optString("summary",j.toString());});}
+
+    private String localSummary(){
+        try{
+            ModuleConfig cfg=new ModuleStore(this).config();
+            File dir=new File(getFilesDir(),"models");
+            SharedPreferences p=OnlineResearch.prefs(this);
+            boolean auto=p.getBoolean("autoBrain",true);
+            Models.Quant current=cfg.modelCatalog.modelOrDefault(p.getString("quant","Q4_K_M"));
+            StringBuilder s=new StringBuilder(auto?"Modo: automático — a Eleonor escolhe o modelo.":"Modo: manual — "+current.label+".");
+            for(Models.Quant q:cfg.modelCatalog.models()){
+                File f=Models.file(dir,q);
+                s.append("\n").append(q.label).append(": ").append(!f.isFile()?"não importado":NativeEngine.isResident(f.getAbsolutePath())?"residente":"standby (arquivo)");
+            }
+            return s.toString();
+        }catch(Exception e){return "Os modelos no aparelho (Gemma/Qwen) são gerenciados em Motores locais.";}
+    }
 
     private void gatewayLogin(){
         if(authBusy||closed)return;
