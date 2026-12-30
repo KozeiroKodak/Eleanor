@@ -1,0 +1,60 @@
+{
+  "schema_version": 1,
+  "event_id": "MTP-ELEANOR-20261230-047",
+  "timestamp_utc": "2026-12-30T04:29:00Z",
+  "project": "Eleanor",
+  "agent": "OpenCode/Qwen4-35B-A3B (eleanor-principal)",
+  "level": "INFO",
+  "authorization": "Missão OC-01 Revisão 6 do proprietário (30/12/2026): 'FINALIZAÇÃO INTEGRAL DA ELEONOR' — seção 3 (arquitetura offline-first), critério: 'pelo menos um caminho de inferência local deve funcionar sem rede, com testes verificáveis'; regra expressa: não executar merge, publicação em produção ou operações irreversíveis.",
+  "objective": "Codificar o invariante offline-first verificado como teste de regressão de arquitetura executado no CI (teste de contrato de fonte, padrão já estabelecido no repositório).",
+  "diagnosis": "O inventário de arquitetura (Fase 2 OC-01) relatou que o caminho de inferência local puro não exige rede (geração GGUF/llama.cpp via JNI, AnswerRouter, ACBE, voz offline — fiados e sem Auth0/Supabase; gates online são opt-in com fallback local). Alegação VERIFICADA por evidência antes de codificar: grep de símbolos de rede em NativeEngine.java, Models.java, KnowledgeStore.java, PersistenceGuard.java, cpp/bridge.cpp, brain/native/engine.cpp e brain/native/smoke.cpp — duas listas de símbolos (17 no total: Socket, HttpURL, URLConnection, okhttp, retrofit, okio, new URL, WebView, http/https literal, java.net., InetAddress, ConnectivityManager, NetworkInterface, HttpsURLConnection, NetworkOnMainThread, openConnection), exit=1 (nenhum match). O invariante existia mas NÃO era aplicado — uma futura chamada de rede no stack local passaria despercebida pelo CI.",
+  "evidence": [
+    "grep de símbolos de rede (duas listas) nos 7 arquivos do stack local+ACBE: exit=1 (limpo)",
+    "inventário de arquitetura (inferência local+cérebro+memória) registrado em memory/OC-01-kaizen-log.md (Fase 2)",
+    "tests/test_offline_first.py: 2/2 OK local (Python puro, sem JDK)",
+    "suíte local completa: baseline de 5 falhas ambientais SEM JDK imutável (sem regressão)",
+    "padrão de teste de contrato de fonte já estabelecido no repo (test_foundation.py, test_direct_generation.py, PR #40 Whisper JNI contract)"
+  ],
+  "decision": "Novo tests/test_offline_first.py (Python puro — executa no CI e local sem JDK): (1) existência dos 7 arquivos do stack local; (2) ausência dos 17 símbolos de rede em cada um. Caminhos online permanecem opt-in e isolados (OnlineEngine/OnlineResearch/SupabaseSession — sem alteração). Escopo deste ciclo: inferência de texto + memória ACBE; stack de voz fica para ciclo futuro (seção 5 da missão, aguardando inventário de voz/visão). Sem bump de versão: regra da missão — sem merge/publicação.",
+  "alternatives": [
+    "Teste JVM do pipeline de geração (rejeitado: exige .so + pesos — viável apenas no host brain-eval com pesos reais, já documentado; o contrato de arquitetura é verificável sem pesos)",
+    "Incluir o stack de voz no contrato neste ciclo (adiado: escopo da seção 5, inventário de voz/visão/UI pendente)",
+    "Apenas documentação manual (rejeitado: invariante não aplicado não protege contra regressão)"
+  ],
+  "changes": [
+    "tests/test_offline_first.py (novo)",
+    "docs/continuity/events/MTP-ELEANOR-20261230-047.json"
+  ],
+  "dependencies": [
+    "CI foundation da nova SHA (executa os testes python)",
+    "autorização futura do proprietário para merge/OTA (regra da missão: não publicar)"
+  ],
+  "before_sha": "cba49942aaa41c6f9b7adbc96cd4f20ee0cbfd03",
+  "after_sha": "d11d9bdf76e31e91a560f57e2a572445e7936e04",
+  "tests": [
+    "tests/test_offline_first.py: 2 testes OK local (existência + ausência de símbolos de rede)",
+    "suíte local python: baseline de 5 falhas ambientais SEM JDK imutável (sem regressão)",
+    "validate-modules/pim.py: pendentes de execução pós-commit neste evento",
+    "validação física (dispositivo real): não aplicável a este contrato (invariante de arquitetura de código)"
+  ],
+  "ota": {
+    "status": "not_applicable",
+    "version": null,
+    "evidence": [
+      "regra da missão OC-01: não executar merge/publicação — candidato diferido a autorização futura"
+    ]
+  },
+  "rollback": "Reverter o commit d11d9bd (branch kaizen/offline-first-contract, não mergeada): mudança apenas de teste, zero impacto em produção. Nenhuma mudança de dados, credenciais ou servidor.",
+  "pending": [
+    "CI foundation da nova SHA",
+    "autorização futura do proprietário para merge/OTA (regra da missão)",
+    "Extensão do contrato ao stack de voz (seção 5 — aguardando inventário de voz/visão/UI)",
+    "Fila Fase 2: fallback de companhia quando GGUF falta/falha; recuperação/runtime de integridade ACBE; z.ai→z-ai + paridade; extração testável de inferMessage"
+  ],
+  "checkpoint": "Invariante offline-first verificado por evidência e codificado como teste de contrato no CI; branch kaizen/offline-first-contract (base main cba4994) aguardando PR draft + CI; nenhum merge/publicação executado (regra da missão).",
+  "validation": {
+    "automated": "not_run",
+    "physical": "not_run"
+  },
+  "visibility": "public_sanitized"
+}
