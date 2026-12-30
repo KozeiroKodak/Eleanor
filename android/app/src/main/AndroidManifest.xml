@@ -15,6 +15,7 @@
         <activity android:name=".PluginsActivity" android:exported="false"/>
         <activity android:name=".EnginesActivity" android:exported="false"/>
         <activity android:name=".LocalEnginesActivity" android:exported="false"/>
+        <activity android:name=".VoiceEnginesActivity" android:exported="false"/>
         <activity android:name=".ApiImportActivity" android:exported="false"/>
         <activity android:name=".ConnectorsActivity" android:exported="false"/>
         <activity android:name=".DirectOAuthCallbackActivity" android:exported="true" android:noHistory="true">
