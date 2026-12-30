@@ -9,7 +9,9 @@ public class UiSpecTest{
         d.getJSONObject("modules").remove("providers");
         JSONObject u=new JSONObject().put("version",1).put("padding_dp",16).put("section_sp",19).put("robot_controls_pct",70);
         JSONObject order=new JSONObject(),hidden=new JSONObject();
-        for(int i=0;i<UiSpec.SCREENS.length;i++){order.put(UiSpec.SCREENS[i],new JSONArray(java.util.Arrays.stream(UiSpec.IDS[i]).filter(id->!id.equals("connectors")&&!id.equals("plugins")&&!id.equals("model_import")&&!id.equals("speech_lab")&&!id.equals("learnings")).collect(java.util.stream.Collectors.toList())));hidden.put(UiSpec.SCREENS[i],new JSONArray());}
+        // UI v10 (registro pós-reorganização da seção 6): sem gates de id por versão —
+        // a ordem espelha exatamente UiSpec.IDS (25 controles de settings).
+        for(int i=0;i<UiSpec.SCREENS.length;i++){order.put(UiSpec.SCREENS[i],new JSONArray(java.util.Arrays.stream(UiSpec.IDS[i]).collect(java.util.stream.Collectors.toList())));hidden.put(UiSpec.SCREENS[i],new JSONArray());}
         u.put("order",order).put("hidden",hidden).put("labels",new JSONObject());
         d.getJSONObject("modules").put("ui",u);return d;
     }
@@ -44,13 +46,13 @@ public class UiSpecTest{
         failJson.getJSONObject("modules").getJSONObject("ui").put("padding_dp",20);
         try{a.validateUpgrade(ModuleConfig.parse(failJson.toString()));fail();}catch(JSONException expected){}
         
-        // Passing: revision bump with UI version increment and min_core bump for connectors
+        // Passing: revision bump with UI version increment (UI v10: connectors já está no
+        // registro; o gate de versão só exige o incremento com módulo alterado)
         JSONObject passJson=new JSONObject(baseJson);
         passJson.put("revision",6);
         passJson.getJSONObject("modules").getJSONObject("ui").put("padding_dp",20);
         passJson.getJSONObject("modules").getJSONObject("ui").put("version",2);
         passJson.put("min_core",15);
-        passJson.getJSONObject("modules").getJSONObject("ui").getJSONObject("order").getJSONArray("settings").put("connectors");
         a.validateUpgrade(ModuleConfig.parse(passJson.toString()));
     }
 }

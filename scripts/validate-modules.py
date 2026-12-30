@@ -36,9 +36,13 @@ def validate_contract(d):
         active.remove(name);done.add(name)
     done=set()
     for name in graph:visit(name,set(),done)
-UI_IDS={"home":["title","power","settings","summary","ota_status","prompt","run","cancel","response_title","response"],"settings":["brain_title","brain_select","gemma4","gemma8","qwen","model_import","voice_title","speech_select","vosk","whisper","speech_lab","voice_help","review","filters","barge","barge_help","vision_title","camera_select","face_select","points","connectors","plugins","learnings","ota_title","ota_check","revert","restore","system_title","system_info"],"robot":["robot_status","camera_status","face_status","face_metrics","robot_answer","transcript","camera","face","points","speech","hear","automatic","filters","barge","barge_help","ota_status","power_off"]}
+UI_IDS={"home":["title","power","settings","summary","ota_status","prompt","run","cancel","response_title","response"],"settings":["brain_title","brain_select","session_profile","voice_title","speech_select","speech_lab","voice_help","review","filters","barge","barge_help","vision_title","camera_select","face_select","points","engines_hub","connectors","plugins","learnings","ota_title","ota_check","revert","restore","system_title","system_info"],"robot":["robot_status","camera_status","face_status","face_metrics","robot_answer","transcript","camera","face","points","speech","hear","automatic","filters","barge","barge_help","ota_status","power_off"]}
+# Registro legado de settings (UI version<10, pré-reorganização da seção 6): mantido apenas
+# para validar conteúdo antigo durante upgrade; conteúdo novo usa sempre UI_IDS["settings"].
+UI_IDS_LEGACY_SETTINGS=["brain_title","brain_select","gemma4","gemma8","qwen","model_import","voice_title","speech_select","vosk","whisper","speech_lab","voice_help","review","filters","barge","barge_help","vision_title","camera_select","face_select","points","connectors","plugins","learnings","ota_title","ota_check","revert","restore","system_title","system_info"]
 UI_OPTIONAL={"home":["summary"],"settings":["speech_lab","voice_help","barge_help"],"robot":["face_metrics","robot_answer","transcript"]}
-UI_LABELS=set(["title","power","settings","run","cancel","response_title","brain_title","gemma4","gemma8","qwen","model_import","voice_title","speech_lab","review","filters","barge","vision_title","points","connectors","plugins","learnings","ota_title","revert","restore","system_title","power_off","automatic"])
+UI_LABELS=set(["title","power","settings","run","cancel","response_title","brain_title","gemma4","gemma8","qwen","model_import","voice_title","speech_lab","review","filters","barge","vision_title","points","connectors","plugins","learnings","ota_title","revert","restore","system_title","power_off","automatic","session_profile","engines_hub"])
+UI_LABELS_V10={"session_profile","engines_hub"}
 def validate_ui(u,min_core,strict=True):
     keys(u,"version","order","hidden","labels","padding_dp","section_sp","robot_controls_pct",*(k for k in ("theme","groups") if k in u))
     if "theme" in u:
@@ -58,11 +62,12 @@ def validate_ui(u,min_core,strict=True):
                     v=g[k];require(type(v) is str and len(v.encode("utf-16-le"))//2<=limit and not any(ord(c)<32 or 127<=ord(c)<=159 for c in v),"invalid group "+k)
             require(type(g["ids"]) is list and len(g["ids"])>0 and all(type(x) is str for x in g["ids"]),"invalid group controls")
             used.extend(g["ids"])
-        require(sorted(used)==sorted(UI_IDS["settings"]),"invalid grouped control coverage")
+        require(sorted(used)==sorted(UI_IDS["settings"] if u["version"]>=10 else UI_IDS_LEGACY_SETTINGS),"invalid grouped control coverage")
     integer(u,"version",1,2100000000);integer(u,"padding_dp",8,24);integer(u,"section_sp",16,24);integer(u,"robot_controls_pct",45,80)
     keys(u["order"],*UI_IDS);keys(u["hidden"],*UI_IDS)
     for k,ids in UI_IDS.items():
         a,b=u["order"][k],u["hidden"][k]
+        if k=="settings" and u["version"]<10: ids=list(UI_IDS_LEGACY_SETTINGS)
         if k=="settings" and u["version"]<2: ids=[i for i in ids if i!="connectors"]
         if k=="settings" and u["version"]<3: ids=[i for i in ids if i not in ("plugins","model_import")]
         if k=="settings" and u["version"]<5: ids=[i for i in ids if i!="speech_lab"]
@@ -81,6 +86,7 @@ def validate_ui(u,min_core,strict=True):
             require(type(a) is list and all(type(x) is str for x in a) and sorted(a)==sorted(ids),"invalid UI order "+k)
         require(type(b) is list and all(type(x) is str for x in b) and len(b)==len(set(b)) and set(b)<=set(UI_OPTIONAL[k]),"invalid UI hidden "+k)
     allowed_labels=UI_LABELS-set()
+    if u["version"]<10: allowed_labels-=UI_LABELS_V10
     if u["version"]<5: allowed_labels-={"speech_lab"}
     if u["version"]<6: allowed_labels-={"learnings"}
     if u["version"]<3: allowed_labels-=({"plugins","model_import"} if u["version"]>=2 else {"plugins","connectors","model_import"})

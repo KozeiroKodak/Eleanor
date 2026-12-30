@@ -5,16 +5,16 @@ import java.nio.charset.StandardCharsets;
 import android.content.Context;
 final class UiSpec {
     static final String[] SCREENS={"home","settings","robot"};
-    static final String[][] IDS={{"title","power","settings","summary","ota_status","prompt","run","cancel","response_title","response"},{"brain_title","brain_select","gemma4","gemma8","qwen","model_import","voice_title","speech_select","vosk","whisper","speech_lab","voice_help","review","filters","barge","barge_help","vision_title","camera_select","face_select","points","connectors","plugins","learnings","ota_title","ota_check","revert","restore","system_title","system_info"},{"robot_status","camera_status","face_status","face_metrics","robot_answer","transcript","camera","face","points","speech","hear","automatic","filters","barge","barge_help","ota_status","power_off"}};
+    static final String[][] IDS={{"title","power","settings","summary","ota_status","prompt","run","cancel","response_title","response"},{"brain_title","brain_select","session_profile","voice_title","speech_select","speech_lab","voice_help","review","filters","barge","barge_help","vision_title","camera_select","face_select","points","engines_hub","connectors","plugins","learnings","ota_title","ota_check","revert","restore","system_title","system_info"},{"robot_status","camera_status","face_status","face_metrics","robot_answer","transcript","camera","face","points","speech","hear","automatic","filters","barge","barge_help","ota_status","power_off"}};
     static final String[][] OPTIONAL={{"summary"},{"speech_lab","voice_help","barge_help"},{"face_metrics","robot_answer","transcript"}};
-    static final String[] LABELS={"title","power","settings","run","cancel","response_title","brain_title","gemma4","gemma8","qwen","model_import","voice_title","speech_lab","review","filters","barge","vision_title","points","connectors","plugins","learnings","ota_title","revert","restore","system_title","power_off","automatic"};
+    static final String[] LABELS={"title","power","settings","run","cancel","response_title","brain_title","session_profile","voice_title","speech_lab","review","filters","barge","vision_title","points","engines_hub","connectors","plugins","learnings","ota_title","revert","restore","system_title","power_off","automatic"};
     final Map<String,List<String>> order=new HashMap<>();
     final Map<String,Set<String>> hidden=new HashMap<>();
     final Map<String,String> labels=new HashMap<>();
     static final class Group { final String title,description,section,icon; final List<String> ids; Group(String t,String d,String s,String ic,List<String> i){title=t;description=d;section=s;icon=ic;ids=i;} }
     final List<Group> groups=new ArrayList<>();
     final int padding,sectionSp,robotPct; final UiTheme theme;
-    static UiSpec defaults(){try{return new UiSpec(new JSONObject("{\"version\":0,\"order\":{\"home\":[\"title\",\"power\",\"settings\",\"summary\",\"ota_status\",\"prompt\",\"run\",\"cancel\",\"response_title\",\"response\"],\"settings\":[\"brain_title\",\"brain_select\",\"gemma4\",\"gemma8\",\"qwen\",\"voice_title\",\"speech_select\",\"vosk\",\"whisper\",\"voice_help\",\"review\",\"filters\",\"barge\",\"barge_help\",\"vision_title\",\"camera_select\",\"face_select\",\"points\",\"ota_title\",\"ota_check\",\"revert\",\"restore\",\"system_title\",\"system_info\"],\"robot\":[\"robot_status\",\"camera_status\",\"face_status\",\"face_metrics\",\"robot_answer\",\"transcript\",\"camera\",\"face\",\"points\",\"speech\",\"hear\",\"automatic\",\"filters\",\"barge\",\"ota_status\",\"power_off\"]},\"hidden\":{\"home\":[],\"settings\":[],\"robot\":[]},\"labels\":{},\"padding_dp\":16,\"section_sp\":19,\"robot_controls_pct\":70}"));}catch(JSONException e){throw new IllegalStateException(e);}}
+    static UiSpec defaults(){try{return new UiSpec(new JSONObject("{\"version\":0,\"order\":{\"home\":[\"title\",\"power\",\"settings\",\"summary\",\"ota_status\",\"prompt\",\"run\",\"cancel\",\"response_title\",\"response\"],\"settings\":[\"brain_title\",\"brain_select\",\"session_profile\",\"voice_title\",\"speech_select\",\"speech_lab\",\"voice_help\",\"review\",\"filters\",\"barge\",\"barge_help\",\"vision_title\",\"camera_select\",\"face_select\",\"points\",\"engines_hub\",\"connectors\",\"plugins\",\"learnings\",\"ota_title\",\"ota_check\",\"revert\",\"restore\",\"system_title\",\"system_info\"],\"robot\":[\"robot_status\",\"camera_status\",\"face_status\",\"face_metrics\",\"robot_answer\",\"transcript\",\"camera\",\"face\",\"points\",\"speech\",\"hear\",\"automatic\",\"filters\",\"barge\",\"ota_status\",\"power_off\"]},\"hidden\":{\"home\":[],\"settings\":[],\"robot\":[]},\"labels\":{},\"padding_dp\":16,\"section_sp\":19,\"robot_controls_pct\":70}"));}catch(JSONException e){throw new IllegalStateException(e);}}
     static UiSpec load(Context context){try{return new ModuleStore(context).config().ui;}catch(Exception e){return defaults();}}
     UiSpec(JSONObject o)throws JSONException{
         if(!o.has("groups"))o.put("groups",new JSONArray()); if(!o.has("theme"))o.put("theme",new JSONObject()); keys(o,"version","order","hidden","labels","padding_dp","section_sp","robot_controls_pct","theme","groups");
@@ -24,23 +24,10 @@ final class UiSpec {
         for(int i=0;i<SCREENS.length;i++){
             String screen=SCREENS[i];
             List<String> items=list(orders.getJSONArray(screen),IDS[i]);
-            if("settings".equals(screen)&&version<2){
-                if(items.contains("connectors"))throw new JSONException("Conectores requer UI v2");
-                int pos=items.indexOf("ota_title");if(pos<0)throw new JSONException("Atualiza\u00e7\u00f5es ausente");items.add(pos,"connectors");
-            }
-            if("settings".equals(screen)&&version<3){
-                if(items.contains("plugins")||items.contains("model_import"))throw new JSONException("UI v3 necess\u00e1ria");
-                int model=items.indexOf("qwen");if(model<0)throw new JSONException("Importa\u00e7\u00e3o ausente");items.add(model+1,"model_import");
-                int pos=items.indexOf("ota_title");if(pos<0)throw new JSONException("Atualiza\u00e7\u00f5es ausente");items.add(pos,"plugins");
-            }
-            if("settings".equals(screen)&&version<5){
-                if(items.contains("speech_lab"))throw new JSONException("Laborat\u00f3rio de fala requer UI v5");
-                int pos=items.indexOf("whisper");if(pos<0)throw new JSONException("Importa\u00e7\u00e3o de fala ausente");items.add(pos+1,"speech_lab");
-            }
-            if("settings".equals(screen)&&version<6){
-                if(items.contains("learnings"))throw new JSONException("Aprendizados requer UI v6");
-                int pos=items.indexOf("ota_title");if(pos<0)throw new JSONException("Atualiza\u00e7\u00f5es ausente");items.add(pos,"learnings");
-            }
+            // UI v10 (reorganização da seção 6): o registro declarativo de settings passou a
+            // espelhar exatamente os controles atuais (25). Conteúdo com registro legado
+            // (version<10, ids aposentados como gemma4/model_import/vosk/whisper) falha na
+            // validação acima e cai nos defaults (UiSpec.load) — degradação graciosa.
             int expected=IDS[i].length;
             if("robot".equals(screen)&&version<7&&!items.contains("barge_help"))expected--;
             if(items.size()!=expected)throw new JSONException("Controles obrigat\u00f3rios ausentes: "+screen);

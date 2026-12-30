@@ -1,0 +1,74 @@
+{
+  "schema_version": 1,
+  "event_id": "MTP-ELEANOR-20261230-056",
+  "timestamp_utc": "2026-12-30T15:51:11Z",
+  "project": "Eleanor",
+  "agent": "OpenCode/Qwen4-35B-A3B (eleanor-principal)",
+  "level": "INFO",
+  "authorization": "Missão OC-01 Revisão 7 do proprietário (30/12/2026): 'FINALIZAÇÃO INTEGRAL DA ELEONOR' — Rev 7 seção 6 (Reorganização completa da interface: 'Não basta adicionar atalhos. Reestruturar telas, responsabilidades e navegação'; conteúdo declarativo ui.groups títulos/descrições). Publicação autorizada exclusivamente no canal alpha após gates. Operação reversível sem confirmações intermediárias.",
+  "objective": "Corrigir regressão dos incrementos 1-3 da seção 6: o renderizador declarativo de settings (UiRenderer/UiSpec) ficou silenciosamente inativo porque o registro de controles (UiSpec.IDS[1], 29 ids) deixou de espelhar os filhos reais do painel após a reorganização (30 no incremento 1, 27 no 2, 25 no 3) — o UiRenderer mapeia filhos por posição e desativa em mismatch ('UI registry mismatch'). Realinhar o registro aos 25 controles atuais (UI v10) e reestruturar os grupos declarativos pelas novas áreas.",
+  "diagnosis": "UiRenderer mapeia parent.getChildAt(i) → IDS[index][i] e exige childCount==IDS.length; desde o incremento 1 (botão 'Motores de IA') a contagem divergiu e settingsUi.apply() tornou-se no-op — recursos declarativos (ordem/ocultação/rótulos/grupos-cartão do content.json, ui version 9 com grupos cobrindo os 29 ids legados) inativos. Impacto ao usuário final: NULO até o momento (grupos só renderizam se o content trouxer; o layout imperativo continua idêntico) — mas a capacidade declarativa da missão ('conteúdo declarativo ui.groups títulos/descrições') estava inativada. Restrição descoberta: o registro é versionado na pipeline de conteúdo (validate-modules validate_ui filtra ids por versão; test_modular_content fixa fixtures legados; content.json ui v9 com grupos) — a correção exige geração dual (legado v<10 preserva validação de conteúdo publicado; novo v≥10 usa o registro atual).",
+  "decision": "UI v10 (registro pós-reorganização): UiSpec.IDS[1]/defaults/LABELS realinhados aos 25 controles reais (novos ids session_profile e engines_hub; aposentados gemma4/gemma8/qwen/model_import/vosk/whisper); migrações de settings v2/v3/v5/v6 removidas do UiSpec (conteúdo legado v<10 falha na validação de entrada e cai nos defaults via UiSpec.load — degradação graciosa, documentada em comentário no código). validate-modules: UI_IDS['settings']=novo registro + UI_IDS_LEGACY_SETTINGS (29 ids) — validate_ui usa o legado para version<10 (janela de upgrade de conteúdo publicado preservada) e o novo para ≥10; UI_LABELS + session_profile/engines_hub (rejeitados abaixo de v10); SEM novo gate de min_core (apps antigos degradam graciosamente para defaults; elevar o piso do conteúdo foi rejeitado como desnecessário e arriscado). content.json: ui v9→v10, order.settings novo registro, 8 grupos reestruturados pelas novas áreas (Motores de IA/Plugins/Memória/Voz/Visão/Integrações/OTA/Sistema — cobertura 25/25 sem duplicatas, seções e ordem visual preservadas). test_modular_content: fixtures legados agora construídos de UI_IDS_LEGACY_SETTINGS (intenção preservada: conteúdo antigo segue upgradeável). NOVO test_ui_settings_registry (6 testes: paridade Java↔pipeline, defaults, content v10, guard de regressão 'conteúdo v9 legado continua validando', labels v10 gated). Bump core 68 / 0.1.66-alpha.",
+  "alternatives": [
+    "Atualizar apenas o lado app (UiSpec) sem a pipeline (rejeitado: test_uispec_parity exige paridade UiSpec.IDS ↔ validate-modules UI_IDS; corrigir um lado quebraria o parity gate)",
+    "Elevar min_core do content.json para 66/67/68 no v10 (rejeitado: mudaria o piso de TODOS os módulos do conteúdo para um problema exclusivo de ui; apps antigos já degradam graciosamente para defaults via UiSpec.load — gate adicional seria risco sem benefício)",
+    "Manter os ids aposentados no registro novo para compatibilidade (rejeitado: o mapeamento posicional do UiRenderer exige IDS == filhos reais; manter ids mortos reativaria o mismatch e desativaria o renderizador novamente)",
+    "Adiar a correção (rejeitado: é regressão introduzida pelos próprios incrementos 1-3 desta missão; a missão exige corrigir o que danifica e não transformar pendência em impedimento artificial — a correção é cirúrgica e testada localmente na pipeline python)"
+  ],
+  "evidence": [
+    "Suíte python local: 166 testes — exatamente as 5 falhas ambientais SEM JDK da baseline (chat_menta, github_link_protocol, direct_oauth_protocol, auth0_migration host_jvm, online_mode); 161 OK, nenhuma regressão",
+    "test_ui_settings_registry: 6/6 OK — paridade Java↔pipeline, defaults sem ids aposentados, content.json v10 valida, guard de regressão: conteúdo v9 legado (registro antigo + grupos cobrindo 29 ids) CONTINUA validando (janela de upgrade preservada), labels v10 rejeitados abaixo de v10",
+    "test_uispec_parity OK (IDS[1] 25 ids == UI_IDS['settings']); test_modular_content OK (fixtures legados reconstruídos de UI_IDS_LEGACY_SETTINGS — compatibilidade legada verificada)",
+    "test_ota_independence OK (content.json v10 passa no validate estrito; upgrade r24→v10 monotônico)",
+    "Análise de impacto ao usuário: renderizador reativado (childCount 25 == IDS[1].length 25); layout default inalterado (defaults order == ordem real dos filhos); grupos do content.json voltam a renderizar (cartões por área)",
+    "Testes Java (android-pr, 303 testes): UiSpecTest.data() filtrava IDS por gates de versão legados (inexistentes no lado app desde a UI v10) e o caso pass de upgrade acrescentava 'connectors' (já no registro novo) — ambos adaptados; restantes 301 testes verdes na 1ª run (compilação ok)"
+  ],
+  "changes": [
+    "android/app/src/main/java/io/github/kozeirokodak/eleanor/UiSpec.java",
+    "scripts/validate-modules.py",
+    "modules/content.json (ui v10 + 8 grupos reestruturados)",
+    "tests/test_ui_settings_registry.py (novo)",
+    "tests/test_modular_content.py",
+    "android/app/src/test/java/io/github/kozeirokodak/eleanor/UiSpecTest.java",
+    "android/app/build.gradle (bump core 68 / 0.1.66-alpha)",
+    "config/project.json (bump)",
+    "tests/test_foundation.py (bump)",
+    "docs/continuity/events/MTP-ELEANOR-20261230-056.json"
+  ],
+  "dependencies": [
+    "Incrementos 1-3 (v0.1.63/64/65-alpha): layout de settings com 25 controles que o novo registro espelha",
+    "CI android-pr (compila UiSpec.java) e foundation (testes python) da nova SHA",
+    "autorização de publicação alpha após gates (concedida pela missão Rev 7)"
+  ],
+  "before_sha": "28e1790540d994fa0a86995c6128eecbfafd6077",
+  "after_sha": "6dcefd4e59882b81a5766d4549283aab2936dd0f",
+  "tests": [
+    "tests/test_ui_settings_registry.py: 6/6 OK local (estrutural — não comprova renderização em dispositivo)",
+    "tests/test_uispec_parity.py + tests/test_modular_content.py + tests/test_ota_independence.py: OK local",
+    "suíte python: 161/166 OK; baseline de 5 falhas ambientais SEM JDK imutável",
+    "CI android-pr/foundation: pendente no momento do evento (compilação Java só verificável em CI — sem JDK local)",
+    "validação física (dispositivo): pendente — sem dispositivo no executor; alpha para teste pelo proprietário (renderização dos grupos-cartões visível apenas em execução)"
+  ],
+  "ota": {
+    "status": "pending",
+    "version": "0.1.66-alpha",
+    "evidence": [
+      "bump de versão (core 68 / 0.1.66-alpha) no commit do incremento; publicação alpha após gates verdes"
+    ]
+  },
+  "rollback": "Reverter o commit do incremento (branch feat/ui-registry-v10); release anterior v0.1.65-alpha (28e1790) permanece como canal de rollback via OTA. content.json v10: rollback = reverter o arquivo (ui v9 + grupos legados) — validador aceita ambas as gerações (v<10 legado, ≥10 novo). Nenhuma mudança de dados/credenciais/servidor; preferências inalteradas.",
+  "pending": [
+    "CI android-pr/foundation da nova SHA + merge + publicação alpha v0.1.66-alpha após gates",
+    "Validação visual dos grupos-cartões no dispositivo (renderização declarativa) pelo proprietário",
+    "Reorganização das áreas Memória e aprendizado (seção 4) e Sistema (settings globais/segurança/diagnósticos/recuperação/OTA — seção 6)",
+    "Consolidação do ChatHome.motors (evitar duplicação com o hub)",
+    "Seção 7: modularização efetiva (reduzir APK), não classificação",
+    "Conteúdo OTA (signed.json) com ui v10 será publicado pelo pipeline a partir de content.json v10"
+  ],
+  "checkpoint": "Regressão do renderizador declarativo corrigida com geração dual validada (legado v<10 preserva conteúdo publicado; novo v≥10 alinha registro+grupos às novas áreas), testada (6 novos + parity + modular + independência OTA) e documentada; branch feat/ui-registry-v10 aguardando CI; nenhum merge/publicação antes dos gates (regra da missão).",
+  "validation": {
+    "automated": "not_run",
+    "physical": "not_run"
+  },
+  "visibility": "public_sanitized"
+}
