@@ -59,12 +59,12 @@ public final class LocalEnginesActivity extends Activity {
         button("Voltar",v->finish());
         label("Modelos de inteligência que rodam no aparelho. A seleção é usada na geração offline e como fallback automático quando o motor online falhar.",14);
         label(modeLine(),14);
-        button("Selecionar modelo",this::chooseModel);
+        button("Selecionar modelo",v->chooseModel());
         label("Importar (GGUF verificado)",19);
         button("Importar Gemma Q4_K_M",v->importModel(IMPORT_Q4));
         button("Importar Gemma Q8_0",v->importModel(IMPORT_Q8));
         button("Importar Qwen2.5-Coder 1.5B Q4_K_M",v->importModel(IMPORT_QWEN));
-        button("Importar modelo do catálogo",this::pickCatalogModel);
+        button("Importar modelo do catálogo",v->pickCatalogModel());
         label(catalogLine(),14);
         label(profileLine(),14);
         if(!notice.isEmpty())label(notice,14);
