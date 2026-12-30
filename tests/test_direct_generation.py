@@ -3,22 +3,25 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = (ROOT / "android/app/src/main/java/io/github/kozeirokodak/eleanor/OnlineEngine.java").read_text(encoding="utf8")
+ELEANOR = ROOT / "android/app/src/main/java/io/github/kozeirokodak/eleanor"
+SOURCE = (ELEANOR / "OnlineEngine.java").read_text(encoding="utf8")
+SOURCE_PARSER = (ELEANOR / "DirectResponseParser.java").read_text(encoding="utf8")
 
 
-def method(sig):
+def method(sig, src=None):
     """Extrai o corpo balanceado de um método a partir da assinatura exata."""
-    start = SOURCE.index(sig)
-    begin = SOURCE.index("{", start)
+    src = SOURCE if src is None else src
+    start = src.index(sig)
+    begin = src.index("{", start)
     depth = 0
     i = begin
-    while i < len(SOURCE):
-        if SOURCE[i] == "{":
+    while i < len(src):
+        if src[i] == "{":
             depth += 1
-        elif SOURCE[i] == "}":
+        elif src[i] == "}":
             depth -= 1
             if depth == 0:
-                return SOURCE[begin:i + 1]
+                return src[begin:i + 1]
         i += 1
     raise AssertionError("método não fechado: " + sig)
 
@@ -71,31 +74,38 @@ class DirectGenerationTest(unittest.TestCase):
         body = method("private static OnlineResearch.Result directProviderGenerate(")
         self.assertIn('p.getString("eleonor.model."+selected,"")', body)
         self.assertIn("pc.defaultModel", body)
-        self.assertIn('model.matches("[A-Za-z0-9][A-Za-z0-9_./:-]{0,120}")', body)
+        self.assertIn("DirectResponseParser.MODEL_PATTERN.matcher(model).matches()", body)
         self.assertIn("/models", body)
 
     def test_result_parity_with_gateway_parse(self):
         self.assertIn('new OnlineResearch.Result(providerId+" ("+model+") — online, não verificado",text,"","",true)', SOURCE)
         self.assertIn('") — online, não verificado"', method("static OnlineResearch.Result parse("))
 
+    def test_parsing_extracted_to_pure_class(self):
+        self.assertNotIn("openAiText", SOURCE)
+        self.assertNotIn("geminiText", SOURCE)
+        self.assertIn("static String extractText(", SOURCE_PARSER)
+        self.assertIn("MODEL_PATTERN", SOURCE_PARSER)
+
     def test_gemini_response_parts_concatenation(self):
-        body = method("private static String geminiText(")
+        body = method("private static String geminiText(", SOURCE_PARSER)
         self.assertIn('"candidates"', body)
         self.assertIn('"parts"', body)
 
     def test_openai_content_array_variant(self):
-        body = method("private static String openAiText(")
+        body = method("private static String openAiText(", SOURCE_PARSER)
         self.assertIn("content instanceof JSONArray", body)
-        self.assertIn('part.optString("text","")', body)
-        self.assertIn("content==null?null", body)
+        self.assertIn('part.optString("text", "")', body)
+        self.assertIn("content == null ? null", body)
 
     def test_response_bounds_and_cancellation(self):
         call = method("private static JSONObject callDirect(")
         self.assertIn("total>262144", call)
         self.assertIn("if(stop.getAsBoolean())return null;", call)
         self.assertIn("setReadTimeout(30000)", call)
+        self.assertIn("MAX_TEXT = 4000", SOURCE_PARSER)
         parsed = method("private static OnlineResearch.Result parseDirect(")
-        self.assertIn("text.length()>4000", parsed)
+        self.assertIn("DirectResponseParser.validText(text)", parsed)
 
     def test_gateway_path_preserved(self):
         self.assertIn("if(!SupabaseSession.present(p)){OnlineMode.note(OnlineMode.AUTH);", SOURCE)
