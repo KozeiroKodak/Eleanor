@@ -3,6 +3,7 @@ import json,re,sqlite3,unittest
 from pathlib import Path
 P=Path(__file__).resolve().parents[1]/"android/app/src/main/java/io/github/kozeirokodak/eleanor"
 CODE=(P/"KnowledgeStore.java").read_text()
+ACT=(P/"KnowledgeActivity.java").read_text()
 class AcbeIntegrityTests(unittest.TestCase):
     def setUp(self):
         self.db=sqlite3.connect(":memory:")
@@ -26,3 +27,9 @@ class AcbeIntegrityTests(unittest.TestCase):
         self.db.execute("INSERT INTO evidence VALUES (?,?,?,?,?,?,?,?)",("e","a","https://supabase.com/docs/reference/kotlin/x","doc","quote","official_direct_quote",100,"hash"))
         self.db.execute("DELETE FROM knowledge_items WHERE id='a'")
         self.assertEqual(self.db.execute("SELECT count(*) FROM evidence").fetchone()[0],0)
+    def test_integrity_check_sql_from_java(self):
+        m=re.search(r'rawQuery\("(PRAGMA integrity_check)"',CODE)
+        self.assertIsNotNone(m,"KnowledgeStore.integrity usa PRAGMA integrity_check (missão OC-01 seção 4)")
+        self.assertEqual(self.db.execute(m.group(1)).fetchone()[0],"ok")
+    def test_activity_surfaces_integrity(self):
+        self.assertIn('" | Integridade: "+store.integrity()',ACT)
