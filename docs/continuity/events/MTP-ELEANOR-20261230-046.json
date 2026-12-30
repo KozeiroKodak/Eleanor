@@ -15,7 +15,7 @@
     "suíte local python: baseline de 5 falhas ambientais SEM JDK imutável (sem regressão)",
     "validate-modules: Modules OK; pim.py: PIM OK 4 paths"
   ],
-  "decision": "Nova classe pura DirectResponseParser (extractText/validText/resolveModel/MODEL_PATTERN/MAX_TEXT — sem imports Android); OnlineEngine.parseDirect delega (construção de Result e limites de rede permanecem no engine); validação de entrada do modelo usa MODEL_PATTERN (fonte única); openAiText/geminiText movidos para o parser. Comportamento idêntico ao anterior (trim, ≤4000 chars, regex de modelo). Novo DirectResponseParserTest: 8 testes comportamentais (content string/array/ausente, choices vazios, gemini parts, limites de texto, resolveModel). Testes estruturais atualizados (13 regressões, âncoras no parser). PR empilhada sobre #80 (a extração inclui a correção A1 do content em array). Sem bump de versão: regra da missão OC-01 — sem merge/publicação.",
+  "decision": "Nova classe pura DirectResponseParser (extractText/validText/resolveModel/MODEL_PATTERN/MAX_TEXT — sem imports Android); OnlineEngine.parseDirect delega (construção de Result e limites de rede permanecem no engine); validação de entrada do modelo usa MODEL_PATTERN (fonte única); openAiText/geminiText movidos para o parser. Comportamento idêntico ao anterior (trim, ≤4000 chars, regex de modelo). Novo DirectResponseParserTest: 8 testes comportamentais (content string/array/ausente, choices vazios, gemini parts, limites de texto, resolveModel). Testes estruturais atualizados (13 regressões, âncoras no parser). Entrega consolidada na PR #80 após o gate PIM overlap rejeitar duas PRs abertas com os mesmos arquivos (missão OC-01 proíbe merge — empilhamento inviável): PR única com a correção A1 (content em array) + a extração A1b. Sem bump de versão: regra da missão OC-01 — sem merge/publicação.",
   "alternatives": [
     "Manter parsers em OnlineEngine (rejeitado: sem teste comportamental JVM — regressões do tipo A1 só seriam pega por âncoras/revisão)",
     "Mover também a construção de OnlineResearch.Result para o parser (rejeitado: Result depende de OnlineResearch, que tem imports Android — refatoração maior, fora do kaizen mínimo)",
@@ -29,7 +29,6 @@
     "docs/continuity/events/MTP-ELEANOR-20261230-046.json"
   ],
   "dependencies": [
-    "PR #80 (base empilhada — kaizen/openai-content-array; a merge futura de #80 precede esta)",
     "CI android-pr da nova SHA (executa os testes JUnit — gate crítico deste kaizen)",
     "autorização futura do proprietário para merge/OTA (regra da missão: não publicar)"
   ],
@@ -52,11 +51,11 @@
   "rollback": "Reverter o commit e18184a (branch kaizen/direct-response-parser empilhada sobre kaizen/openai-content-array, não mergeada): parsers voltam a residir em OnlineEngine. Nenhuma mudança de dados, credenciais ou servidor.",
   "pending": [
     "CI android-pr/foundation da nova SHA (gate dos testes JUnit)",
-    "autorização do proprietário para merge/OTA (futuro — regra da missão; ordem: #80 primeiro, depois esta)",
+    "autorização do proprietário para merge/OTA da PR única #80 (futuro — regra da missão)",
     "A3: revisão de custo de CPU/memória (exige mensuração em dispositivo/emulator)",
     "ciclos OC-01 restantes: B2 (arquitetura de envio de notificações), B3 (auditoria do plugin oc01-routing no bundle)"
   ],
-  "checkpoint": "Kaizen A1b implementado (extração semântica neutra + 8 testes comportamentais JUnit + 13 estruturais), testado localmente e documentado; PR empilhada sobre #80 aguardando CI; nenhum merge/publicação executado (regra da missão).",
+  "checkpoint": "Kaizen A1b implementado (extração semântica neutra + 8 testes comportamentais JUnit + 13 estruturais), testado localmente e documentado; entrega consolidada na PR #80 (governança PIM overlap — PRs empilhadas com mesmos arquivos são rejeitadas); aguardando CI da nova SHA; nenhum merge/publicação executado (regra da missão).",
   "validation": {
     "automated": "not_run",
     "physical": "not_run"

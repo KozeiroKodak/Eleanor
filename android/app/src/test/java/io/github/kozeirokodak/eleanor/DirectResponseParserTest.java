@@ -57,7 +57,7 @@ public class DirectResponseParserTest {
     }
 
     @Test
-    public void resolveModelPrefersValidResponseModel() {
+    public void resolveModelPrefersValidResponseModel() throws Exception {
         assertEquals("resp-model",
             DirectResponseParser.resolveModel(new JSONObject("{\"model\":\"resp-model\"}"), "req-model"));
         assertEquals("req-model",
