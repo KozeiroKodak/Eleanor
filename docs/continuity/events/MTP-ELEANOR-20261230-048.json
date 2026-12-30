@@ -1,0 +1,64 @@
+{
+  "schema_version": 1,
+  "event_id": "MTP-ELEANOR-20261230-048",
+  "timestamp_utc": "2026-12-30T04:39:00Z",
+  "project": "Eleanor",
+  "agent": "OpenCode/Qwen4-35B-A3B (eleanor-principal)",
+  "level": "INFO",
+  "authorization": "Missão OC-01 Revisão 6 do proprietário (30/12/2026): 'FINALIZAÇÃO INTEGRAL DA ELEONOR' — seção 3 ('Restabelecer o objetivo original: inteligência artificial de companhia') e seção 4 ('Corrigir respostas genéricas ou inadequadas'); regra expressa: não executar merge, publicação em produção ou operações irreversíveis.",
+  "objective": "Fallback honesto e acionável do motor local quando o modelo GGUF falta ou a inferência falha — substituindo a mensagem fria de importação e a exposição de exceção crua ao usuário.",
+  "diagnosis": "Inventário de arquitetura (Fase 2 OC-01, domínio cérebro) documentou o gap: 'Não existe fallback de resposta genérica/companhia quando o GGUF falta ou a inferência falha — hoje vira \"Importe X…\" (MainActivity:1051) ou \"Falha de inferência: <class>: <msg>\" (:1100)'. A exposição de exceção crua (classe+mensagem técnicas) ao usuário é resposta inadequada; a mensagem de importação fria não serve ao objetivo 'IA de companhia'. A voz estabelecida do app (respostas de limite do AnswerRouter) é honesta e sem fabricação ('Não vou inventar um valor', 'Ainda não tenho essa informação na minha memória local. Não vou inventar um nome').",
+  "evidence": [
+    "Código atual verificado: MainActivity:1051 ('Importe '+selected.label+' em Configurações > Inteligência.') e :1100 (out=\"Falha de inferência: \"+e.getClass().getSimpleName()+\": \"+e.getMessage())",
+    "Marcadores de roteamento que exigem preservação do prefixo: MainActivity:1104/1107/1113 (startsWith(\"Falha de inferência:\")) — verificação, fallback de pesquisa e comportamento de fala",
+    "Voz estabelecida de limites: AnswerRouter.java:35-47 ('Não vou inventar um valor', 'Estou funcionando offline')",
+    "tests/test_local_fallback.py: 3/3 OK local (wiring: uso do fallback nos dois pontos + prefixo preservado)",
+    "suíte local completa: baseline de 5 falhas ambientais SEM JDK imutável (sem regressão)"
+  ],
+  "decision": "Nova classe pura LocalEngineFallback (testável em JVM, sem Android): missingModel(label) e inferenceFailure(detail) — reconhecimento honesto da limitação + caminho de ação (importar modelo em Configurações > Inteligência / habilitar provedor online / verificar modelo), encerrando com 'Prefiro ser honesta a inventar uma resposta' (voz consistente com os limites estabelecidos; nunca inventa fatos nem identidades). Prefixo 'Falha de inferência:' PRESERVADO como constante FAILURE_PREFIX (marcadores de roteamento inalterados). Wiring: MainActivity:1051 e :1100. Testes: LocalEngineFallbackTest (4 JUnit comportamentais: honestidade/acionabilidade, label vazio, prefixo+detalhe, detail vazio) + test_local_fallback.py (3 estruturais de wiring). Sem bump de versão: regra da missão — sem merge/publicação.",
+  "alternatives": [
+    "Manter as mensagens atuais (rejeitado: exposição de exceção crua é inadequada — seção 4 da missão)",
+    "Melhorar apenas a mensagem de modelo ausente (rejeitado: a exposição de falha de inferência é o gap pior)",
+    "Mover as mensagens para o prompt assinado de personalidade (rejeitado: são fallbacks determinísticos nativos de estado do motor, não prompt do cérebro — personalidade OTA tem gates de publicação próprios)",
+    "Adicionar ao AnswerRouter (rejeitado: AnswerRouter roteia perguntas do usuário; o fallback é estado de indisponibilidade do motor — classe pura separada preserva o comportamento testado do AnswerRouter)"
+  ],
+  "changes": [
+    "android/app/src/main/java/io/github/kozeirokodak/eleanor/LocalEngineFallback.java (novo)",
+    "android/app/src/test/java/io/github/kozeirokodak/eleanor/LocalEngineFallbackTest.java (novo)",
+    "tests/test_local_fallback.py (novo)",
+    "android/app/src/main/java/io/github/kozeirokodak/eleanor/MainActivity.java",
+    "docs/continuity/events/MTP-ELEANOR-20261230-048.json"
+  ],
+  "dependencies": [
+    "CI android-pr da nova SHA (compila + executa os 4 JUnit) e foundation (testes python)",
+    "autorização futura do proprietário para merge/OTA (regra da missão: não publicar)"
+  ],
+  "before_sha": "cba49942aaa41c6f9b7adbc96cd4f20ee0cbfd03",
+  "after_sha": "59117988be342ecf46e68641ec03c04d52dafa50",
+  "tests": [
+    "tests/test_local_fallback.py: 3/3 OK local (wiring dos dois pontos + prefixo de roteamento preservado)",
+    "LocalEngineFallbackTest: 4 testes JUnit comportamentais — pendentes de execução no CI (host sem JDK)",
+    "suíte local python: baseline de 5 falhas ambientais SEM JDK imutável (sem regressão)",
+    "validação física (dispositivo real): pendente — sem dispositivo no ambiente; mudanças são apenas de apresentação (sem storage/API/credenciais)"
+  ],
+  "ota": {
+    "status": "not_applicable",
+    "version": null,
+    "evidence": [
+      "regra da missão OC-01: não executar merge/publicação — candidato diferido a autorização futura"
+    ]
+  },
+  "rollback": "Reverter o commit 5911798 (branch kaizen/local-fallback, não mergeada): comportamento anterior restaurado integralmente. Nenhuma mudança de dados, credenciais ou servidor; mudanças apenas de apresentação.",
+  "pending": [
+    "CI android-pr/foundation da nova SHA",
+    "autorização futura do proprietário para merge/OTA (regra da missão)",
+    "validação física das mensagens em dispositivo (apresentação)",
+    "Fila Fase 2: fix z.ai→z-ai + paridade template×schema; reorganização UI (subset seguro); integridade runtime ACBE"
+  ],
+  "checkpoint": "Fallback honesto do motor local implementado (classe pura + wiring + 4 JUnit + 3 estruturais), testado localmente e documentado; branch kaizen/local-fallback (base main cba4994) aguardando PR draft + CI; nenhum merge/publicação executado (regra da missão).",
+  "validation": {
+    "automated": "not_run",
+    "physical": "not_run"
+  },
+  "visibility": "public_sanitized"
+}
