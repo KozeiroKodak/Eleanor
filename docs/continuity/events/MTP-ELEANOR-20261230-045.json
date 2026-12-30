@@ -1,0 +1,60 @@
+{
+  "schema_version": 1,
+  "event_id": "MTP-ELEANOR-20261230-045",
+  "timestamp_utc": "2026-12-30T03:27:00Z",
+  "project": "Eleanor",
+  "agent": "OpenCode/Qwen4-35B-A3B (eleanor-principal)",
+  "level": "INFO",
+  "authorization": "Missão OC-01 do proprietário (30/12/2026): 'REESTRUTURAÇÃO E KAIZEN GLOBAL INTEGRAL' — Frente A (Eleonor), método GR-09 (mudança pequena, reversível, testada, com antes/depois), regra expressa: não executar merge, publicação em produção ou operações irreversíveis.",
+  "objective": "Ciclo kaizen A1: robustez do parse de resposta da geração direta com chave pessoal — variantes OpenAI-compatible de message.content em array (caso real: modelos de raciocínio via OpenRouter) eram tratadas como resposta inválida.",
+  "diagnosis": "openAiText usava message.optString(\"content\",\"\") — quando content é um array de partes (variante permitida pela especificação OpenAI-compatible), optString devolve string vazia e parseDirect classifica como INVALID (falha 'resposta inválida ou vazia') apesar de a geração ter sucesso com resposta válida. Afetava a geração direta (chave pessoal) nos provedores selecionáveis que usam essa variante (OpenRouter entre eles). Conteúdo string (caso padrão) e ausente permanecem com comportamento idêntico.",
+  "evidence": [
+    "revisão do código openAiText/parseDirect em OnlineEngine.java (caminho da correção #261, v0.1.61-alpha)",
+    "especificação OpenAI-compatible: message.content pode ser string ou array de partes {type:text,text:...}",
+    "tests/test_direct_generation.py: 12/12 OK após a mudança (novo test_openai_content_array_variant)",
+    "suíte local python: 123 testes — 118 passaram; 5 falhas ambientais SEM JDK (baseline imutável: chat_menta, github_link_protocol, direct_oauth_protocol, auth0_migration, online_mode)"
+  ],
+  "decision": "openAiText: content instanceof JSONArray => concatena o texto das partes (partes não-objeto ignoradas); content == null => null (INVALID, idêntico ao anterior); string => caminho idêntico ao anterior (zero regressão). Regression test estrutural novo. Sem bump de versão: regra da missão OC-01 — sem merge/publicação; OTA desta mudança fica diferida a autorização futura do proprietário.",
+  "alternatives": [
+    "Manter comportamento atual (rejeitado: geração válida falharia como INVALID)",
+    "Converter array via JSON.toString (rejeitado: produziria sintaxe JSON, não texto limpo)",
+    "Extrair parsers para classe pura testável em JVM (adiado: refatoração maior — registrado como próximo ciclo de testabilidade, não deste kaizen mínimo)"
+  ],
+  "changes": [
+    "android/app/src/main/java/io/github/kozeirokodak/eleanor/OnlineEngine.java",
+    "tests/test_direct_generation.py",
+    "docs/continuity/events/MTP-ELEANOR-20261230-045.json"
+  ],
+  "dependencies": [
+    "CI android-pr da nova SHA (pendente no momento do evento)",
+    "autorização futura do proprietário para merge/OTA (regra da missão: não publicar)"
+  ],
+  "before_sha": "cba49942aaa41c6f9b7adbc96cd4f20ee0cbfd03",
+  "after_sha": "be2f3033190f0071f294812a457cdbb2678d9f31",
+  "tests": [
+    "tests/test_direct_generation.py: 12 regressões estruturais — OK local (Python puro, sem JDK)",
+    "suíte local python: 123 — 118 passaram; 5 falhas ambientais sem JDK (baseline imutável; CI com JDK)",
+    "validate-modules/pim.py: pendentes de execução pós-commit neste evento",
+    "validação física (Android real com OpenRouter): pendente — sem dispositivo no ambiente"
+  ],
+  "ota": {
+    "status": "not_applicable",
+    "version": null,
+    "evidence": [
+      "regra da missão OC-01: não executar merge/publicação — OTA diferida a autorização futura"
+    ]
+  },
+  "rollback": "Reverter o commit be2f303 (branch kaizen/openai-content-array, não mergeada): comportamento anterior restaurado integralmente. Nenhuma mudança de dados, credenciais ou servidor.",
+  "pending": [
+    "CI android-pr/foundation da nova SHA",
+    "autorização do proprietário para merge/OTA (futuro — regra da missão)",
+    "próximo ciclo A1b: testabilidade dos parsers diretos (classe pura JVM)",
+    "ciclos OC-01 restantes: B2 (arquitetura de envio de notificações), B3 (auditoria do plugin oc01-routing)"
+  ],
+  "checkpoint": "Kaizen A1 implementado, testado localmente (12/12) e documentado; branch kaizen/openai-content-array aguardando CI; nenhum merge/publicação executado (regra da missão).",
+  "validation": {
+    "automated": "not_run",
+    "physical": "not_run"
+  },
+  "visibility": "public_sanitized"
+}

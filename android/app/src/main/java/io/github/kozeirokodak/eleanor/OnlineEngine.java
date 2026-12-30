@@ -92,7 +92,7 @@ final class OnlineEngine {
         String preferred=p.getString("eleonor.model."+selected,"").trim();
         if(preferred.isEmpty()&&pc.defaultModel!=null)preferred=pc.defaultModel.trim();
         final String model=preferred;
-        if(!model.matches("[A-Za-z0-9][A-Za-z0-9_./:-]{0,120}")){
+        if(!DirectResponseParser.MODEL_PATTERN.matcher(model).matches()){
             OnlineMode.note(OnlineMode.INVALID);
             return OnlineResearch.Result.fail("Online","modelo do provedor "+selected+" não definido: selecione um modelo no fluxo /models.");
         }
@@ -161,35 +161,13 @@ final class OnlineEngine {
     private static OnlineResearch.Result parseDirect(JSONObject j,String type,String providerId,String requestedModel){
         if(j==null)return null;
         try{
-            String text="gemini".equals(type)?geminiText(j):openAiText(j);
+            String text=DirectResponseParser.extractText(j,type);
             if(text==null)return null;
             text=text.trim();
-            if(text.isEmpty()||text.length()>4000)return null;
-            String model=j.optString("model","").trim();
-            if(!model.matches("[A-Za-z0-9][A-Za-z0-9_./:-]{0,120}"))model=requestedModel;
+            if(!DirectResponseParser.validText(text))return null;
+            String model=DirectResponseParser.resolveModel(j,requestedModel);
             return new OnlineResearch.Result(providerId+" ("+model+") — online, não verificado",text,"","",true);
         }catch(Exception e){return null;}
-    }
-
-    private static String openAiText(JSONObject j) throws Exception{
-        JSONArray choices=j.optJSONArray("choices");
-        if(choices==null||choices.length()==0)return null;
-        JSONObject message=choices.getJSONObject(0).optJSONObject("message");
-        return message==null?null:message.optString("content","");
-    }
-
-    private static String geminiText(JSONObject j) throws Exception{
-        JSONArray candidates=j.optJSONArray("candidates");
-        if(candidates==null||candidates.length()==0)return null;
-        JSONObject content=candidates.getJSONObject(0).optJSONObject("content");
-        JSONArray parts=content==null?null:content.optJSONArray("parts");
-        if(parts==null)return null;
-        StringBuilder text=new StringBuilder();
-        for(int i=0;i<parts.length();i++){
-            JSONObject part=parts.getJSONObject(i);
-            text.append(part==null?"":part.optString("text",""));
-        }
-        return text.toString();
     }
 
     /** Validates provider against UniversalProviderManager, falls back to "auto" if invalid */
