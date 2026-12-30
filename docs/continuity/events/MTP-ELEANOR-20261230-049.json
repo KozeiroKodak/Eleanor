@@ -1,0 +1,64 @@
+{
+  "schema_version": 1,
+  "event_id": "MTP-ELEANOR-20261230-049",
+  "timestamp_utc": "2026-12-30T04:43:00Z",
+  "project": "Eleanor",
+  "agent": "OpenCode/Qwen4-35B-A3B (eleanor-principal)",
+  "level": "INFO",
+  "authorization": "Missão OC-01 Revisão 6 do proprietário (30/12/2026): 'FINALIZAÇÃO INTEGRAL DA ELEONOR' — seção 7 (Modularização avançada obrigatória: 'Implementar todas as conversões viáveis dentro dos limites de segurança e compatibilidade'); regra expressa: não executar merge, publicação em produção ou operações irreversíveis.",
+  "objective": "Corrigir a divergência nativo×módulo verificada no catálogo de provedores (template Z.AI com id inválido no schema do módulo) e travar a paridade com teste de regressão, impedindo recorrência.",
+  "diagnosis": "Divergência VERIFICADA com evidência: o template nativo usa id 'z.ai' (UniversalProviderManager.java:1863 — única referência de código a esse id, confirmada por grep); o regex de schema do módulo (scripts/validate-modules.py:163) é [a-z][a-z0-9-]{0,39} — ponto inválido. O commit 532191d corrigiu apenas o content.json (z-ai), deixando o template nativo para trás. Impacto: usuário que adiciona Z.AI pela UI (/conect/ProvidersManager) cria 'z.ai' no registry local; o merge do módulo (applyOtaModule) adiciona 'z-ai' (id diferente) => duplicidade de Z.AI + credenciais presas no id antigo. z.ai/z-ai não é selecionável como engine (ausente de OnlineMode.PROVIDERS) => caminho de geração direta (trustedEndpoint) não afetado. ProvidersContentParityTest existente cobre concern diferente (flags JSON do core 51) — a paridade template×schema é lacuna real.",
+  "evidence": [
+    "grep de 'z.ai|z-ai' no código Java + validate-modules.py: única referência é o template (UPM:1863)",
+    "validate-modules.py:163: regex de provider id = [a-z][a-z0-9-]{0,39} ('z.ai' inválido)",
+    "modules/content.json: ids = openrouter, groq, gemini, nim, mistral, sambanova, z-ai, cerebras, openai, anthropic, cloudflare (todos válidos)",
+    "commit 532191d 'fix: change z.ai provider ID to z-ai to match regex validation' — mexeu só em modules/content.json (2 +/-)",
+    "VERIFICAÇÃO GR-09 VERMELHO→VERDE: tests/test_provider_template_parity.py falhou no código não corrigido (2 failures: 'z.ai' inválido no schema + ausente do catálogo do módulo) e passou 3/3 após o fix",
+    "suíte local completa: baseline de 5 falhas ambientais SEM JDK imutável (sem regressão)"
+  ],
+  "decision": "Fix mínimo seguro: template id 'z.ai'→'z-ai' (alinha o UI nativo com o catálogo do módulo; para de gerar duplicação nova; NÃO piora registries existentes — migração de credenciais z.ai→z-ai fica como decisão pendente do proprietário, por risco em storage de credencial). Novo tests/test_provider_template_parity.py (3 regressões estruturais em Python puro, rodam no CI foundation sem JDK): (1) ids de template nativo válidos no regex de schema do módulo (extraído do validate-modules.py — se o schema mudar, o teste falha com mensagem de atualização); (2) ids do módulo válidos no próprio schema; (3) templates nativos existentes no catálogo do módulo (templates órfãos falham; provedores apenas-do-módulo são tolerados — o merge do registry os aceita). Sem bump de versão: regra da missão — sem merge/publicação.",
+  "alternatives": [
+    "Manter como está (rejeitado: divergência verificada gera duplicidade nova para todo usuário que adicionar Z.AI pela UI)",
+    "Ampliar o schema do módulo para aceitar ponto no id (rejeitado: mudança de schema = mudança no loader nativo = APK de infraestrutura; o regex atual é o mais estrito/correto)",
+    "Incluir a migração de registries z.ai→z-ai neste ciclo (adiado: renomear entry+credenciais em storage criptografado exige decisão do proprietário — risco de perda/órfão de credencial)",
+    "Paridade em JUnit (rejeitado: o regex de schema vive em validate-modules.py (Python); teste estrutural python roda no CI foundation sem JDK — padrão do repo)"
+  ],
+  "changes": [
+    "android/app/src/main/java/io/github/kozeirokodak/eleanor/UniversalProviderManager.java",
+    "tests/test_provider_template_parity.py (novo)",
+    "docs/continuity/events/MTP-ELEANOR-20261230-049.json"
+  ],
+  "dependencies": [
+    "CI foundation da nova SHA (executa os testes python)",
+    "autorização futura do proprietário para merge/OTA (regra da missão: não publicar)",
+    "decisão pendente do proprietário: migração de credenciais z.ai→z-ai em registries existentes"
+  ],
+  "before_sha": "cba49942aaa41c6f9b7adbc96cd4f20ee0cbfd03",
+  "after_sha": "b6665aaa5c620be1040b87e1e76afd30885b1a32",
+  "tests": [
+    "tests/test_provider_template_parity.py: 3/3 OK local após o fix (verificação GR-09 vermelho→verde documentada)",
+    "suíte local python: baseline de 5 falhas ambientais SEM JDK imutável (sem regressão)",
+    "validate-modules: inalterado (schema é a fonte do regex do teste)",
+    "validação física (dispositivo real): não aplicável a este fix (metadados de catálogo; único efeito em dispositivo = id alinhado para novas adições de Z.AI)"
+  ],
+  "ota": {
+    "status": "not_applicable",
+    "version": null,
+    "evidence": [
+      "regra da missão OC-01: não executar merge/publicação — candidato diferido a autorização futura"
+    ]
+  },
+  "rollback": "Reverter o commit b6665aa (branch kaizen/provider-id-parity, não mergeada): template volta a 'z.ai' (divergência reaparece — registrada como decisão pendente). Nenhuma mudança de dados, credenciais ou servidor.",
+  "pending": [
+    "CI foundation da nova SHA",
+    "autorização futura do proprietário para merge/OTA (regra da missão)",
+    "decisão do proprietário: migração de credenciais/registries z.ai→z-ai (risco em storage)",
+    "Fila Fase 2: reorganização UI (subset seguro: ChatHome.motors + hub EnginesActivity + refino ui.groups); integridade runtime ACBE"
+  ],
+  "checkpoint": "Divergência nativo×módulo do catálogo Z.AI corrigida (fix mínimo seguro) + paridade travada em teste de regressão CI (vermelho→verde verificado); branch kaizen/provider-id-parity (base main cba4994) aguardando PR draft + CI; nenhum merge/publicação executado (regra da missão).",
+  "validation": {
+    "automated": "not_run",
+    "physical": "not_run"
+  },
+  "visibility": "public_sanitized"
+}
