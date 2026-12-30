@@ -20,7 +20,8 @@
     "test_ui_settings_registry: 6/6 OK — paridade Java↔pipeline, defaults sem ids aposentados, content.json v10 valida, guard de regressão: conteúdo v9 legado (registro antigo + grupos cobrindo 29 ids) CONTINUA validando (janela de upgrade preservada), labels v10 rejeitados abaixo de v10",
     "test_uispec_parity OK (IDS[1] 25 ids == UI_IDS['settings']); test_modular_content OK (fixtures legados reconstruídos de UI_IDS_LEGACY_SETTINGS — compatibilidade legada verificada)",
     "test_ota_independence OK (content.json v10 passa no validate estrito; upgrade r24→v10 monotônico)",
-    "Análise de impacto ao usuário: renderizador reativado (childCount 25 == IDS[1].length 25); layout default inalterado (defaults order == ordem real dos filhos); grupos do content.json voltam a renderizar (cartões por área)"
+    "Análise de impacto ao usuário: renderizador reativado (childCount 25 == IDS[1].length 25); layout default inalterado (defaults order == ordem real dos filhos); grupos do content.json voltam a renderizar (cartões por área)",
+    "Testes Java (android-pr, 303 testes): UiSpecTest.data() filtrava IDS por gates de versão legados (inexistentes no lado app desde a UI v10) e o caso pass de upgrade acrescentava 'connectors' (já no registro novo) — ambos adaptados; restantes 301 testes verdes na 1ª run (compilação ok)"
   ],
   "changes": [
     "android/app/src/main/java/io/github/kozeirokodak/eleanor/UiSpec.java",
@@ -28,6 +29,7 @@
     "modules/content.json (ui v10 + 8 grupos reestruturados)",
     "tests/test_ui_settings_registry.py (novo)",
     "tests/test_modular_content.py",
+    "android/app/src/test/java/io/github/kozeirokodak/eleanor/UiSpecTest.java",
     "android/app/build.gradle (bump core 68 / 0.1.66-alpha)",
     "config/project.json (bump)",
     "tests/test_foundation.py (bump)",
