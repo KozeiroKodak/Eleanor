@@ -59,6 +59,25 @@ class UiSettingsRegistryTests(unittest.TestCase):
                       {"title":"Atualizações OTA","description":"Canal e recuperação","ids":["ota_title","ota_check","revert","restore"]},
                       {"title":"Informações do sistema","description":"Estado do dispositivo","ids":["system_title","system_info"]}]
         self.v["validate"](d)
+    def test_settings_children_match_registry(self):
+        # Guard de recorrência: o UiRenderer mapeia os filhos do painel de settings por
+        # POSIÇÃO contra UiSpec.IDS e desativa a renderização declarativa em mismatch
+        # (regressão dos incrementos 1-3: contagem divergiu e os grupos-cartões sumiram).
+        # Adicionar/remover/reordenar controles de settings exige realinhar o registro
+        # (IDS + validate-modules + content.json) na MESMA mudança.
+        src=(JAVA/"MainActivity.java").read_text()
+        region=src.split("LinearLayout options=page()",1)[1].split('settingsUi=new UiRenderer(options,"settings")',1)[0]
+        seq=[]
+        for m in re.finditer(r'\b(heading|button|preference)\(options,(?:"([^"]*)"|)|options\.addView\(',region):
+            seq.append((m.group(1),m.group(2) or ""))
+        ids=re.findall(r'"([^"]*)"',re.findall(r"\{([^{}]*)\}",re.search(r"static final String\[\]\[\] IDS=\{(.*?)\};",self.spec,re.S).group(1))[1])
+        self.assertEqual(len(seq),len(ids),"filhos de settings != UiSpec.IDS[1] — realinhar o registro declarativo (UiSpec/validate-modules/content.json)")
+        expected={"brain_title":"Inteligência","voice_title":"Voz e audição","vision_title":"Visão e olhos","ota_title":"Atualizações","system_title":"Informações do sistema"}
+        for hid,lab in expected.items():
+            pos=ids.index(hid)
+            kind,l=seq[pos]
+            self.assertEqual(kind,"heading","posição de "+hid+" não é um heading")
+            self.assertEqual(l,lab,"heading em "+hid+" com texto inesperado")
     def test_v10_labels_rejected_below_v10(self):
         d=json.loads((ROOT/"modules/content.json").read_text())
         ui=d["modules"]["ui"]

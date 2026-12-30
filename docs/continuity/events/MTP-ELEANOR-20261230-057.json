@@ -1,0 +1,64 @@
+{
+  "schema_version": 1,
+  "event_id": "MTP-ELEANOR-20261230-057",
+  "timestamp_utc": "2026-12-30T16:30:00Z",
+  "project": "Eleanor",
+  "agent": "OpenCode/Qwen4-35B-A3B (eleanor-principal)",
+  "level": "INFO",
+  "authorization": "Missão OC-01 Revisão 7 do proprietário (30/12/2026) + ordem direta do proprietário nesta sessão (30/12/2026 ~16:20 UTC): regressão visual reportada via captura (settings voltou ao layout linear com controles misturados em vez de cartões por categoria) — 'tratar como regressão prioritária da entrega, sem desviar para auditoria geral; a correção deve preservar a nova arquitetura, restaurar a interface modular e incluir um teste que impeça a recorrência; NÃO reverter nem restaurar conteúdo OTA por enquanto (preservar estado/evidências)'. Publicação alpha autorizada após gates.",
+  "objective": "Desbloquear a publicação da correção da regressão visual (UI v10, core 68) e satisfazer o pedido explícito do proprietário: teste que impeça a recorrência do mismatch do registro declarativo de settings.",
+  "diagnosis": "Dois fatos distintos, ambos confirmados com evidência: (1) A regressão visual reportada é o mismatch do UiRenderer (MTP-056): o mapeamento posicional filhos×UiSpec.IDS divergiu desde o incremento 1 (core 65) e desativou silenciosamente a renderização declarativa — a última OTA publicada é 0.1.65-alpha (core 67, publication-state 28e1790); TODO core 65/66/67 tem o mismatch → layout linear imperativo no aparelho. NÃO é falha de aplicação do conteúdo OTA: o content.json (grupos) está íntegro; quem falhou foi o renderizador do app. A correção (UI v10) já está mergeada (PR #90, 5d70682, core 68). (2) O build 0.1.66-alpha FALHOU (run 16:09:24Z): plan_release.py chama validator['upgrade'](previous,content) quando content.json mudou; o incremento 4 alterou a ui (v9→v10) mas manteve revision 29; o contrato da pipeline exige 'revision must increase' (validate-modules upgrade) → ValueError. Builds 0.1.63-65 passaram porque não alteraram content.json (upgrade nem foi executado).",
+  "decision": "(1) content.json revision 29→30 (schema=1, sem contract — bump simples; ui module permanece v10); simulação local do upgrade da pipeline (previous r29/ui-v9 → new r30/ui-v10) PASSOU — desbloqueia o build 0.1.66-alpha. (2) NOVO teste de recorrência (pedido do proprietário): test_settings_children_match_registry — conta as chamadas de criação de filhos do painel de settings em MainActivity (heading/button/preference/options.addView entre 'LinearLayout options=page()' e 'settingsUi=new UiRenderer(options,\"settings\")') e exige igualdade com UiSpec.IDS[1].length, além de verificar que cada id *_title do registro ocupa a posição do heading esperado (Inteligência/Voz e audição/Visão e olhos/Atualizações/Informações do sistema) — adicionar/remover/reordenar controles de settings sem realinhar o registro (IDS + validate-modules + content.json) quebra o teste no CI. (3) Nenhum rollback/restauração de conteúdo OTA executado (ordem do proprietário cumprida — estado e evidências preservados); nenhuma alteração além do bump de revision e do novo teste.",
+  "alternatives": [
+    "Re-dispatchar o build sem corrigir a revision (rejeitado: falharia novamente no mesmo check 'revision must increase')",
+    "Reverter o content.json para ui v9 e adiar a UI v10 (rejeitado: violaria a ordem do proprietário de preservar a nova arquitetura e restaurar a interface modular; a UI v10 é a correção da regressão)",
+    "Fazer o guard de recorrência apenas em Java (rejeitado: contagem de filhos em runtime exige Android/Robolectric indisponível no repo; o guard estrutural em python roda no CI foundation e pega a recorrência na fonte)",
+    "Incluir o teste no release 0.1.66 já em build (impraticável: o build está pinado em 5d70682; o teste entra no mesmo request 0.1.66 após merge — a version alvo não muda, 0.1.65 publicada permanece o monotonic floor)"
+  ],
+  "evidence": [
+    "publication-state.json (Eleanor-ota): source_sha 28e1790 = 0.1.65-alpha (core 67) — última publicada; releases v0.1.62→v0.1.65 confirmadas",
+    "Build 0.1.66-alpha: run 52788311372 completed/failure — log: plan_release.py:21 → validate-modules.py upgrade → ValueError 'revision must increase' (r29→r29)",
+    "Simulação local: upgrade(content.json@28e1790 r29/ui-v9, content.json atual r30/ui-v10) PASSOU",
+    "test_ui_settings_registry: 7/7 OK (6 anteriores + novo guard de recorrência); suíte python: 162/167 = baseline exata de 5 falhas ambientais SEM JDK (zero regressão)",
+    "Contagem verificada: 25 chamadas de criação de filhos de settings == UiSpec.IDS[1].length == 25"
+  ],
+  "changes": [
+    "modules/content.json (revision 29→30)",
+    "tests/test_ui_settings_registry.py (novo teste test_settings_children_match_registry)",
+    "docs/continuity/events/MTP-ELEANOR-20261230-057.json"
+  ],
+  "dependencies": [
+    "MTP-056 / PR #90 (UI v10 mergeada, 5d70682) — este evento desbloqueia a publicação dessa correção",
+    "CI android-pr/foundation da nova SHA + re-dispatch do request 0.1.66-alpha após merge"
+  ],
+  "before_sha": "5d706828a871a101a275ee7a85b84f420e30c696",
+  "after_sha": null,
+  "tests": [
+    "tests/test_ui_settings_registry.py: 7/7 OK local (guard estrutural — não comprova renderização em dispositivo)",
+    "suíte python: 162/167 OK; baseline de 5 falhas ambientais SEM JDK imutável",
+    "simulação do check da pipeline (upgrade r29→r30): OK",
+    "CI da nova SHA: pendente no momento do evento",
+    "validação física (cartões por categoria no dispositivo): pendente — requer instalação da 0.1.66-alpha pelo proprietário"
+  ],
+  "ota": {
+    "status": "pending",
+    "version": "0.1.66-alpha",
+    "evidence": [
+      "re-dispatch do auto-release-request após merge: build pinado na nova SHA (r30); publicação alpha após gates verdes"
+    ]
+  },
+  "rollback": "Reverter este commit (revision 30→29 restauraria o estado que falhava no build — não recomendado); a correção da regressão (MTP-056/PR #90) permanece. Release anterior v0.1.65-alpha é o canal de rollback vigente. Nenhum rollback/restauração de conteúdo OTA executado nesta sessão (ordem do proprietário).",
+  "pending": [
+    "CI da nova SHA + merge + re-dispatch do request 0.1.66-alpha + build + verificação do artefato",
+    "Instalação da 0.1.66-alpha no dispositivo pelo proprietário e validação visual dos cartões por categoria",
+    "Reorganização das áreas Memória e aprendizado (seção 4) e Sistema (seção 6)",
+    "Consolidação do ChatHome.motors",
+    "Seção 7: modularização efetiva (reduzir APK)"
+  ],
+  "checkpoint": "Build 0.1.66-alpha desbloqueado (revision 30) e guard de recorrência do registro declarativo implementado (pedido do proprietário), ambos testados localmente (simulação da pipeline + 7/7 + baseline); branch aguardando CI; nenhum rollback executado; nenhum merge/publicação antes dos gates.",
+  "validation": {
+    "automated": "not_run",
+    "physical": "not_run"
+  },
+  "visibility": "public_sanitized"
+}
