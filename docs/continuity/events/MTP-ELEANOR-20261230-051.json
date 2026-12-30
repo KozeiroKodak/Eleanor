@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "event_id": "MTP-ELEANOR-20261230-051",
+  "timestamp_utc": "2026-12-30T05:04:00Z",
+  "project": "Eleanor",
+  "agent": "OpenCode/Qwen4-35B-A3B (eleanor-principal)",
+  "level": "INFO",
+  "authorization": "Missão OC-01 Revisão 6 do proprietário (30/12/2026): 'FINALIZAÇÃO INTEGRAL DA ELEONOR' — seção 4 (Cérebro, personalidade e memória: 'Evitar perda ou corrupção de dados'; 'Garantir persistência entre sessões e reinicializações'); regra expressa: não executar merge, publicação em produção ou operações irreversíveis.",
+  "objective": "Detecção de corrupção em runtime para a memória ACBE (verificação de integridade somente leitura, surfacing no ecrã dos Aprendizados), sem reparo automático — dados preservados para decisão do usuário/proprietário.",
+  "diagnosis": "Inventário de arquitetura (Fase 2 OC-01, domínio memória) documentou o gap: 'Recuperação ACBE = snapshot pré-OTA apenas (sem detecção/reparo de corrupção em runtime)'. As proteções existentes (WAL, transações, FKs, PersistenceGuard com snapshot pré-OTA + PRAGMA integrity_check + SHA-256 + staging atômico) previnem e mitigam perda, mas corrupção em runtime passa despercebida até se manifestar. Seção 4 da missão: 'Evitar perda ou corrupção de dados'. Restrições verificadas no código: KnowledgeStore é SQLiteOpenHelper (acbe_knowledge.db, WAL+FK); KnowledgeActivity.load() já executa queries em background (work executor) e exibe resumo 'metrics | Tombstones' no status — ponto de surfacing natural, sem latência de UI.",
+  "evidence": [
+    "KnowledgeStore.java verificado: pendingSyncTombstones()/metrics() são o padrão de queries de status do store (getReadableDatabase + rawQuery + try-with-resources)",
+    "KnowledgeActivity.java:34 verificado: resumo 'store.metrics()+\" | Tombstones: \"+store.pendingSyncTombstones()' em thread de fundo (work.execute)",
+    "tests/test_acbe_integrity.py: padrão do repo — extrai SQL real do Java e executa em SQLite in-memory (molde reutilizado)",
+    "tests/test_acbe_integrity.py: 4/4 OK local (2 originais + 2 novos: SQL de integridade do Java + surfacing na Activity)",
+    "suíte local completa: baseline de 5 falhas ambientais SEM JDK imutável (sem regressão)"
+  ],
+  "decision": "Novo KnowledgeStore.integrity(): PRAGMA integrity_check em somente leitura (getReadableDatabase), retorna 'ok' ou 'ATENÇÃO: <detalhe>' (exceções capturadas — a tela nunca quebra); SEM reparo/restore automático (evita risco de perda de dados e escrita em DB corrompido — decisão reservada ao usuário/proprietário). Surfacing: resumo do ecrã dos Aprendizados (KnowledgeActivity.load(), thread de fundo já existente) ganha '| Integridade: <estado>'. Testes no molde do repo: test_integrity_check_sql_from_java (extrai o PRAGMA do Java e executa em SQLite real) + test_activity_surfaces_integrity (âncora de wiring). Sem bump de versão: regra da missão — sem merge/publicação.",
+  "alternatives": [
+    "Auto-restore do snapshot PersistenceGuard ao detectar corrupção (rejeitado: perda de dados desde o snapshot — irreversível, proibido pela missão; restore = decisão do usuário/proprietário)",
+    "Verificação de integridade na inicialização do app (rejeitado: latência de startup sem resposta visível; o ecrã dos Aprendizados é o lugar descobrível, sob demanda)",
+    "Gate de escrita quando corrupção for detectada (adiado: mudança maior no fluxo de escrita; detecção+aviso é o passo mínimo seguro)",
+    "Reparo via VACUUM/rebuild ao detectar (rejeitado: escrever em DB corrompido pode agravar a perda)"
+  ],
+  "changes": [
+    "android/app/src/main/java/io/github/kozeirokodak/eleanor/KnowledgeStore.java",
+    "android/app/src/main/java/io/github/kozeirokodak/eleanor/KnowledgeActivity.java",
+    "tests/test_acbe_integrity.py",
+    "docs/continuity/events/MTP-ELEANOR-20261230-051.json"
+  ],
+  "dependencies": [
+    "CI android-pr da nova SHA (compila o Java) e foundation (testes python)",
+    "autorização futura do proprietário para merge/OTA (regra da missão: não publicar)",
+    "decisão do usuário/proprietário sobre resposta a corrupção detectada (restore de snapshot/backup)"
+  ],
+  "before_sha": "cba49942aaa41c6f9b7adbc96cd4f20ee0cbfd03",
+  "after_sha": "0e953bd6d0a3926745364af612f61c96c052eda3",
+  "tests": [
+    "tests/test_acbe_integrity.py: 4/4 OK local (2 originais + SQL de integridade extraído do Java executado em SQLite real + surfacing na Activity)",
+    "suíte local python: baseline de 5 falhas ambientais SEM JDK imutável (sem regressão)",
+    "validação física (dispositivo real): pendente — sem dispositivo no ambiente; verificação é somente leitura e barata (ACBE tem cap de 2.000 itens, banco pequeno)"
+  ],
+  "ota": {
+    "status": "not_applicable",
+    "version": null,
+    "evidence": [
+      "regra da missão OC-01: não executar merge/publicação — candidato diferido a autorização futura"
+    ]
+  },
+  "rollback": "Reverter o commit 0e953bd (branch kaizen/acbe-integrity, não mergeada): verificação e surfacing removidos; comportamento anterior restaurado. Mudança somente leitura + apresentação; zero impacto em dados publicados; nenhuma mudança de credenciais ou servidor.",
+  "pending": [
+    "CI android-pr/foundation da nova SHA",
+    "autorização futura do proprietário para merge/OTA (regra da missão)",
+    "decisão do usuário/proprietário sobre resposta a corrupção detectada (restore de snapshot/backup)",
+    "Fila Fase 2: especificação do candidato OTA (seção 10) + relatório único final (seção 13); caminhos UI 2/4/5 registrados/adiados"
+  ],
+  "checkpoint": "Detecção de integridade runtime ACBE implementada (somente leitura, sem auto-reparo), surfacing no ecrã dos Aprendizados, testada no molde do repo (4/4) e documentada; branch kaizen/acbe-integrity (base main cba4994) aguardando PR draft + CI; nenhum merge/publicação executado (regra da missão).",
+  "validation": {
+    "automated": "not_run",
+    "physical": "not_run"
+  },
+  "visibility": "public_sanitized"
+}
