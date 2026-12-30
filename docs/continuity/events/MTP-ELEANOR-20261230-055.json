@@ -1,0 +1,71 @@
+{
+  "schema_version": 1,
+  "event_id": "MTP-ELEANOR-20261230-055",
+  "timestamp_utc": "2026-12-30T15:23:01Z",
+  "project": "Eleanor",
+  "agent": "OpenCode/Qwen4-35B-A3B (eleanor-principal)",
+  "level": "INFO",
+  "authorization": "Missão OC-01 Revisão 7 do proprietário (30/12/2026): 'FINALIZAÇÃO INTEGRAL DA ELEONOR' — Rev 7 seção 6 (Reorganização completa da interface: 'Não basta adicionar atalhos. Reestruturar telas, responsabilidades e navegação'). Publicação autorizada exclusivamente no canal alpha após gates. Operação reversível sem confirmações intermediárias.",
+  "objective": "Terceiro incremento consolidado da reorganização da interface (seção 6): concentração dos motores de audição (Vosk/Whisper/Google-Android) — extrair a seleção e as importações de voz/audição de MainActivity para VoiceEnginesActivity, mantendo os controles do robô (troca durante sessão ativa) e o runtime de escuta intactos.",
+  "diagnosis": "A gestão de audição estava dispersa em MainActivity: botão 'Selecionar motor de audição' (diálogo selectSpeech), 'Importar voz offline (Vosk PT ZIP)' (PICK_VOICE → VoiceModel.install), 'Importar Whisper' (pickCatalogSpeech → PICK_SPEECH → SpeechModels.install), além de código morto PICK_TINY/PICK_BASE/PICK_SMALL (sem chamadores) e estado pendingSpeechId/Sha. Os controles do robô (spinner speechMode) também escrevem 'speechChoice' — contexto de execução distinto (troca durante sessão ativa) que não pode ser movido. test_settings_ui fixa o padrão putString(\"speechChoice\") nos controles do robô.",
+  "decision": "NOVO VoiceEnginesActivity ('Motores de audição'): seleção do motor (guarda SHA, mesma preferência 'speechChoice'), importação Whisper (catálogo filtrado por whisper() + guarda SHA + SpeechModels.install), importação da voz offline Vosk PT ZIP (VoiceModel.install) e status por motor (serviços do sistema Google/Android explicitamente marcados como não requerendo importação). Lançada de Configurações > Voz e audição (botão único 'Gerenciar motores de audição' + label de status do motor atual preservado no refresh). MainActivity: selectSpeech/pickCatalogSpeech/pick()/PICK_VOICE/PICK_SPEECH/PICK_TINY/PICK_BASE/PICK_SMALL/pendingSpeechId/pendingSpeechSha removidos (inclui código morto pré-existente); speechChoice field, bindModelCatalog, speechLabel e o runtime de escuta permanecem; controles do robô (speechMode spinner + listener com guards busy/listenPending/confirmingSpeech/voice.isActive) INTACTOS. NOVO test_voice_engines_hub (8 regressões estruturais); test_settings_ui atualizado. Bump core 67 / 0.1.65-alpha.",
+  "alternatives": [
+    "Manter os 3 botões de voz/audição em Configurações e adicionar gestão no hub (rejeitado: duplicação de controles — a missão exige reestruturar responsabilidades, não acumular atalhos)",
+    "Mover também o spinner speechMode dos controles do robô para a nova tela (rejeitado: a troca durante sessão ativa é contexto de execução com guards próprios — busy/listenPending/confirmingSpeech/voice.isActive — e test_settings_ui:38 fixa esse comportamento; movê-lo arriscaria o runtime de fala)",
+    "Colocar os motores de audição dentro de LocalEnginesActivity (rejeitado: telas distintas — modelos de inteligência (GGUF/NativeEngine) vs modelos de audição (SpeechModels/VoiceModel); responsabilidades e fluxos de importação diferentes)",
+    "Integrar voz/audição no hub EnginesActivity neste incremento (adiado: o hub concentra motores de inteligência; a entrada de audição fica em Configurações > Voz e audição; link no hub pode vir na consolidação de navegação — incremento 5)"
+  ],
+  "evidence": [
+    "Suíte python local: 160 testes — exatamente as 5 falhas ambientais SEM JDK da baseline (chat_menta, github_link_protocol, direct_oauth_protocol, auth0_migration host_jvm, online_mode); 155 OK, nenhuma regressão",
+    "tests/test_voice_engines_hub.py: 8/8 OK (registro no manifesto; controles concentrados sem duplicação; validação de importação preservada; pref 'speechChoice' compartilhada; robô/runtime intactos; serviços de sistema não marcados como importados; geração e escuta intactas)",
+    "tests/test_settings_ui.py atualizado e OK (botão 'Gerenciar motores de audição' em options; guards do robô preservados)",
+    "grep: MainActivity sem voiceImport/whisperImport/selectSpeech/pickCatalogSpeech/PICK_VOICE/PICK_SPEECH/PICK_TINY/PICK_BASE/PICK_SMALL/pendingSpeech*/pick( (limpo)",
+    "Lições de compilação dos incrementos 2 aplicadas desde o início: import android.view.View presente; nenhum method reference sem argumento em View.OnClickListener (todas as lambdas com v)"
+  ],
+  "changes": [
+    "android/app/src/main/java/io/github/kozeirokodak/eleanor/VoiceEnginesActivity.java (novo)",
+    "android/app/src/main/java/io/github/kozeirokodak/eleanor/MainActivity.java",
+    "android/app/src/main/AndroidManifest.xml",
+    "tests/test_voice_engines_hub.py (novo)",
+    "tests/test_settings_ui.py",
+    "android/app/build.gradle (bump core 67 / 0.1.65-alpha)",
+    "config/project.json (bump)",
+    "tests/test_foundation.py (bump)",
+    "docs/continuity/events/MTP-ELEANOR-20261230-055.json"
+  ],
+  "dependencies": [
+    "Incrementos 1-2 (PRs #87/#88, v0.1.63/v0.1.64-alpha publicadas): estrutura de telas de gestão (LocalEnginesActivity) e hub",
+    "CI android-pr (compila Java + JUnit) e foundation (testes python) da nova SHA",
+    "autorização de publicação alpha após gates (concedida pela missão Rev 7)"
+  ],
+  "before_sha": "b12ca73e92d93a28bad2cbe93182c289ac364ac3",
+  "after_sha": "a8ad1adaa9bd32d8170fd01dae2fc2f032e6b27c",
+  "tests": [
+    "tests/test_voice_engines_hub.py: 8/8 OK local (estrutural — não comprova funcionamento em dispositivo)",
+    "tests/test_settings_ui.py + tests/test_foundation.py: OK local",
+    "suíte python: 155/160 OK; baseline de 5 falhas ambientais SEM JDK imutável (harnesses javac)",
+    "CI android-pr/foundation: pendente no momento do evento (compilação Java só verificável em CI — sem JDK local)",
+    "validação física (dispositivo): pendente — sem dispositivo no executor; alpha para teste pelo proprietário"
+  ],
+  "ota": {
+    "status": "pending",
+    "version": "0.1.65-alpha",
+    "evidence": [
+      "bump de versão (core 67 / 0.1.65-alpha) no commit do incremento; publicação alpha após gates verdes"
+    ]
+  },
+  "rollback": "Reverter o commit do incremento (branch feat/voice-engines-hub); release anterior v0.1.64-alpha (b12ca73) permanece como canal de rollback via OTA. Nenhuma mudança de dados/credenciais/servidor; preferência 'speechChoice' inalterada (mesma chave — sem migração).",
+  "pending": [
+    "CI android-pr/foundation da nova SHA + merge + publicação alpha v0.1.65-alpha após gates",
+    "Reorganização das áreas Memória e aprendizado (ACBE/personalidade/histórico/contexto) e Sistema (settings globais/segurança/diagnósticos/recuperação/OTA)",
+    "Consolidação do ChatHome.motors (evitar duplicação com o hub) + conteúdo declarativo (ui.groups títulos/descrições) + link de audição no hub se aplicável",
+    "Seção 7: modularização efetiva (reduzir APK), não classificação",
+    "Validação física no dispositivo pelo proprietário (alpha)"
+  ],
+  "checkpoint": "Incremento de concentração dos motores de audição implementado (VoiceEnginesActivity + MainActivity delegado + robô/runtime intactos), testado (estrutural) e documentado; branch feat/voice-engines-hub aguardando CI; nenhum merge/publicação antes dos gates (regra da missão).",
+  "validation": {
+    "automated": "not_run",
+    "physical": "not_run"
+  },
+  "visibility": "public_sanitized"
+}

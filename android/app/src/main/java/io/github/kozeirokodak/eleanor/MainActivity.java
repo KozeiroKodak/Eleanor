@@ -16,8 +16,6 @@ import java.util.concurrent.*;
 public final class MainActivity extends Activity {
     private static final ExecutorService WORK=Executors.newSingleThreadExecutor();
     private static final ExecutorService OTA_CHECK=Executors.newSingleThreadExecutor();
-    private static final int PICK_VOICE=43, PICK_TINY=44,PICK_BASE=45,PICK_SMALL=46,PICK_SPEECH=49;
-    private String pendingSpeechId="",pendingSpeechSha="";
     private ScrollView home;
     private ChatHome chat;
     private void openChat(){
@@ -105,7 +103,7 @@ public final class MainActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("Idioma da audição").setSingleChoiceItems(labels,java.util.Arrays.asList(tags).indexOf(inputLanguage()),(d,i)->{getPreferences(0).edit().putString("inputLanguage",tags[i]).apply();setVoiceLanguage();d.dismiss();}).setNegativeButton("Cancelar",null).show();
     }
     private boolean confirmingSpeech;
-    private Button power,hear,voiceImport,whisperImport;
+    private Button power,hear;
     private SpeechModels.Choice speechChoice;
     private TextView faceStatus,faceMetrics;private boolean cameraPermissionPending;
     private String eyePerformance="",visionPerformance="",voiceState="idle";
@@ -199,7 +197,6 @@ public final class MainActivity extends Activity {
         try{express=new OtaExpressStateStore(this);express.bootstrapLegacy(this,modules==null?0:modules.config().revision);}
         catch(Exception e){persistenceNotice=(persistenceNotice.isEmpty()?"":persistenceNotice+" ")+"Canais Express permanecem desativados por segurança.";android.util.Log.w("EleanorOTA","Ledger Express indisponível",e);}
         bindModelCatalog();autoBrain=getPreferences(0).getBoolean("autoBrain",true);
-        if(state!=null){pendingSpeechId=state.getString("pendingSpeechId","");pendingSpeechSha=state.getString("pendingSpeechSha","");}
         LinearLayout main=page();
         heading(main,"Eleanor | Laboratório local",23);
         power=button(main,"Ligar Eleonor",v->enableRobot());
@@ -233,9 +230,7 @@ public final class MainActivity extends Activity {
         button(options,"Perfil global de recursos",v->{if(!busy)selectSessionProfile();});
 
         heading(options,"Voz e audição",19);
-        speechSelect=button(options,"Selecionar motor de audição",v->selectSpeech());
-        voiceImport=button(options,"Importar voz offline (Vosk PT ZIP)",v->pick(PICK_VOICE));
-        whisperImport=button(options,"Importar Whisper",v->pickCatalogSpeech());
+        speechSelect=button(options,"Gerenciar motores de audição",v->{if(!busy&&!robotOn)startActivity(new Intent(this,VoiceEnginesActivity.class));});
         button(options,"Laboratório de fala",v->{
             if(!busy&&!robotOn){
                 Intent intent=new Intent(this,SpeechLabActivity.class)
@@ -331,7 +326,7 @@ public final class MainActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("Canal de atualização").setSingleChoiceItems(labels,Math.max(0,selected),(d,w)->{try{express.select(this,ids[w]);lastOtaNotice=0;pendingApk=null;otaMessage="Canal selecionado: "+otaChannelLabel();renderOta();maintenance("Canal selecionado: "+otaChannelLabel()+". Dados e credenciais preservados.");refresh();}catch(Exception e){maintenance("Canal não alterado: "+e.getMessage());}d.dismiss();}).setNegativeButton("Cancelar",null).show();
     }
     @Override protected void onSaveInstanceState(Bundle state){
-        super.onSaveInstanceState(state);state.putBoolean("settingsOpen",settingsOpen&&!robotOn);state.putString("pendingSpeechId",pendingSpeechId);state.putString("pendingSpeechSha",pendingSpeechSha);
+        super.onSaveInstanceState(state);state.putBoolean("settingsOpen",settingsOpen&&!robotOn);
         state.putString("chatDraft",boundedState(chat.input.getText(),4096));
         state.putString("promptText",boundedState(prompt==null?null:prompt.getText(),4096));state.putString("resultText",boundedState(result==null?null:result.getText(),8192));
     }
@@ -353,14 +348,6 @@ public final class MainActivity extends Activity {
     private String speechLabel(SpeechModels.Choice c,boolean settings){
         if(c.system())return c.label+(SystemSpeech.available(this,!c.network())?" — serviço disponível":" — indisponível");
         return c.label+(SpeechModels.ready(getFilesDir(),c)?(settings?" — importado":""):" — não importado");
-    }
-    private void selectSpeech(){
-        if(busy||robotOn)return;
-        SpeechModels.Choice[] choices=config().modelCatalog.speech();String[] labels=new String[choices.length];
-        for(int i=0;i<choices.length;i++)labels[i]=speechLabel(choices[i],true);
-        new AlertDialog.Builder(this).setTitle("Motor de audição").setSingleChoiceItems(labels,ModelCatalog.index(choices,speechChoice),(d,w)->{
-            SpeechModels.Choice current=config().modelCatalog.findSpeech(choices[w].id);if(!busy&&!robotOn&&current!=null&&current.sha.equals(choices[w].sha)){speechChoice=current;getPreferences(0).edit().putString("speechChoice",speechChoice.name()).apply();refresh();}d.dismiss();
-        }).setNegativeButton("Cancelar",null).show();
     }
     private Button button(LinearLayout r,String text,View.OnClickListener l) {
         Button b=new Button(this); b.setText(text); b.setOnClickListener(l); r.addView(b); return b;
@@ -436,7 +423,7 @@ public final class MainActivity extends Activity {
         choose.setEnabled(!busy); run.setEnabled(!busy);
         stop.setText(otaDownloading?"Pausar download OTA":"Cancelar inferência");stop.setEnabled(inference||(otaDownloading&&!otaPause));stop.setVisibility(inference||otaDownloading?View.VISIBLE:View.GONE);
         if(chat!=null)chat.state(busy,stop.isEnabled(),otaDownloading);
-        ota.setEnabled(!busy);power.setEnabled(!busy);voiceImport.setEnabled(!busy);whisperImport.setEnabled(!busy);
+        ota.setEnabled(!busy);power.setEnabled(!busy);
         revertModules.setEnabled(!busy);restoreModules.setEnabled(!busy);
         speechSelect.setEnabled(!busy);cameraSelect.setEnabled(!busy);faceSelect.setEnabled(!busy);
         reviewSpeechSetting.setChecked(getPreferences(0).getBoolean("reviewSpeech",true));
@@ -450,45 +437,11 @@ public final class MainActivity extends Activity {
         speechSelect.setText("Motor de audição\n"+speechLabel(speechChoice,false));
         cameraSelect.setText("Câmera\n"+CAMERA_LABELS[cameraChoice()]);
         faceSelect.setText("Rastreamento facial\n"+FaceTracker.LABELS[faceChoice()]);
-        StringBuilder imported=new StringBuilder("Whisper: ");for(SpeechModels.Choice c:config().modelCatalog.speech())if(c.whisper())imported.append(c.name()).append(SpeechModels.ready(getFilesDir(),c)?" ✓ ":" — ");whisperImport.setText("Importar Whisper\n"+imported);
-        voiceImport.setText(VoiceModel.ready(getFilesDir())?"Voz offline importada — substituir ZIP":"Importar voz offline (Vosk PT ZIP)");
         if(foreground&&!busy&&!robotOn)handler.post(this::drainOta);
-    }
-    private void pickCatalogSpeech(){
-        if(busy||robotOn)return;
-        SpeechModels.Choice[] list=java.util.Arrays.stream(config().modelCatalog.speech()).filter(SpeechModels.Choice::whisper).toArray(SpeechModels.Choice[]::new);
-        String[] names=new String[list.length];for(int i=0;i<list.length;i++)names[i]=list[i].label;
-        new AlertDialog.Builder(this).setTitle("Importar modelo Whisper").setItems(names,(dialog,which)->{
-            SpeechModels.Choice c=config().modelCatalog.findSpeech(list[which].id);if(c==null||!c.whisper()||!c.sha.equals(list[which].sha)||busy||robotOn)return;
-            pendingSpeechId=c.id;pendingSpeechSha=c.sha;pick(PICK_SPEECH);
-        }).setNegativeButton("Cancelar",null).show();
-    }
-    private void pick(int code){
-        if(busy||robotOn||destroyed)return;
-        Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT); i.setType("*/*"); i.addCategory(Intent.CATEGORY_OPENABLE); startActivityForResult(i,code);
     }
     @Override protected void onActivityResult(int request,int code,Intent data){
         super.onActivityResult(request,code,data);
         if(request==PERM_OTA){OtaManifest r=permissionApk;permissionApk=null;if(r!=null&&getPackageManager().canRequestPackageInstalls())handler.post(()->downloadOta(new OtaUpdater(this),r));else{otaMessage="OTA: erro — permissão de instalação não concedida";renderOta();}return;}
-        if((request>=PICK_TINY&&request<=PICK_SMALL)||request==PICK_SPEECH){
-            if(code==RESULT_OK&&data!=null&&data.getData()!=null&&!busy){
-                final SpeechModels.Choice choice=request==PICK_SPEECH?config().modelCatalog.findSpeech(pendingSpeechId):SpeechModels.Choice.values()[request-PICK_TINY+1];
-                if(choice==null||!choice.whisper()||(request==PICK_SPEECH&&!choice.sha.equals(pendingSpeechSha))){maintenance("Catálogo mudou; escolha o modelo novamente.");return;}
-                pendingSpeechId="";pendingSpeechSha="";
-                final Uri uri=data.getData();busy=true;refresh();maintenance("Validando "+choice.label+"...");
-                WORK.execute(()->{String message;try(InputStream in=getContentResolver().openInputStream(uri)){
-                    if(in==null)throw new IOException("Arquivo indisponível");SpeechModels.install(in,getFilesDir(),choice);message="Modelo validado: "+choice.label;
-                }catch(Exception e){message="Falha na importação: "+e.getMessage();}
-                    final String msg=message;runOnUiThread(()->{if(!destroyed){busy=false;maintenance(msg);refresh();}});
-                });
-            }return;
-        }
-        if(request==PICK_VOICE){
-            if(code==RESULT_OK&&data!=null&&data.getData()!=null&&!busy){
-                Uri uri=data.getData();busy=true;refresh();maintenance("Importando modelo de audição...");
-                WORK.execute(()->{String msg;try(InputStream in=getContentResolver().openInputStream(uri)){if(in==null)throw new IOException("Arquivo indisponível");VoiceModel.install(in,getFilesDir());msg="Modelo de voz importado.";}catch(Exception e){msg="Voz: "+e.getMessage();}final String s=msg;runOnUiThread(()->{if(!destroyed){busy=false;maintenance(s);refresh();}});});
-            }return;
-        }
     }
     private void checkOtaQuietly(){requestOta(false);}
     private void checkOta(){requestOta(true);}
