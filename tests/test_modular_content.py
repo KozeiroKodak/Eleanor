@@ -81,7 +81,9 @@ class ContentTests(unittest.TestCase):
         # this test keeps exercising UI/core gating independently of the providers min-core gate.
         d=copy.deepcopy(self.data);d["min_core"]=30;d["modules"].pop("providers",None)
         with self.assertRaises(ValueError):m["validate"](d)
-        old=copy.deepcopy(self.data);old["modules"]["ui"]["version"]=4;old["modules"]["ui"]["order"]["settings"].remove("speech_lab");old["modules"]["ui"]["order"]["settings"].remove("learnings");old["modules"]["ui"]["labels"].pop("learnings",None);old["min_core"]=30;old["modules"]["ui"].pop("groups");old["modules"]["ui"].pop("theme");old["modules"].pop("providers",None)
+        old=copy.deepcopy(self.data);oui=old["modules"]["ui"];oui["version"]=4
+        oui["order"]["settings"]=[i for i in m["UI_IDS_LEGACY_SETTINGS"] if i not in ("speech_lab","learnings")]
+        oui["labels"].pop("learnings",None);old["min_core"]=30;oui.pop("groups");oui.pop("theme");old["modules"].pop("providers",None)
         m["validate"](old)
 
     def test_providers_module_requires_core_37_after_intro(self):
@@ -99,7 +101,9 @@ class ContentTests(unittest.TestCase):
         m["upgrade"](self.data,d)
 
     def test_brain_rollback_monotonic(self):
-        d=copy.deepcopy(self.data);d["revision"]=6;d["min_core"]=13;d["modules"]["ui"]["version"]=1;d["modules"]["ui"]["order"]["settings"].remove("connectors");d["modules"]["ui"]["order"]["settings"].remove("plugins");d["modules"]["ui"]["order"]["settings"].remove("model_import");d["modules"]["ui"]["order"]["settings"].remove("speech_lab");d["modules"]["ui"]["order"]["settings"].remove("learnings");d["modules"]["ui"]["labels"].pop("learnings",None);d["modules"].pop("integrations");d["modules"].pop("catalog")
+        d=copy.deepcopy(self.data);d["revision"]=6;d["min_core"]=13;d["modules"]["ui"]["version"]=1
+        d["modules"]["ui"]["order"]["settings"]=[i for i in m["UI_IDS_LEGACY_SETTINGS"] if i not in ("connectors","plugins","model_import","speech_lab","learnings")]
+        d["modules"]["ui"]["labels"].pop("learnings",None);d["modules"].pop("integrations");d["modules"].pop("catalog")
         d["modules"]["brain"]={"version":3,"prompt":"Responda em português brasileiro, com clareza e naturalidade. Entenda a intenção mesmo em fala informal. Use seu conhecimento para responder; explique ou dê um exemplo quando útil. Se faltar um detalhe, responda o que puder e peça apenas o necessário. Quando não houver base, diga o limite. Não invente fatos ou acesso à internet. Só se apresente se perguntarem."}
         d["modules"]["ui"].pop("groups");d["modules"]["ui"].pop("theme")
         self.legacy_vision(d)
@@ -117,7 +121,9 @@ class ContentTests(unittest.TestCase):
         with self.assertRaises(ValueError):m["validate"](d)
 
     def test_connectors_ui_compatibility(self):
-        old=copy.deepcopy(self.data);old["revision"]=8;old["min_core"]=14;old["modules"]["ui"]["version"]=1;old["modules"]["ui"]["order"]["settings"].remove("connectors");old["modules"]["ui"]["order"]["settings"].remove("plugins");old["modules"]["ui"]["order"]["settings"].remove("model_import");old["modules"]["ui"]["order"]["settings"].remove("speech_lab");old["modules"]["ui"]["order"]["settings"].remove("learnings");old["modules"]["ui"]["labels"].pop("learnings",None);old["modules"].pop("integrations");old["modules"].pop("catalog")
+        old=copy.deepcopy(self.data);old["revision"]=8;old["min_core"]=14;old["modules"]["ui"]["version"]=1
+        old["modules"]["ui"]["order"]["settings"]=[i for i in m["UI_IDS_LEGACY_SETTINGS"] if i not in ("connectors","plugins","model_import","speech_lab","learnings")]
+        old["modules"]["ui"]["labels"].pop("learnings",None);old["modules"].pop("integrations");old["modules"].pop("catalog")
         old["modules"]["ui"].pop("groups");old["modules"]["ui"].pop("theme")
         self.legacy_vision(old)
         m["upgrade"](old,self.data)

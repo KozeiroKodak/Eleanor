@@ -386,105 +386,87 @@
     "ui": {
       "groups": [
         {
-          "description": "Modelos locais e desempenho",
+          "title": "Motores de IA",
+          "description": "Hub dos motores: modelos locais (Gemma/Qwen), perfil de recursos e acesso ao hub de motores remotos, sessão do gateway e diagnóstico.",
           "icon": "◉",
+          "section": "INTELIGÊNCIA",
           "ids": [
             "brain_title",
             "brain_select",
-            "gemma4",
-            "gemma8",
-            "qwen",
-            "model_import"
-          ],
-          "section": "INTELIGÊNCIA",
-          "title": "Motores de IA"
+            "session_profile",
+            "engines_hub"
+          ]
         },
         {
-          "description": "Provedores online e APIs",
+          "title": "Plugins e pesquisa",
+          "description": "Busca exclusiva: Wikipedia, DuckDuckGo, Open-Meteo e Gemini Search.",
           "icon": "◎",
+          "section": "INTELIGÊNCIA",
           "ids": [
             "plugins"
-          ],
-          "section": "INTELIGÊNCIA",
-          "title": "Plugins e pesquisa"
+          ]
         },
         {
-          "description": "Conhecimento e registros",
+          "title": "Memória e aprendizado",
+          "description": "Aprendizados e registros locais do aparelho.",
           "icon": "▤",
+          "section": "INTELIGÊNCIA",
           "ids": [
             "learnings"
-          ],
-          "section": "INTELIGÊNCIA",
-          "title": "Memória e aprendizado"
+          ]
         },
         {
-          "description": "Reconhecimento, síntese e filtros",
+          "title": "Voz e audição",
+          "description": "Reconhecimento, síntese e filtros: motor de audição, laboratório de fala e preferências de voz.",
           "icon": "≋",
+          "section": "INTERAÇÃO",
           "ids": [
             "voice_title",
             "speech_select",
-            "vosk",
-            "whisper",
             "speech_lab",
             "voice_help",
             "review",
             "filters",
             "barge",
             "barge_help"
-          ],
-          "section": "INTERAÇÃO",
-          "title": "Voz e audição"
+          ]
         },
         {
-          "description": "Câmeras, olhos e sensores",
+          "title": "Visão e olhos",
+          "description": "Câmeras, rastreamento facial e pontos faciais.",
           "icon": "⌖",
+          "section": "INTERAÇÃO",
           "ids": [
             "vision_title",
             "camera_select",
-            "face_select"
-          ],
-          "section": "INTERAÇÃO",
-          "title": "Visão e expressões"
-        },
-        {
-          "description": "Temas, ícones e espaçamento",
-          "icon": "▦",
-          "ids": [
+            "face_select",
             "points"
-          ],
-          "section": "INTERAÇÃO",
-          "title": "Aparência"
+          ]
         },
         {
-          "description": "Conectores e serviços",
-          "icon": "↓",
+          "title": "Integrações",
+          "description": "Conectores diretos, isolados da sessão dos motores.",
           "ids": [
             "connectors"
-          ],
-          "section": "SISTEMA",
-          "title": "Integrações"
+          ]
         },
         {
-          "description": "Versões e recuperação",
-          "icon": "◇",
+          "title": "Atualizações OTA",
+          "description": "Canal, verificação e recuperação do conteúdo.",
           "ids": [
             "ota_title",
             "ota_check",
             "revert",
             "restore"
-          ],
-          "section": "SISTEMA",
-          "title": "Atualizações OTA"
+          ]
         },
         {
-          "description": "Diagnóstico e segurança",
-          "icon": "◉",
+          "title": "Informações do sistema",
+          "description": "Versão, estado dos módulos e diagnóstico do dispositivo.",
           "ids": [
             "system_title",
             "system_info"
-          ],
-          "section": "SISTEMA",
-          "title": "Informações do sistema"
+          ]
         }
       ],
       "hidden": {
@@ -531,14 +513,9 @@
         "settings": [
           "brain_title",
           "brain_select",
-          "gemma4",
-          "gemma8",
-          "qwen",
-          "model_import",
+          "session_profile",
           "voice_title",
           "speech_select",
-          "vosk",
-          "whisper",
           "speech_lab",
           "voice_help",
           "review",
@@ -549,6 +526,7 @@
           "camera_select",
           "face_select",
           "points",
+          "engines_hub",
           "connectors",
           "plugins",
           "learnings",
@@ -574,7 +552,7 @@
         "surface": "#202226",
         "text": "#F2F2F2"
       },
-      "version": 9
+      "version": 10
     },
     "vision": {
       "alternate_ms": 8000,
