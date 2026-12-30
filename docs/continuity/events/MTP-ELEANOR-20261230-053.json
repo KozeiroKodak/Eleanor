@@ -1,0 +1,68 @@
+{
+  "schema_version": 1,
+  "event_id": "MTP-ELEANOR-20261230-053",
+  "timestamp_utc": "2026-12-30T05:55:00Z",
+  "project": "Eleanor",
+  "agent": "OpenCode/Qwen4-35B-A3B (eleanor-principal)",
+  "level": "INFO",
+  "authorization": "Missão OC-01 Revisão 6→7 do proprietário (30/12/2026): 'FINALIZAÇÃO INTEGRAL DA ELEONOR' — Rev 7 seção 6 (Reorganização completa da interface: 'Não basta adicionar atalhos. Reestruturar telas, responsabilidades e navegação'; Plugins e pesquisa exclusivos; remover geração/autenticação/gerenciamento de provedores de Plugins). Publicação autorizada exclusivamente no canal alpha após gates. Operação reversível sem confirmações intermediárias.",
+  "objective": "Primeiro incremento consolidado da reorganização da interface (seção 6): separação real das áreas — Motores de IA (hub de concentração), Plugins e pesquisa (exclusivos de busca), Integrações (conectores diretos isolados) — movendo controles de geração, autenticação e gerenciamento de provedores para fora de Plugins.",
+  "diagnosis": "PluginsActivity misturava: plugins/pesquisa (Wikipedia/DuckDuckGo/Open-Meteo/Gemini Search) + controles de motor gateway (toggle 'Eleonor online', seletor 'Motor online') + sessão Auth0 do gateway (login/logout) + gerenciador universal de provedores + importação CSV + diagnóstico dos motores online. A missão exige: Plugins e pesquisa exclusivos da busca; Motores de IA concentrando motores/gerenciador/contas/modelos/chaves/seleção/diagnóstico; Integrações com conectores. Restrição de segurança verificada (test_auth0_migration:33 + ConnectorsActivity:18): conectores públicos isolados da sessão do motor proprietário (SupabaseSession) — a sessão Auth0 do gateway NÃO pode ir para Connectors.",
+  "decision": "Arquitetura de separação respeitando o isolamento: (1) NOVO EnginesActivity ('Motores de IA') — motores remotos (toggle online + seletor), SESSÃO Auth0 do gateway (login/logout/status: auth de motor, fica com os motores), gerenciador universal, CSV, diagnóstico dos motores online, ponteiro para motores locais (Gemma/Qwen seguem em Configurações até a integração multimotor — seção 3); (2) PluginsActivity reduzido a pesquisa exclusiva (plugins + políticas de busca + config Gemini Search + status/ponteiro de sessão — sem controles de login/logout/geração/provedores); (3) ConnectorsActivity INTACTO (revertido — conectores diretos isolados, fronteira de segurança preservada); (4) sessão Auth0 do gateway = auth de motor → Motores de IA (interpretação: 'OAuth/Auth0' em Integrações = OAuth dos conectores diretos; a sessão do motor proprietário fica com os motores, preservando o isolamento). test_auth0_migration :24/:29 atualizados para a nova localização (login Auth0 em Engines; sem senha manual em Engines e Plugins) PRESERVANDO todas as propriedades de segurança (login Auth0 disponível, sem login manual, conectores isolados, gateway valida token dual). NOVO test_ui_area_separation (4 regressões estruturais). MainActivity: botão 'Motores de IA' + texto de ajuda atualizado. AndroidManifest: EnginesActivity registrado.",
+  "alternatives": [
+    "Manter a sessão Auth0 do gateway em Plugins (rejeitado: a missão ordena explicitamente remover controles de autenticação de Plugins e pesquisa)",
+    "Mover a sessão Auth0 do gateway para Connectors/Integrações (rejeitado: viola a fronteira de segurança de isolamento de conectores — test_auth0_migration:33 exige que Connectors não referencie SupabaseSession; a sessão do gateway é auth de motor)",
+    "Criar o hub de motores sem a sessão Auth0 (rejeitado: a autenticação do motor ficaria separada dos motores remotos que a usam)",
+    "Reduzir o ChatHome.motors neste incremento (adiado: acesso rápido no chat é contexto distinto; consolidação total vem com a integração dos motores locais — seção 3)"
+  ],
+  "evidence": [
+    "Suíte python: baseline ambiental restaurado (5 falhas SEM JDK: chat_menta, github_link_protocol, direct_oauth_protocol, auth0_migration host_jvm, online_mode) + test_ui_area_separation 4/4 OK + test_dual_auth_no_embedded_admin_secrets OK",
+    "ConnectorsActivity reverte para o estado de main (git diff vazio) — isolamento SupabaseSession×conectores restaurado",
+    "grep: PluginsActivity sem OnlineMode/SupabaseSession.login/logout/GERENCIADOR UNIVERSAL/DIAGNÓSTICO DOS MOTORES ONLINE; EnginesActivity com sessão Auth0 + controles de motor",
+    "test_auth0_migration :33 (assertNotIn SupabaseSession connectors) + :38-40 (forbidden strings) preservados e passando"
+  ],
+  "changes": [
+    "android/app/src/main/java/io/github/kozeirokodak/eleanor/EnginesActivity.java (novo)",
+    "android/app/src/main/java/io/github/kozeirokodak/eleanor/PluginsActivity.java",
+    "android/app/src/main/java/io/github/kozeirokodak/eleanor/MainActivity.java",
+    "android/app/src/main/AndroidManifest.xml",
+    "tests/test_ui_area_separation.py (novo)",
+    "tests/test_auth0_migration.py",
+    "docs/continuity/events/MTP-ELEANOR-20261230-053.json"
+  ],
+  "dependencies": [
+    "CI android-pr (compila Java + roda JUnit) e foundation (testes python) da nova SHA",
+    "autorização de publicação alpha após gates (concedida pela missão Rev 7)"
+  ],
+  "before_sha": "740d861048832e2f06fd2371a189e6b7fe101b75",
+  "after_sha": "0a5094e9cf694ca8f2796778384e82a719ebd615",
+  "tests": [
+    "tests/test_ui_area_separation.py: 4/4 OK local (Plugins pesquisa-exclusiva; hub de motores concentra controles; conectores isolados + Auth0 em Engines; navegação/manifesto)",
+    "tests/test_auth0_migration.py::test_dual_auth_no_embedded_admin_secrets: OK (propriedades de segurança preservadas)",
+    "suíte python: baseline de 5 falhas ambientais SEM JDK imutável (harnesses javac)",
+    "CI android-pr/foundation: pendente no momento do evento",
+    "validação física (dispositivo): pendente — sem dispositivo no executor; alpha para teste pelo proprietário"
+  ],
+  "ota": {
+    "status": "pending",
+    "version": "0.1.63-alpha",
+    "evidence": [
+      "bump de versão (core 65 / 0.1.63-alpha) no commit de release; publicação alpha após gates verdes"
+    ]
+  },
+  "rollback": "Reverter o commit do incremento (branch feat/engines-hub, não mergeada até os gates); release anterior v0.1.62-alpha permanece como canal de rollback via OTA. Nenhuma mudança de dados/credenciais/servidor; sessão Auth0 e prefs inalteradas (mesmas chaves).",
+  "pending": [
+    "CI android-pr/foundation da nova SHA",
+    "merge + publicação alpha v0.1.63-alpha após gates",
+    "Concentração dos motores locais (Gemma/Qwen) no hub — exige extração da seleção de modelos de MainActivity (ligação com seção 3, arquitetura multimotor unificada)",
+    "Reorganização das áreas Memória e aprendizado (ACBE/personalidade/histórico/contexto) e Sistema (settings globais/segurança/diagnósticos/recuperação/OTA)",
+    "Consolidação do ChatHome.motors (evitar duplicação com o hub) + conteúdo declarativo (ui.groups títulos/descrições)",
+    "Validação física no dispositivo pelo proprietário (alpha)"
+  ],
+  "checkpoint": "Incremento de separação de áreas implementado (Motores de IA hub + Plugins pesquisa-exclusivo + Auth0 de motor em Engines + conectores isolados), testado (estrutural + guard de segurança) e documentado; branch feat/engines-hub aguardando CI; nenhum merge/publicação antes dos gates (regra da missão).",
+  "validation": {
+    "automated": "not_run",
+    "physical": "not_run"
+  },
+  "visibility": "public_sanitized"
+}
