@@ -1860,7 +1860,7 @@ public final class UniversalProviderManager {
         templates.add(new ProviderTemplate("sambanova", "SambaNova", "openai-compatible",
             "https://api.sambanova.ai/v1/chat/completions", "https://api.sambanova.ai/v1/models",
             "bearer", "Authorization", ""));
-        templates.add(new ProviderTemplate("z.ai", "Z.AI", "openai-compatible",
+        templates.add(new ProviderTemplate("z-ai", "Z.AI", "openai-compatible",
             "https://api.z.ai/v1/chat/completions", "https://api.z.ai/v1/models",
             "bearer", "Authorization", ""));
         templates.add(new ProviderTemplate("cerebras", "Cerebras", "openai-compatible",
