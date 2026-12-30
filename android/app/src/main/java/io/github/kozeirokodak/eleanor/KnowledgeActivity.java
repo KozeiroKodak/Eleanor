@@ -31,7 +31,7 @@ public final class KnowledgeActivity extends Activity {
         final String q=search.getText().toString(),f=selectedStatus(),o=selectedOrigin();final long since=selectedSince();final int requestedPage=pageIndex;
         work.execute(()->{try{
             List<KnowledgeStore.Item> found=store.listPage(q,f,o,since,requestedPage*PAGE_SIZE,PAGE_SIZE);
-            String summary=store.metrics()+" | Tombstones: "+store.pendingSyncTombstones();
+            String summary=store.metrics()+" | Tombstones: "+store.pendingSyncTombstones()+" | Integridade: "+store.integrity();
             runOnUiThread(()->{if(closed)return;busy=false;lastItems=new ArrayList<>(found);status.setText("Página "+(requestedPage+1)+" • "+found.size()+" item(ns)\n"+summary);for(KnowledgeStore.Item item:found){Button b=new Button(this);b.setAllCaps(false);b.setText(item.subject+"\n"+item.status+" · usado "+item.uses+" vez(es)");b.setOnClickListener(v->detail(item));items.addView(b);}});
         }catch(RuntimeException ex){runOnUiThread(()->{if(!closed){busy=false;lastItems=Collections.emptyList();status.setText("Falha na consulta local; tente novamente.");}});}});
     }

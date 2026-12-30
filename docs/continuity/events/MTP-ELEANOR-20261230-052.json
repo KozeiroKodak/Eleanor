@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "event_id": "MTP-ELEANOR-20261230-052",
+  "timestamp_utc": "2026-12-30T05:25:00Z",
+  "project": "Eleanor",
+  "agent": "OpenCode/Qwen4-35B-A3B (eleanor-principal)",
+  "level": "INFO",
+  "authorization": "Autorização expressa do proprietário (30/12/2026): 'Ok, pode lançar o ota' — libera merge e publicação do candidato OC-01 (6 PRs: #80 parser direto, #82 contrato offline-first, #83 fallback local, #84 paridade z-ai, #85 hub de motores, #86 integridade ACBE) como v0.1.62-alpha. A regra anterior da missão OC-01 (sem merge/publicação) fica levantada PARA ESTE lançamento, autorizado pelo dono.",
+  "objective": "Bump de versão para o lançamento do candidato OC-01 (core 64 / 0.1.62-alpha) e registro da preparação do release.",
+  "diagnosis": "Candidato OC-01 completo: 6 PRs draft (CI verde, MERGEABLE, territórios de arquivos disjuntos — ordem de merge flexível). As regras da missão impediam bump de versão antes do lançamento (PRs criadas sem bump); com a autorização do proprietário, o bump entra no PR #86 (último da fila, convenção chore(release) dentro do PR — padrão estabelecido nos releases v0.1.59/v0.1.60/v0.1.61).",
+  "evidence": [
+    "Varredura final das 6 PRs: #80@4b98cfe, #82@adef598, #83@0c6a18d, #84@68be6da, #85@cf43a2e, #86@c135384 — todas OPEN/draft/MERGEABLE, CI verde",
+    "Territórios disjuntos verificados (nenhum arquivo tocado por duas PRs) — merge em qualquer ordem",
+    "test_foundation OK local após o bump (64/0.1.62-alpha consistente nos 3 arquivos); validate-modules OK",
+    "Autorização do proprietário citada literalmente na authorization deste evento"
+  ],
+  "decision": "Bump core 63→64 / 0.1.61-alpha→0.1.62-alpha em android/app/build.gradle, config/project.json e tests/test_foundation.py (commit isolado chore(release)). Procedimento de lançamento (especificação da missão OC-01 seção 10): merge das 6 PRs (ordem livre) → CI da main (Update + Brain evaluation no SHA do merge — gate source-gate) → dispatch auto-release-request (Eleanor-ota) → conferir request {sha, 0.1.62-alpha} → build assinado → verificação (manifest sha256/size/cert == publication-state; verify-apk.py 4 ABIs; cert cd2d0e5e…) → publicação. Candidato disponibilizado previously como PRs draft + especificação no relatório final da missão.",
+  "alternatives": [
+    "PR dedicado de bump (adiado: convenção estabelecida é bump dentro do PR de release; evita 7º ciclo de PR)",
+    "Bump direto na main (rejeitado: push direto na main após release quebra o gate de monotonicidade do cron OTA — lição registrada)",
+    "Adiar bump para após os merges (rejeitado: bump precisa estar no SHA do merge final para o release request resolver a versão correta)"
+  ],
+  "changes": [
+    "android/app/build.gradle",
+    "config/project.json",
+    "tests/test_foundation.py",
+    "docs/continuity/events/MTP-ELEANOR-20261230-052.json"
+  ],
+  "dependencies": [
+    "Merge das 6 PRs candidato (autorizado)",
+    "CI da main (Update + Brain evaluation) no SHA do merge final",
+    "Pipeline oficial Eleanor-ota (auto-release-request + build signed OTA)"
+  ],
+  "before_sha": "cba49942aaa41c6f9b7adbc96cd4f20ee0cbfd03",
+  "after_sha": "fa13528a197ccc3cdde6a3cf58457c4e107c9c5e",
+  "tests": [
+    "tests/test_foundation.py: OK local com 64/0.1.62-alpha (assertions consistentes nos 3 arquivos)",
+    "validate-modules: Modules OK",
+    "CI android-pr/foundation da nova SHA do PR #86: pendente no momento do evento"
+  ],
+  "ota": {
+    "status": "pending",
+    "version": "0.1.62-alpha",
+    "evidence": [
+      "bump commit fa13528 (core 64 / 0.1.62-alpha)",
+      "candidato: PRs #80/#82/#83/#84/#85/#86 (CI verde, MERGEABLE)"
+    ]
+  },
+  "rollback": "Reverter o commit do bump (fa13528) e os merges das 6 PRs (revert por PR, documentado em cada MTP 045-051); o release anterior (v0.1.61-alpha) permanece como canal de rollback via OTA. Nenhuma mudança de dados/credenciais/servidor além do release em si.",
+  "pending": [
+    "Merge das 6 PRs + CI da main",
+    "Request + build + verificação do release v0.1.62-alpha",
+    "Registros de publicação MTP (0.1.55/0.1.56/0.1.57/0.1.59/0.1.60/0.1.62) — backlog de documentação"
+  ],
+  "checkpoint": "Bump core 64 / 0.1.62-alpha commitado no PR #86 (último da fila de merge); cadeia de lançamento autorizada pelo proprietário em execução.",
+  "validation": {
+    "automated": "not_run",
+    "physical": "not_run"
+  },
+  "visibility": "public_sanitized"
+}
