@@ -175,7 +175,20 @@ final class OnlineEngine {
         JSONArray choices=j.optJSONArray("choices");
         if(choices==null||choices.length()==0)return null;
         JSONObject message=choices.getJSONObject(0).optJSONObject("message");
-        return message==null?null:message.optString("content","");
+        if(message==null)return null;
+        Object content=message.opt("content");
+        if(content instanceof JSONArray){
+            // Variantes OpenAI-compatible podem retornar content como partes
+            // (ex.: modelos de raciocínio via OpenRouter); concatena só texto.
+            StringBuilder text=new StringBuilder();
+            JSONArray parts=(JSONArray)content;
+            for(int i=0;i<parts.length();i++){
+                JSONObject part=parts.optJSONObject(i);
+                if(part!=null)text.append(part.optString("text",""));
+            }
+            return text.toString();
+        }
+        return content==null?null:message.optString("content","");
     }
 
     private static String geminiText(JSONObject j) throws Exception{

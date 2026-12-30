@@ -83,6 +83,12 @@ class DirectGenerationTest(unittest.TestCase):
         self.assertIn('"candidates"', body)
         self.assertIn('"parts"', body)
 
+    def test_openai_content_array_variant(self):
+        body = method("private static String openAiText(")
+        self.assertIn("content instanceof JSONArray", body)
+        self.assertIn('part.optString("text","")', body)
+        self.assertIn("content==null?null", body)
+
     def test_response_bounds_and_cancellation(self):
         call = method("private static JSONObject callDirect(")
         self.assertIn("total>262144", call)
