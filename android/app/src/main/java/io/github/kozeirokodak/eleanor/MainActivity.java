@@ -222,7 +222,7 @@ public final class MainActivity extends Activity {
             if(!on){networkSpeechApproved=false;if(voice!=null)voice.stop();}
         });
         homePage.addView(onlineToggle);
-        TextView onlineHelp=new TextView(this);onlineHelp.setText("ON envia perguntas públicas ao motor online; falhas usam o local. Configure o motor em Plugins. OFF mantém a conversa offline.");onlineHelp.setPadding(dp(16),0,dp(16),dp(8));homePage.addView(onlineHelp);
+        TextView onlineHelp=new TextView(this);onlineHelp.setText("ON envia perguntas públicas ao motor online; falhas usam o local. Configure os motores em Motores de IA. OFF mantém a conversa offline.");onlineHelp.setPadding(dp(16),0,dp(16),dp(8));homePage.addView(onlineHelp);
         homePage.addView(main);home=scroll(homePage);
 
         settings=new LinearLayout(this);settings.setOrientation(LinearLayout.VERTICAL);
@@ -272,6 +272,7 @@ public final class MainActivity extends Activity {
         faceSelect=button(options,"Selecionar rastreamento facial",v->selectVision(false));
         faceDiagnosticSetting=preference(options,"Mostrar pontos faciais","faceDiagnostic",false);
 
+        button(options,"Motores de IA",v->{if(!busy&&!robotOn)startActivity(new Intent(this,EnginesActivity.class));});
         button(options,"Conectores",v->{if(!busy&&!robotOn)startActivity(new Intent(this,ConnectorsActivity.class));});
         button(options,"Plugins",v->{if(!busy&&!robotOn)startActivity(new Intent(this,PluginsActivity.class));});
         button(options,"Aprendizados",v->{if(!busy&&!robotOn){sessionContext.clear();cognition.clear();startActivity(new Intent(this,KnowledgeActivity.class));}});
