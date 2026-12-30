@@ -202,6 +202,11 @@ final class ChatHome extends LinearLayout {
             final int index=i;
             list.addView(choice(labels[i],!on&&labels[i].equals(host.local()),()->{d.dismiss();if(!busy)host.selectLocal(index);}));
         }
+        // OC-01 seção 6 (subset seguro, aditivo): o hub de motores no chat também
+        // expõe o gerenciador universal (chaves pessoais) — lança a Activity existente;
+        // não move efeitos nem storage nem UiSpec.IDS (diálogo não é tela controlada).
+        section(list,"PROVEDORES UNIVERSAIS");
+        list.addView(action("Gerenciador universal — contas, modelos e chaves pessoais",()->{if(!busy){d.dismiss();a.startActivity(new Intent(a,ProvidersManagerActivity.class));}}));
         d.show();
     }
     private void section(LinearLayout list,String s){TextView t=label(s,13,dim);pad(t,8,14);list.addView(t);}
