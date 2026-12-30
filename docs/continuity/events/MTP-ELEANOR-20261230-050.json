@@ -1,0 +1,60 @@
+{
+  "schema_version": 1,
+  "event_id": "MTP-ELEANOR-20261230-050",
+  "timestamp_utc": "2026-12-30T04:53:00Z",
+  "project": "Eleanor",
+  "agent": "OpenCode/Qwen4-35B-A3B (eleanor-principal)",
+  "level": "INFO",
+  "authorization": "Missão OC-01 Revisão 6 do proprietário (30/12/2026): 'FINALIZAÇÃO INTEGRAL DA ELEONOR' — seção 6 (Reorganização da interface: 'Separar claramente: ... Motores de IA: motores locais/remotos, gerenciador universal, contas, modelos, chaves, seleção e diagnósticos ... Preservar configurações anteriores, navegação e credenciais'); regra expressa: não executar merge, publicação em produção ou operações irreversíveis.",
+  "objective": "Subset seguro da reorganização da interface (caminho 3 do inventário de UI): o hub de motores visível no chat passa a expor o gerenciador universal de provedores (chaves pessoais), convergindo as três taxonomias de motor num só painel — de forma aditiva, sem mover efeitos, storage ou navegação existente.",
+  "diagnosis": "Inventário de arquitetura (Fase 2 OC-01, domínio UI) confirmou com evidência: seleção de motor duplicada em 3+ lugares com listas diferentes — o usuário precisa entender 3 taxonomias ('motor': gateway online / universais com chave pessoal / GGUF local). O painel 'Escolher motor' do chat (ChatHome.motors()) — o hub visível no chat — exibia apenas 'NA NUVEM' (gateway) e 'NO APARELHO' (GGUF local), omitindo os provedores universais (gerenciador universal, contas, modelos, chaves — área 'Motores de IA' da missão). Restrições duras verificadas: UiSpec.IDS + validate-modules.py travam controles das telas (o diálogo motors() não é tela controlada — fora do registry); chaves de preferências devem permanecer fonte única; ProvidersManagerActivity já existe e é lançável (manifesto).",
+  "evidence": [
+    "ChatHome.motors() verificado no código (:184-206): seções 'NA NUVEM' (OnlineMode.PROVIDERS) e 'NO APARELHO' (host.localOptions()) — sem entrada universal",
+    "Padrão de lançamento de Activities no app: MainActivity:275-277 (startActivity(new Intent(this,XActivity.class)) com guarda) — ProvidersManagerActivity já declarada no manifesto",
+    "Verificação de impacto: nenhum teste trava o conteúdo do painel motors() (test_chat_menta/test_chat_text_selection travam outras superfícies do ChatHome)",
+    "tests/test_chat_motors_universal.py: 3/3 OK local (entrada presente; seções existentes preservadas; dismiss+guard antes do lançamento)",
+    "suíte local completa: baseline de 5 falhas ambientais SEM JDK imutável (sem regressão)"
+  ],
+  "decision": "Entrada aditiva (subset seguro — caminho 3 do inventário): nova seção 'PROVEDORES UNIVERSAIS' no painel motors(), com entrada 'Gerenciador universal — contas, modelos e chaves pessoais' que lança a ProvidersManagerActivity existente (startActivity com guarda de busy, padrão do app; diálogo fecha antes). Aditivo: não move efeitos nem storage, não toca o registry UiSpec.IDS (diálogo não é tela controlada), preserva seções/controles existentes (âncoras no teste novo). Novo tests/test_chat_motors_universal.py (3 regressões estruturais). Sem bump de versão: regra da missão — sem merge/publicação.",
+  "alternatives": [
+    "Hub EnginesActivity dedicado (caminho 2 do inventário) neste ciclo (adiado: escopo maior — novo passo da fila de UI, registrado)",
+    "Mover o seletor de motor gateway do PluginsActivity para a área de motores (rejeitado neste ciclo: mover controles altera navegação existente — missão exige preservar; approach aditivo primeiro, movimentação só com decisão do proprietário)",
+    "Refinar ui.groups via conteúdo OTA assinado (r29 já alinhado à taxonomia da missão — INTELIGÊNCIA/INTERAÇÃO/SISTEMA; refinamento seria cosmético, baixo valor neste ciclo)"
+  ],
+  "changes": [
+    "android/app/src/main/java/io/github/kozeirokodak/eleanor/ChatHome.java",
+    "tests/test_chat_motors_universal.py (novo)",
+    "docs/continuity/events/MTP-ELEANOR-20261230-050.json"
+  ],
+  "dependencies": [
+    "CI android-pr da nova SHA (compila o Java) e foundation (testes python)",
+    "autorização futura do proprietário para merge/OTA (regra da missão: não publicar)"
+  ],
+  "before_sha": "cba49942aaa41c6f9b7adbc96cd4f20ee0cbfd03",
+  "after_sha": "d8e4f6b6d81017e1d3696429e9963274f659b22b",
+  "tests": [
+    "tests/test_chat_motors_universal.py: 3/3 OK local (entrada universal; seções preservadas; dismiss+guard)",
+    "suíte local python: baseline de 5 falhas ambientais SEM JDK imutável (sem regressão)",
+    "validação física (dispositivo real): pendente — sem dispositivo no ambiente; mudança é UI aditiva (entrada de diálogo), navegação/configurações/credenciais preservados"
+  ],
+  "ota": {
+    "status": "not_applicable",
+    "version": null,
+    "evidence": [
+      "regra da missão OC-01: não executar merge/publicação — candidato diferido a autorização futura"
+    ]
+  },
+  "rollback": "Reverter o commit d8e4f6b (branch kaizen/motors-universal-entry, não mergeada): painel de motores volta às duas seções existentes. Mudança aditiva de UI, zero impacto publicado; nenhuma mudança de dados, credenciais ou servidor.",
+  "pending": [
+    "CI android-pr/foundation da nova SHA",
+    "autorização futura do proprietário para merge/OTA (regra da missão)",
+    "validação física da entrada no dispositivo (UI aditiva)",
+    "Fila Fase 2: hub EnginesActivity (caminho 2 — próximo passo UI); integridade runtime ACBE; voz canônica (caminho 4 — registrado/adiado)"
+  ],
+  "checkpoint": "Subset seguro da seção 6 implementado (hub de motores do chat converge as 3 taxonomias com entrada universal aditiva), testado (3 estruturais) e documentado; branch kaizen/motors-universal-entry (base main cba4994) aguardando PR draft + CI; nenhum merge/publicação executado (regra da missão).",
+  "validation": {
+    "automated": "not_run",
+    "physical": "not_run"
+  },
+  "visibility": "public_sanitized"
+}
