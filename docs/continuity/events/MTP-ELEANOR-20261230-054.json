@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "event_id": "MTP-ELEANOR-20261230-054",
+  "timestamp_utc": "2026-12-30T14:53:52Z",
+  "project": "Eleanor",
+  "agent": "OpenCode/Qwen4-35B-A3B (eleanor-principal)",
+  "level": "INFO",
+  "authorization": "Missão OC-01 Revisão 7 do proprietário (30/12/2026): 'FINALIZAÇÃO INTEGRAL DA ELEONOR' — Rev 7 seção 6 (Reorganização completa da interface: 'Não basta adicionar atalhos. Reestruturar telas, responsabilidades e navegação'). Publicação autorizada exclusivamente no canal alpha após gates. Operação reversível sem confirmações intermediárias.",
+  "objective": "Segundo incremento consolidado da reorganização da interface (seção 6): concentração dos motores locais (Gemma/Qwen) no hub — extrair a seleção/importação de modelos de MainActivity para LocalEnginesActivity, ligada à arquitetura multimotor unificada (seção 3), sem duplicação e sem alterar o fluxo de geração.",
+  "diagnosis": "A gestão dos modelos no aparelho estava dispersa em MainActivity: diálogo 'Selecionar modelo de inteligência' (com neutro 'Perfil global'), 4 botões de importação (Gemma Q4_K_M/Q8_0/Qwen/Catálogo), fluxo GGUF em onActivityResult (PICK4/PICK8/PICK_QWEN/PICK_MODEL + pendingModelId/Sha) e o seletor rápido da home (selectLocal) que dependia de pickCatalogModel. O hub (incremento 1, EnginesActivity) tinha apenas ponteiro de texto para Configurações. A missão exige reestruturar telas/responsabilidades sem duplicação.",
+  "decision": "NOVO LocalEnginesActivity ('Motores locais (Gemma/Qwen)'): seleção manual/automática e importação GGUF concentradas aqui, persistindo nas MESMAS preferências ('quant'/'autoBrain') consumidas por MainActivity (sem migração de dados); importação mantém a validação integral (guarda de SHA do catálogo + Models.installMatching + NativeEngine.release + guarda 'catálogo mudou'); resumo do catálogo (não importado/standby/resistente) e perfil do dispositivo (DeviceStats + RAM). EnginesActivity: botão 'GERENCIAR MOTORES LOCAIS' + resumo de status local (localSummary). MainActivity: botões de importação removidos (sem duplicação), onResume recarrega a seleção externa (bindModelCatalog + refresh, guardado por !busy), selectLocal de modelo não importado abre o hub, 'Perfil global' preservado como botão próprio; códigos PICK4/PICK8/PICK_QWEN/PICK_MODEL e estado pendingModelId/Sha removidos. Fluxo de geração INTACTO (CognitiveOrchestrator.generate/SessionPolicy.choose inalterados). NOVO test_local_engines_hub (9 regressões estruturais); test_settings_ui atualizado (controles de importação agora verificados em LocalEnginesActivity, ausentes de MainActivity). Bump core 66 / 0.1.64-alpha.",
+  "alternatives": [
+    "Manter os botões de importação em Configurações E adicionar gestão no hub (rejeitado: duplicação de controles — a missão exige reestruturar responsabilidades, não acumular atalhos; PIM gate evita PRs sobrepostos)",
+    "Mover a gestão inline no EnginesActivity (rejeitado: misturaria diagnóstico remoto com gestão de modelos no aparelho em uma tela só; activity dedicada preserva a separação de responsabilidades e o hub permanece o ponto de entrada)",
+    "Extrair também a seleção de voz/audição (Vosk/Whisper) neste incremento (adiado: voz tem ciclo de vida próprio ligado ao robô e ao speechChoice; será consolidada em incremento próprio para não arriscar o fluxo de fala)",
+    "Duplicar as preferências de seleção em chaves novas para o hub (rejeitado: exigiria migração e sincronização; reutilizar 'quant'/'autoBrain' mantém MainActivity e fallback automático coerentes sem migração de dados)"
+  ],
+  "evidence": [
+    "Suíte python local: 152 testes — exatamente as 5 falhas ambientais SEM JDK da baseline (chat_menta, github_link_protocol, direct_oauth_protocol, auth0_migration host_jvm, online_mode); nenhuma regressão",
+    "tests/test_local_engines_hub.py: 9/9 OK (registro no manifesto; controles concentrados sem duplicação; validação de importação preservada; prefs compartilhadas; onResume recarrega; delegação; perfil global preservado; hub liga ao manager; fluxo de geração intacto)",
+    "tests/test_settings_ui.py atualizado e OK (labels de importação agora em LocalEnginesActivity e ausentes de MainActivity)",
+    "grep: MainActivity sem import4/import8/importQwen/importCatalog/pendingModelId/pendingModelSha/PICK4/PICK8/PICK_QWEN/PICK_MODEL/pickCatalogModel (limpo)",
+    "Corrupção de edição verificada: nenhum CJK/CR introduzido nos arquivos tocados (linha com CJK em MainActivity é pré-existente e legítima: labels de idioma 日本語/한국어/中文)"
+  ],
+  "changes": [
+    "android/app/src/main/java/io/github/kozeirokodak/eleanor/LocalEnginesActivity.java (novo)",
+    "android/app/src/main/java/io/github/kozeirokodak/eleanor/MainActivity.java",
+    "android/app/src/main/java/io/github/kozeirokodak/eleanor/EnginesActivity.java",
+    "android/app/src/main/AndroidManifest.xml",
+    "tests/test_local_engines_hub.py (novo)",
+    "tests/test_settings_ui.py",
+    "android/app/build.gradle (bump core 66 / 0.1.64-alpha)",
+    "config/project.json (bump)",
+    "tests/test_foundation.py (bump)",
+    "docs/continuity/events/MTP-ELEANOR-20261230-054.json"
+  ],
+  "dependencies": [
+    "Incremento 1 (PR #87, merge 68471d2): hub EnginesActivity + bump 65/0.1.63-alpha publicados como v0.1.63-alpha",
+    "CI android-pr (compila Java + JUnit) e foundation (testes python) da nova SHA",
+    "autorização de publicação alpha após gates (concedida pela missão Rev 7)"
+  ],
+  "before_sha": "68471d2a4da4f1ab122acec959df2db3adc66cca",
+  "after_sha": "4d6fb8d6091d67b150ed2760ae38e692666a104b",
+  "tests": [
+    "tests/test_local_engines_hub.py: 9/9 OK local (estrutural — não comprova funcionamento em dispositivo)",
+    "tests/test_settings_ui.py + tests/test_foundation.py: OK local",
+    "suíte python: baseline de 5 falhas ambientais SEM JDK imutável (harnesses javac); 147 demais OK",
+    "CI android-pr/foundation: pendente no momento do evento (compilação Java só verificável em CI — sem JDK local)",
+    "validação física (dispositivo): pendente — sem dispositivo no executor; alpha para teste pelo proprietário"
+  ],
+  "ota": {
+    "status": "pending",
+    "version": "0.1.64-alpha",
+    "evidence": [
+      "bump de versão (core 66 / 0.1.64-alpha) no commit do incremento; publicação alpha após gates verdes"
+    ]
+  },
+  "rollback": "Reverter o commit do incremento (branch feat/local-engines-hub); release anterior v0.1.63-alpha (68471d2) permanece como canal de rollback via OTA. Nenhuma mudança de dados/credenciais/servidor; preferências 'quant'/'autoBrain' inalteradas (mesmas chaves — sem migração).",
+  "pending": [
+    "CI android-pr/foundation da nova SHA + merge + publicação alpha v0.1.64-alpha após gates",
+    "Consolidação da seleção de voz/audição (Vosk/Whisper) em área própria",
+    "Reorganização das áreas Memória e aprendizado (ACBE/personalidade/histórico/contexto) e Sistema (settings globais/segurança/diagnósticos/recuperação/OTA)",
+    "Consolidação do ChatHome.motors (evitar duplicação com o hub) + conteúdo declarativo (ui.groups títulos/descrições)",
+    "Seção 7: modularização efetiva (reduzir APK), não classificação",
+    "Validação física no dispositivo pelo proprietário (alpha)"
+  ],
+  "checkpoint": "Incremento de concentração dos motores locais implementado (LocalEnginesActivity + hub +MainActivity delegado), testado (estrutural) e documentado; branch feat/local-engines-hub aguardando CI; nenhum merge/publicação antes dos gates (regra da missão).",
+  "validation": {
+    "automated": "not_run",
+    "physical": "not_run"
+  },
+  "visibility": "public_sanitized"
+}
