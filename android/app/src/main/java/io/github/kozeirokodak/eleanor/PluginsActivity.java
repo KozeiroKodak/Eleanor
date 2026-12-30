@@ -17,16 +17,8 @@ public final class PluginsActivity extends Activity {
         page.removeAllViews();label(spec.label("plugins_title","Plugins"),24);button(spec.label("plugins_back","Voltar às configurações"),this::finish);
         // Consent and cost warning stay native and cannot be hidden or changed by content.
         label("Pesquisa online é opcional. Consultas públicas serão enviadas aos provedores habilitados. Não compartilhe dados pessoais, credenciais ou conteúdo privado. O Gemini pode gerar custos.",14);
-        label(spec.label("plugins_intro","Configure somente os provedores que deseja utilizar."),14);
-        button("GERENCIADOR UNIVERSAL DE PROVEDORES",()->startActivity(new Intent(this,ProvidersManagerActivity.class)));
-        button("IMPORTAR APIS .CSV (LEGADO)",()->startActivity(new Intent(this,ApiImportActivity.class)));
-        toggle("Eleonor online",OnlineMode.KEY,false);
-        label("OFF: motores locais, sem geração, pesquisa ou audição online. ON: envia apenas perguntas públicas isoladas ao motor escolhido; sem histórico, memória, áudio ou imagens. Se falhar, usa o motor local. Chaves ficam no servidor.",14);
-        button("Motor online: "+OnlineEngine.provider(prefs),()->{
-            String[] labels={"Automático (OpenRouter → Gemini → Groq)","OpenRouter","Gemini","Groq","Perplexity — API pública (pode gerar custos)","GPT-OSS automático (20B → 120B grátis)","GPT-OSS 20B grátis","GPT-OSS 120B grátis","NVIDIA NIM (sua chave)"};
-            new AlertDialog.Builder(this).setTitle("Motor online").setSingleChoiceItems(labels,java.util.Arrays.asList(OnlineMode.PROVIDERS).indexOf(OnlineEngine.provider(prefs)),(d,i)->{prefs.edit().putString(OnlineMode.PROVIDER,OnlineMode.PROVIDERS[i]).apply();d.dismiss();render();}).setNegativeButton("Cancelar",null).show();
-        });
-        label("A sessão Auth0/Supabase abaixo autentica os motores online e os conectores privados via servidor: Auth0 Universal Login é a única autenticação dos conectores. OpenRouter/Groq exigem habilitação e chave no servidor; Perplexity exige seleção explícita e habilitação de custos no servidor. Configurado não significa disponível.",14);
+        label(spec.label("plugins_intro","Configure somente os provedores de pesquisa que deseja utilizar."),14);
+        label("Esta tela concentra plugins e pesquisa. Motores, provedores universais e a sessão do gateway (Auth0) ficam em Motores de IA; conectores diretos (GitHub/Supabase) em Integrações.",14);
         toggle("Permitir pesquisa na internet","online",false);
         toggle("Pesquisar automaticamente quando a resposta local for insuficiente ou exigir informação atual","auto",false);
         toggle("Somente Wi-Fi","wifi",false);
@@ -40,39 +32,19 @@ public final class PluginsActivity extends Activity {
                 label(spec.label("gemini_help","Chave no Supabase. Seleção automática de modelos; Google Search conforme plano."),14);
                 if(spec.weatherTool){toggle("Permitir ferramenta de clima do Gemini (Open-Meteo; envia apenas a cidade pública)","gemini.weather_tool",true);label("Não precisa ativar o plugin Open-Meteo separado. O Gemini interpreta dados da previsão quando disponível; a fonte original permanece visível.",14);}
                 if(spec.generalEnabled){toggle("Priorizar Gemini para perguntas gerais (envia a pergunta pública ao Gemini)","gemini.first",false);label("Sem prioridade, a geração auxilia quando o modelo local não consegue responder. Use Gemini: seguido de uma pergunta geral para testar diretamente.",14);}
-                label(SupabaseSession.status(prefs),14);
+                label(SupabaseSession.present(prefs)?"Sessão do gateway ativa. Diagnostics de pesquisa Gemini abaixo.":"Gemini Search requer sessão do gateway — autentique-se em Motores de IA.",14);
                 if(!authStatus.isEmpty())label(authStatus,14);
-                if(!authBusy){if(!SupabaseSession.auth0Session(prefs))button("Entrar com Auth0",this::login);
-                    if(SupabaseSession.present(prefs)){
-                        for(IntegrationSpec.Diagnostic action:spec.diagnostics)button(action.label,()->diagnostic(action.id));
-                        button("Sair do Auth0 neste aparelho",this::logout);
-                    }}
-                else label("Verificando...",14);
+                if(SupabaseSession.present(prefs)&&!authBusy){
+                    for(IntegrationSpec.Diagnostic action:spec.diagnostics)button(action.label,()->diagnostic(action.id));
+                }
             }
             toggle("Habilitar "+name,"enabled."+id,false);
         }
-        button("DIAGNÓSTICO DOS MOTORES ONLINE",this::onlineDiagnostics);
         label(spec.label("diagnostic_help","Testes Gemini independentes: geração de texto não exige outros plugins. Pesquisa Google exige acesso ao recurso."),14); UiTheme.applyTree(page,UiSpec.load(this).theme);
     }
     private void editText(String title,String name,String fallback,boolean model){
         EditText x=new EditText(this);x.setSingleLine(true);x.setText(prefs.getString(name,fallback));
         new AlertDialog.Builder(this).setTitle(title).setView(x).setNegativeButton("Cancelar",null).setPositiveButton("Salvar",(d,w)->{String v=x.getText().toString().trim();if(v.length()>100||(model&&!v.matches("gemini-[A-Za-z0-9.-]{1,60}"))){Toast.makeText(this,"Valor inválido",Toast.LENGTH_SHORT).show();return;}prefs.edit().putString(name,v).apply();render();}).show();
-    }
-    private void login(){
-        if(authBusy||closed)return;
-        if(!OnlineEngine.enabled(prefs)){authStatus="Ative Eleonor online para conectar.";render();return;}
-        if(!OnlineResearch.network(this,prefs)){authStatus=OnlineResearch.networkDenied(prefs);render();return;}
-        authBusy=true;authStatus="";render();
-        SupabaseSession.login(this,prefs,
-            ()->runOnUiThread(()->{if(closed)return;authBusy=false;authStatus="Login Auth0 e acesso ao gateway confirmados.";render();}),
-            msg->runOnUiThread(()->{if(closed)return;authBusy=false;authStatus=msg;render();}));
-    }
-    private void logout(){
-        if(authBusy||closed)return;
-        authBusy=true;authStatus="";render();
-        SupabaseSession.logout(this,prefs,
-            ()->runOnUiThread(()->{if(closed)return;authBusy=false;authStatus="Sessão removida deste aparelho.";render();}),
-            msg->runOnUiThread(()->{if(closed)return;authBusy=false;authStatus=msg;render();}));
     }
     private void diagnostic(String id){
         if(!OnlineResearch.allowed(prefs)||!OnlineResearch.enabled(prefs,"gemini")){
@@ -86,7 +58,6 @@ public final class PluginsActivity extends Activity {
             return DiagnosticResult.format(j)+"\nTempo no aparelho: "+(android.os.SystemClock.elapsedRealtime()-start)+" ms"+(timing.isEmpty()?"":"\n"+timing);
         });
     }
-    private void onlineDiagnostics(){runAuth(()->{org.json.JSONObject j=SupabaseSession.call(prefs,new org.json.JSONObject().put("mode","online_status"),()->closed||!OnlineEngine.enabled(prefs));return j.optString("summary",j.toString());});}
     private interface AuthAction{String run()throws Exception;}
     private void runAuth(AuthAction action){
         if(authBusy||closed)return;

@@ -14,6 +14,7 @@ class Auth0MigrationTests(unittest.TestCase):
     def test_dual_auth_no_embedded_admin_secrets(self):
         session = (JAVA_DIR / "SupabaseSession.java").read_text(encoding="utf8")
         plugins = (JAVA_DIR / "PluginsActivity.java").read_text(encoding="utf8")
+        engines = (JAVA_DIR / "EnginesActivity.java").read_text(encoding="utf8")
         gateway = (ROOT / "supabase/functions/gemini-chat/index.ts").read_text(encoding="utf8")
         # Nenhum segredo administrativo embutido no cliente
         for secret in ("service_role", "SUPABASE_SECRET", "ghp_", "AUTH0_CLIENT_SECRET"):
@@ -21,11 +22,12 @@ class Auth0MigrationTests(unittest.TestCase):
         # Caminho Auth0 presente (Universal Login + PKCE)
         self.assertIn("WebAuthProvider.login", session)
         self.assertIn("Auth0.getInstance", session)
-        self.assertIn("Entrar com Auth0", plugins)
+        self.assertIn("Entrar com Auth0", engines)
         # O APK não oferece mais login manual nem usa tokens legados.
         self.assertNotIn("grant_type=password", session)
         self.assertNotIn("AuthSessionPolicy", session)
         self.assertNotIn("PluginSecrets.load", session)
+        self.assertNotIn("TYPE_TEXT_VARIATION_PASSWORD", engines)
         self.assertNotIn("TYPE_TEXT_VARIATION_PASSWORD", plugins)
         connectors = (JAVA_DIR / "ConnectorsActivity.java").read_text(encoding="utf8")
         self.assertNotIn("testPublic(", connectors)
