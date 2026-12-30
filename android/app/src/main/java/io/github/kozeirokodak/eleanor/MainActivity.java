@@ -16,8 +16,8 @@ import java.util.concurrent.*;
 public final class MainActivity extends Activity {
     private static final ExecutorService WORK=Executors.newSingleThreadExecutor();
     private static final ExecutorService OTA_CHECK=Executors.newSingleThreadExecutor();
-    private static final int PICK4=41, PICK8=42, PICK_VOICE=43, PICK_TINY=44,PICK_BASE=45,PICK_SMALL=46,PICK_QWEN=47,PICK_MODEL=48,PICK_SPEECH=49;
-    private String pendingModelId="",pendingModelSha="",pendingSpeechId="",pendingSpeechSha="";
+    private static final int PICK_VOICE=43, PICK_TINY=44,PICK_BASE=45,PICK_SMALL=46,PICK_SPEECH=49;
+    private String pendingSpeechId="",pendingSpeechSha="";
     private ScrollView home;
     private ChatHome chat;
     private void openChat(){
@@ -54,7 +54,7 @@ public final class MainActivity extends Activity {
             public void selectLocal(int index){
                 Models.Quant[] all=config().modelCatalog.models();
                 if(busy||index<0||index>all.length)return;
-                if(index>0&&!Models.file(dir,all[index-1]).isFile()){pickCatalogModel();return;}
+                if(index>0&&!Models.file(dir,all[index-1]).isFile()){startActivity(new Intent(MainActivity.this,LocalEnginesActivity.class));return;}
                 if(index>0){selected=all[index-1];save();}
                 autoBrain=index==0;lastBrainReason=autoBrain?"Seleção automática":"Seleção manual";
                 getPreferences(0).edit().putBoolean("autoBrain",autoBrain).apply();
@@ -140,7 +140,7 @@ public final class MainActivity extends Activity {
     private static final int PERM_CAMERA=61,PERM_MIC=62;
     private TextView status, result;
     private EditText prompt;
-    private Button import4,import8,importQwen,importCatalog,choose,run,stop,ota,revertModules,restoreModules;
+    private Button choose,run,stop,ota,revertModules,restoreModules;
     private volatile boolean busy, destroyed, cancelRequested, inference, researchActive;
     private AlertDialog searchSuggestionsDialog;
     private final Handler handler=new Handler(Looper.getMainLooper());
@@ -199,7 +199,7 @@ public final class MainActivity extends Activity {
         try{express=new OtaExpressStateStore(this);express.bootstrapLegacy(this,modules==null?0:modules.config().revision);}
         catch(Exception e){persistenceNotice=(persistenceNotice.isEmpty()?"":persistenceNotice+" ")+"Canais Express permanecem desativados por segurança.";android.util.Log.w("EleanorOTA","Ledger Express indisponível",e);}
         bindModelCatalog();autoBrain=getPreferences(0).getBoolean("autoBrain",true);
-        if(state!=null){pendingModelId=state.getString("pendingModelId","");pendingModelSha=state.getString("pendingModelSha","");pendingSpeechId=state.getString("pendingSpeechId","");pendingSpeechSha=state.getString("pendingSpeechSha","");}
+        if(state!=null){pendingSpeechId=state.getString("pendingSpeechId","");pendingSpeechSha=state.getString("pendingSpeechSha","");}
         LinearLayout main=page();
         heading(main,"Eleanor | Laboratório local",23);
         power=button(main,"Ligar Eleonor",v->enableRobot());
@@ -229,24 +229,8 @@ public final class MainActivity extends Activity {
         LinearLayout options=page();options.setPadding(dp(16),0,dp(16),dp(16));
 
         heading(options,"Inteligência",19);
-        choose=button(options,"Selecionar modelo de inteligência",v->{
-            if(busy)return;
-            Models.Quant[] choices=config().modelCatalog.models();String[] labels=new String[choices.length+1];
-            labels[0]="Automático — Eleonor escolhe";
-            for(int i=0;i<choices.length;i++)labels[i+1]=choices[i].label+(Models.file(dir,choices[i]).isFile()?" — importado":" — não importado");
-            new AlertDialog.Builder(this).setTitle("Modelo de inteligência").setSingleChoiceItems(labels,autoBrain?0:ModelCatalog.index(choices,selected)+1,(d,w)->{
-                if(!busy){
-                    if(w==0){autoBrain=true;lastBrainReason="Seleção automática";}
-                    else{Models.Quant current=config().modelCatalog.findModel(choices[w-1].id);
-                        if(current!=null&&current.sha.equals(choices[w-1].sha)){autoBrain=false;selected=current;save();lastBrainReason="Seleção manual";}}
-                    getPreferences(0).edit().putBoolean("autoBrain",autoBrain).apply();refresh();
-                }d.dismiss();
-            }).setNeutralButton("Perfil global",(d,w)->selectSessionProfile()).setNegativeButton("Cancelar",null).show();
-        });
-        import4=button(options,"Importar Gemma Q4_K_M",v->pick(PICK4));
-        import8=button(options,"Importar Gemma Q8_0",v->pick(PICK8));
-        importQwen=button(options,"Importar Qwen2.5-Coder 1.5B Q4_K_M",v->pick(PICK_QWEN));
-        importCatalog=button(options,"Importar modelo do catálogo",v->pickCatalogModel());
+        choose=button(options,"Motores locais (Gemma/Qwen)",v->{if(!busy&&!robotOn)startActivity(new Intent(this,LocalEnginesActivity.class));});
+        button(options,"Perfil global de recursos",v->{if(!busy)selectSessionProfile();});
 
         heading(options,"Voz e audição",19);
         speechSelect=button(options,"Selecionar motor de audição",v->selectSpeech());
@@ -297,6 +281,7 @@ public final class MainActivity extends Activity {
         if(!persistenceNotice.isEmpty())maintenance(persistenceNotice);
         if(state!=null&&state.getBoolean("settingsOpen",false))showSettings();else showHome();
     }
+    @Override protected void onResume(){super.onResume();if(!busy){bindModelCatalog();autoBrain=getPreferences(0).getBoolean("autoBrain",true);lastBrainReason=autoBrain?"Seleção automática":"Seleção manual";refresh();}}
     private void bindModelCatalog(){selected=config().modelCatalog.modelOrDefault(getPreferences(0).getString("quant","Q4_K_M"));speechChoice=config().modelCatalog.speechOrDefault(getPreferences(0).getString("speechChoice","VOSK"));}
     private void applyUi(){
         bindModelCatalog();
@@ -346,7 +331,7 @@ public final class MainActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("Canal de atualização").setSingleChoiceItems(labels,Math.max(0,selected),(d,w)->{try{express.select(this,ids[w]);lastOtaNotice=0;pendingApk=null;otaMessage="Canal selecionado: "+otaChannelLabel();renderOta();maintenance("Canal selecionado: "+otaChannelLabel()+". Dados e credenciais preservados.");refresh();}catch(Exception e){maintenance("Canal não alterado: "+e.getMessage());}d.dismiss();}).setNegativeButton("Cancelar",null).show();
     }
     @Override protected void onSaveInstanceState(Bundle state){
-        super.onSaveInstanceState(state);state.putBoolean("settingsOpen",settingsOpen&&!robotOn);state.putString("pendingModelId",pendingModelId);state.putString("pendingModelSha",pendingModelSha);state.putString("pendingSpeechId",pendingSpeechId);state.putString("pendingSpeechSha",pendingSpeechSha);
+        super.onSaveInstanceState(state);state.putBoolean("settingsOpen",settingsOpen&&!robotOn);state.putString("pendingSpeechId",pendingSpeechId);state.putString("pendingSpeechSha",pendingSpeechSha);
         state.putString("chatDraft",boundedState(chat.input.getText(),4096));
         state.putString("promptText",boundedState(prompt==null?null:prompt.getText(),4096));state.putString("resultText",boundedState(result==null?null:result.getText(),8192));
     }
@@ -448,7 +433,7 @@ public final class MainActivity extends Activity {
             File file=Models.file(dir,q);engines.append("\n").append(q.label).append(": ").append(!file.isFile()?"não importado":NativeEngine.isResident(file.getAbsolutePath())?"residente":"standby (arquivo)");
         }
         status.setText("Versão "+installedVersion()+"\n"+(modules==null?"Conteúdo padrão":modules.label())+"\nCanal OTA: "+otaChannelLabel()+"\n"+selected.label+" | "+(ready?"Importado":"Importe o GGUF correspondente")+"\n"+ram()+"\nABI: "+String.join(", ",Build.SUPPORTED_ABIS)+"\n"+profile().label()+"\n"+lastBrainReason+" | Perfil "+sessionMode()+" | "+(NativeEngine.resident().isEmpty()?"Standby":"Residentes: "+NativeEngine.residentCount()+" · "+new File(NativeEngine.resident()).getName())+engines);
-        import4.setEnabled(!busy); import8.setEnabled(!busy); importQwen.setEnabled(!busy); importCatalog.setEnabled(!busy); choose.setEnabled(!busy); run.setEnabled(!busy);
+        choose.setEnabled(!busy); run.setEnabled(!busy);
         stop.setText(otaDownloading?"Pausar download OTA":"Cancelar inferência");stop.setEnabled(inference||(otaDownloading&&!otaPause));stop.setVisibility(inference||otaDownloading?View.VISIBLE:View.GONE);
         if(chat!=null)chat.state(busy,stop.isEnabled(),otaDownloading);
         ota.setEnabled(!busy);power.setEnabled(!busy);voiceImport.setEnabled(!busy);whisperImport.setEnabled(!busy);
@@ -461,21 +446,13 @@ public final class MainActivity extends Activity {
         audioFiltersSetting.setEnabled(!busy&&config().audioFilters);bargeSetting.setEnabled(!busy&&config().audioFilters);
         refreshRobotSpeech();performance(false);
         homeSummary.setText("Versão "+installedVersion()+" | "+selected.label+(ready?"":" — não importado"));
-        choose.setText("Modelo de inteligência — "+(autoBrain?"automático":"manual")+"\n"+selected.label);
+        choose.setText("Motores locais (Gemma/Qwen) — "+(autoBrain?"automático":"manual")+"\n"+selected.label);
         speechSelect.setText("Motor de audição\n"+speechLabel(speechChoice,false));
         cameraSelect.setText("Câmera\n"+CAMERA_LABELS[cameraChoice()]);
         faceSelect.setText("Rastreamento facial\n"+FaceTracker.LABELS[faceChoice()]);
         StringBuilder imported=new StringBuilder("Whisper: ");for(SpeechModels.Choice c:config().modelCatalog.speech())if(c.whisper())imported.append(c.name()).append(SpeechModels.ready(getFilesDir(),c)?" ✓ ":" — ");whisperImport.setText("Importar Whisper\n"+imported);
         voiceImport.setText(VoiceModel.ready(getFilesDir())?"Voz offline importada — substituir ZIP":"Importar voz offline (Vosk PT ZIP)");
         if(foreground&&!busy&&!robotOn)handler.post(this::drainOta);
-    }
-    private void pickCatalogModel(){
-        if(busy||robotOn)return;
-        Models.Quant[] list=config().modelCatalog.models();String[] names=new String[list.length];for(int i=0;i<list.length;i++)names[i]=list[i].label;
-        new AlertDialog.Builder(this).setTitle("Importar GGUF verificado").setItems(names,(dialog,which)->{
-            Models.Quant q=config().modelCatalog.findModel(list[which].id);if(q==null||!q.sha.equals(list[which].sha)||busy||robotOn)return;
-            pendingModelId=q.id;pendingModelSha=q.sha;pick(PICK_MODEL);
-        }).setNegativeButton("Cancelar",null).show();
     }
     private void pickCatalogSpeech(){
         if(busy||robotOn)return;
@@ -512,21 +489,6 @@ public final class MainActivity extends Activity {
                 WORK.execute(()->{String msg;try(InputStream in=getContentResolver().openInputStream(uri)){if(in==null)throw new IOException("Arquivo indisponível");VoiceModel.install(in,getFilesDir());msg="Modelo de voz importado.";}catch(Exception e){msg="Voz: "+e.getMessage();}final String s=msg;runOnUiThread(()->{if(!destroyed){busy=false;maintenance(s);refresh();}});});
             }return;
         }
-        if(code!=RESULT_OK||data==null||data.getData()==null||busy||(request!=PICK4&&request!=PICK8&&request!=PICK_QWEN&&request!=PICK_MODEL))return;
-        final Uri uri=data.getData(); final Models.Quant q=request==PICK_MODEL?config().modelCatalog.findModel(pendingModelId):request==PICK4?Models.Quant.Q4_K_M:request==PICK8?Models.Quant.Q8_0:Models.Quant.QWEN_CODER_Q4_K_M;
-        if(q==null||(request==PICK_MODEL&&!q.sha.equals(pendingModelSha))){maintenance("Catálogo mudou; escolha o modelo novamente.");return;}
-        pendingModelId="";pendingModelSha="";
-        final Models.Quant[] allowedModels=config().modelCatalog.models();
-        busy=true; refresh(); stop.setEnabled(false); maintenance("Verificando e importando GGUF...");
-        WORK.execute(()->{
-            String message; Models.Quant imported=null;
-            try(InputStream in=getContentResolver().openInputStream(uri)){
-                if(in==null)throw new IOException("Arquivo indisponível");
-                NativeEngine.release(); imported=Models.installMatching(in,dir,q,allowedModels); message="Importação validada: "+imported.label;
-            }catch(Exception|LinkageError e){message="Falha na importação: "+e.getMessage();}
-            final String msg=message; final Models.Quant actual=imported;
-            runOnUiThread(()->{if(destroyed)return; if(actual!=null){selected=actual;save();} busy=false; maintenance(msg);refresh();if(actual==null)new AlertDialog.Builder(this).setTitle("Falha na importação GGUF").setMessage(msg).setPositiveButton("OK",null).show();});
-        });
     }
     private void checkOtaQuietly(){requestOta(false);}
     private void checkOta(){requestOta(true);}
