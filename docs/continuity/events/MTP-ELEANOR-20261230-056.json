@@ -41,7 +41,7 @@
     "autorização de publicação alpha após gates (concedida pela missão Rev 7)"
   ],
   "before_sha": "28e1790540d994fa0a86995c6128eecbfafd6077",
-  "after_sha": "d7a4d0d3ef2c7dc20f1b51808a632336fa0b2b7a",
+  "after_sha": "6dcefd4e59882b81a5766d4549283aab2936dd0f",
   "tests": [
     "tests/test_ui_settings_registry.py: 6/6 OK local (estrutural — não comprova renderização em dispositivo)",
     "tests/test_uispec_parity.py + tests/test_modular_content.py + tests/test_ota_independence.py: OK local",
