@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "event_id": "MTP-ELEANOR-20261230-046",
+  "timestamp_utc": "2026-12-30T03:46:00Z",
+  "project": "Eleanor",
+  "agent": "OpenCode/Qwen4-35B-A3B (eleanor-principal)",
+  "level": "INFO",
+  "authorization": "Missão OC-01 do proprietário (30/12/2026): 'REESTRUTURAÇÃO E KAIZEN GLOBAL INTEGRAL' — Frente A (Eleonor), método GR-09 (mudança pequena, reversível, testada, com antes/depois), regra expressa: não executar merge, publicação em produção ou operações irreversíveis.",
+  "objective": "Ciclo kaizen A1b: testabilidade do parser de geração direta — extrair a extração de texto/modelo para classe pura sem dependências Android (DirectResponseParser) e adicionar testes JUnit comportamentais, protegendo contra regressões do tipo A1 (content em array) que testes estruturais sozinhos não detectam.",
+  "diagnosis": "Após o kaizen A1 (correção do content em array), ficou evidente que os parsers em OnlineEngine não são testáveis comportamentalmente no host JVM (imports Android) — os testes estruturais verificam âncoras de código, não comportamento. A infraestrutura já existe no projeto: build.gradle declara testImplementation junit:4.13.2 + org.json:json:20240303 (testes JVM no CI rodam com org.json real) e há 54 arquivos de teste JUnit em android/app/src/test. A extração é semântica neutra: mesmo trim, mesmo limite de 4000, mesma regex de modelo (agora fonte única MODEL_PATTERN).",
+  "evidence": [
+    "build.gradle linhas 45-46: junit:junit:4.13.2 + org.json:json:20240303 (testImplementation)",
+    "android/app/src/test/java/io/github/kozeirokodak/eleanor/: 54 arquivos de teste JUnit existentes (infraestrutura estabelecida)",
+    "tests/test_direct_generation.py: 13/13 OK local após atualização de âncoras (parser)",
+    "suíte local python: baseline de 5 falhas ambientais SEM JDK imutável (sem regressão)",
+    "validate-modules: Modules OK; pim.py: PIM OK 4 paths"
+  ],
+  "decision": "Nova classe pura DirectResponseParser (extractText/validText/resolveModel/MODEL_PATTERN/MAX_TEXT — sem imports Android); OnlineEngine.parseDirect delega (construção de Result e limites de rede permanecem no engine); validação de entrada do modelo usa MODEL_PATTERN (fonte única); openAiText/geminiText movidos para o parser. Comportamento idêntico ao anterior (trim, ≤4000 chars, regex de modelo). Novo DirectResponseParserTest: 8 testes comportamentais (content string/array/ausente, choices vazios, gemini parts, limites de texto, resolveModel). Testes estruturais atualizados (13 regressões, âncoras no parser). PR empilhada sobre #80 (a extração inclui a correção A1 do content em array). Sem bump de versão: regra da missão OC-01 — sem merge/publicação.",
+  "alternatives": [
+    "Manter parsers em OnlineEngine (rejeitado: sem teste comportamental JVM — regressões do tipo A1 só seriam pega por âncoras/revisão)",
+    "Mover também a construção de OnlineResearch.Result para o parser (rejeitado: Result depende de OnlineResearch, que tem imports Android — refatoração maior, fora do kaizen mínimo)",
+    "Testar o parser em harness python local (rejeitado: org.json indisponível no host sem JDK; o caminho estabelecido é teste JUnit no CI via Gradle)"
+  ],
+  "changes": [
+    "android/app/src/main/java/io/github/kozeirokodak/eleanor/DirectResponseParser.java (novo)",
+    "android/app/src/main/java/io/github/kozeirokodak/eleanor/OnlineEngine.java",
+    "android/app/src/test/java/io/github/kozeirokodak/eleanor/DirectResponseParserTest.java (novo)",
+    "tests/test_direct_generation.py",
+    "docs/continuity/events/MTP-ELEANOR-20261230-046.json"
+  ],
+  "dependencies": [
+    "PR #80 (base empilhada — kaizen/openai-content-array; a merge futura de #80 precede esta)",
+    "CI android-pr da nova SHA (executa os testes JUnit — gate crítico deste kaizen)",
+    "autorização futura do proprietário para merge/OTA (regra da missão: não publicar)"
+  ],
+  "before_sha": "545b6f47efe44119b9a25059f2acbe5dafd94b17",
+  "after_sha": "e18184a5873b879412a15ed417ecaafac39864f6",
+  "tests": [
+    "tests/test_direct_generation.py: 13 regressões estruturais — OK local (Python puro, sem JDK)",
+    "suíte local python: baseline de 5 falhas ambientais SEM JDK imutável (sem regressão)",
+    "DirectResponseParserTest: 8 testes JUnit comportamentais — pendentes de execução no CI (host sem JDK; android-pr executa Gradle test)",
+    "validate-modules: Modules OK; pim.py: PIM OK 4 paths",
+    "validação física (Android real): pendente — sem dispositivo no ambiente"
+  ],
+  "ota": {
+    "status": "not_applicable",
+    "version": null,
+    "evidence": [
+      "regra da missão OC-01: não executar merge/publicação — OTA diferida a autorização futura"
+    ]
+  },
+  "rollback": "Reverter o commit e18184a (branch kaizen/direct-response-parser empilhada sobre kaizen/openai-content-array, não mergeada): parsers voltam a residir em OnlineEngine. Nenhuma mudança de dados, credenciais ou servidor.",
+  "pending": [
+    "CI android-pr/foundation da nova SHA (gate dos testes JUnit)",
+    "autorização do proprietário para merge/OTA (futuro — regra da missão; ordem: #80 primeiro, depois esta)",
+    "A3: revisão de custo de CPU/memória (exige mensuração em dispositivo/emulator)",
+    "ciclos OC-01 restantes: B2 (arquitetura de envio de notificações), B3 (auditoria do plugin oc01-routing no bundle)"
+  ],
+  "checkpoint": "Kaizen A1b implementado (extração semântica neutra + 8 testes comportamentais JUnit + 13 estruturais), testado localmente e documentado; PR empilhada sobre #80 aguardando CI; nenhum merge/publicação executado (regra da missão).",
+  "validation": {
+    "automated": "not_run",
+    "physical": "not_run"
+  },
+  "visibility": "public_sanitized"
+}
