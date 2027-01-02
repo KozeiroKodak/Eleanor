@@ -254,7 +254,7 @@ public final class MainActivity extends Activity {
         button(options,"Motores de IA",v->{if(!busy&&!robotOn)startActivity(new Intent(this,EnginesActivity.class));});
         button(options,"Conectores",v->{if(!busy&&!robotOn)startActivity(new Intent(this,ConnectorsActivity.class));});
         button(options,"Plugins",v->{if(!busy&&!robotOn)startActivity(new Intent(this,PluginsActivity.class));});
-        button(options,"Aprendizados",v->{if(!busy&&!robotOn){sessionContext.clear();cognition.clear();startActivity(new Intent(this,KnowledgeActivity.class));}});
+        button(options,"Memória e aprendizado",v->{if(!busy&&!robotOn){sessionContext.clear();cognition.clear();startActivity(new Intent(this,KnowledgeActivity.class));}});
 
         heading(options,"Atualizações",19);
         ota=button(options,"Verificar atualização OTA",v->checkOta());
