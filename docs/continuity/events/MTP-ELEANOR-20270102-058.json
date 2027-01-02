@@ -1,0 +1,70 @@
+{
+  "schema_version": 1,
+  "event_id": "MTP-ELEANOR-20270102-058",
+  "timestamp_utc": "2027-01-02T13:22:13Z",
+  "project": "Eleanor",
+  "agent": "OpenCode/Qwen4-35B-A3B (eleanor-principal)",
+  "level": "INFO",
+  "authorization": "MISSÃO OC-01 — RETOMADA DEFINITIVA DO ESCOPO do proprietário (02/01/2027): escopo funcional A (Inteligência e cérebro: 'Não permitir que falhas de Auth0 ou Supabase bloqueiem o cérebro local'; BYOK opcional preservado) e C (Interface: 'Memória: ACBE, aprendizados e integridade'); critérios de aceitação ('A memória persistir corretamente e detectar problemas de integridade'). Publicação alpha autorizada após gates; operações reversíveis sem confirmações intermediárias; segredos/permissões/publicações não autorizadas exigem aprovação específica.",
+  "objective": "Proteger contra regressão as propriedades de resiliência do cérebro local já existentes no código (falhas de Auth0/Supabase/rede não bloqueiam a geração local; BYOK independente de Auth0; pesquisa opcional cancelável) e alinhar a nomenclatura da área de memória à spec da missão ('Memória: ACBE, aprendizados e integridade').",
+  "diagnosis": "Verificação estrutural (sem reiniciar diagnósticos — estado reconciliado: main e206638, última OTA v0.1.66-alpha publicada/verificada, sem PRs concorrentes no escopo): (1) As propriedades de resiliência EXISTEM no código mas NÃO estão fixadas por teste — risco de regressão silenciosa: OnlineEngine.generate retorna Result.fail (não lança) nos gates de roteamento/sessão/rede; o caminho BYOK (directProviderGenerate, correção #261) é verificado ANTES do gate de sessão Auth0; a geração local (CognitiveOrchestrator.generate) não passa por portão de sessão/rede; os gates de SupabaseSession em MainActivity existem apenas em suppliers canceláveis de pesquisa (opcional) e em diagnóstico read-only; KnowledgeStore.integrity() (PRAGMA integrity_check, alerta 'ATENÇÃO:') é exibido na área; PersistenceGuard valida integridade na migração e no snapshot; a revalidação ACBE é fail-safe ('network_or_consent_unavailable' → 'Nada foi promovido'). (2) A área de memória chamava-se 'Aprendizados' (botão + título) — não alinhada à spec 'Memória: ACBE, aprendizados e integridade'. Sem testes que fixem 'Aprendizados' (rename de baixo risco).",
+  "decision": "(1) NOVO tests/test_local_brain_resilience.py (7 regressões estruturais): gates online retornam fail (≥3 return Result.fail + describe AUTH/CONNECTIVITY/ROUTING); BYOK precede o gate de sessão (ordem index()); região de geração local sem SupabaseSession/OnlineEngine; gates de sessão fora de suppliers canceláveis/diagnóstico só falham se aparecerem fora desses contextos; detecção de integridade (KnowledgeStore PRAGMA + exibição + PersistenceGuard ≥2); ACBE fail-safe; nomenclatura da área. (2) Rename 'Aprendizados' → 'Memória e aprendizado' (botão de settings + título da KnowledgeActivity + estado de erro) — alinhamento à spec, comportamento idêntico (limpeza de contexto/cognição ao abrir preservada). (3) Sem mudanças funcionais/behaviorais — as propriedades já existiam; o incremento as fixa e alinha nomenclatura. Bump core 69 / 0.1.67-alpha.",
+  "alternatives": [
+    "Apenas documentar as propriedades sem teste (rejeitado: a missão exige proteção contra recorrência — propriedades não fixadas regressam silenciosamente, como o mismatch do UiRenderer demonstrou)",
+    "Refactor completo da área de memória (nova MemoryActivity consolidando ACBE/aprendizados/integridade) (rejeitado: a área já é funcionalmente completa — KnowledgeActivity exibe métricas+tombstones+integridade e revalida ACBE fail-safe; refactor seria churn cosmético, excluído pela missão)",
+    "Mover a sessão Auth0 do gateway para Integrações (rejeitado nesta missão: viola a fronteira de segurança test_auth0_migration:33 — SupabaseSession não pode estar em conectores; mudança exigiria alterar controle de segurança = aprovação específica do proprietário; interpretação documentada: 'Integrações: Auth0/OAuth/GitHub/Supabase/contas' = conectores diretos OAuth já isolados em ConnectorsActivity; a sessão do motor gateway permanece em Motores de IA por ser auth de motor)",
+    "Implementar visão sob demanda neste incremento (rejeitado: requer decisão de modelo/provedor + política de privacidade de imagens = aprovação específica do proprietário; limitação documentada no relatório final — visão on-device existente preservada)"
+  ],
+  "evidence": [
+    "Reconciliação de estado (02/01/2027): main e206638 sem mudanças desde 30/12; publication-state e206638 = v0.1.66-alpha; PRs abertas #62/#55/#40 anteriores à OC-01 (não tocadas); log da missão com checkpoints PRs #80-#91",
+    "test_local_brain_resilience: 7/7 OK local",
+    "Suíte python: 169/174 = baseline exata de 5 falhas ambientais SEM JDK (chat_menta, github_link_protocol, direct_oauth_protocol, auth0_migration host_jvm, online_mode) — zero regressão",
+    "Verificação manual dos gates: OnlineEngine.generate (fail returns AUTH/CONNECTIVITY/ROUTING + directProviderGenerate antes do gate de sessão); MainActivity região de geração local (linhas entre 'Carregando modelo e gerando resposta' e CognitiveOrchestrator.generate sem SupabaseSession/OnlineEngine); KnowledgeStore.integrity/pendingSyncTombstones/metrics; PersistenceGuard PRAGMA ×2; KnowledgeActivity revalidate fail-safe",
+    "grep: nenhum teste fixava 'Aprendizados' (rename sem churn); CJK/CR: apenas a linha de labels de idioma pré-existente (legítima) em MainActivity"
+  ],
+  "changes": [
+    "tests/test_local_brain_resilience.py (novo)",
+    "android/app/src/main/java/io/github/kozeirokodak/eleanor/MainActivity.java (rename da área)",
+    "android/app/src/main/java/io/github/kozeirokodak/eleanor/KnowledgeActivity.java (rename do título/erro)",
+    "android/app/build.gradle (bump core 69 / 0.1.67-alpha)",
+    "config/project.json (bump)",
+    "tests/test_foundation.py (bump)",
+    "docs/continuity/events/MTP-ELEANOR-20270102-058.json"
+  ],
+  "dependencies": [
+    "Estado reconciliado: main e206638 (v0.1.66-alpha publicada — correção da regressão visual UI v10); nenhuma mudança concorrente no escopo",
+    "CI android-pr (compila Java) e foundation (testes python) da nova SHA",
+    "autorização de publicação alpha após gates (concedida pela missão 02/01/2027)"
+  ],
+  "before_sha": "e206638874c6b58c0b2c415319fa42a1757933ee",
+  "after_sha": "4ffd207c5f44b45008be8862d9e8ca2cedd62e33",
+  "tests": [
+    "tests/test_local_brain_resilience.py: 7/7 OK local (estrutural — não comprova comportamento em dispositivo)",
+    "suíte python: 169/174 OK; baseline de 5 falhas ambientais SEM JDK imutável",
+    "CI android-pr/foundation: pendente no momento do evento",
+    "validação física (dispositivo): pendente — critérios de aceitação da missão dependem de teste real pelo proprietário (homologação final)"
+  ],
+  "ota": {
+    "status": "pending",
+    "version": "0.1.67-alpha",
+    "evidence": [
+      "bump de versão (core 69 / 0.1.67-alpha) no commit do incremento; publicação alpha após gates verdes"
+    ]
+  },
+  "rollback": "Reverter o commit do incremento (branch feat/brain-resilience-memory, não mergeada até os gates); release anterior v0.1.66-alpha (e206638) permanece como canal de rollback via OTA. Nenhuma mudança de dados/credenciais/servidor; comportamento da aplicação idêntico (rename + testes).",
+  "pending": [
+    "CI android-pr/foundation da nova SHA + merge + publicação alpha v0.1.67-alpha após gates",
+    "Homologação física pelo proprietário: instalar alphas (0.1.66+), validar cérebro local offline, seleção/fallback de motores, cartões por categoria, memória/integridade, voz/visão",
+    "Consolidação ChatHome.motors (acesso rápido no chat vs hub — evitar duplicação)",
+    "Seção 7: inventário de modularização (o que migra com segurança para módulos declarativos assinados) — relatório",
+    "Visão sob demanda: limite documentado (requer decisão de modelo/provedor + privacidade de imagens = aprovação do proprietário)",
+    "Itens bloqueados externamente (registrados com causa/evidência/impacto no relatório): SUPABASE_ACCESS_TOKEN secret (deploy de conectores de usuário), OAuth Apps provisioning (#78), migração de credenciais z.ai→z-ai",
+    "Kaizen infra (15%): verificação GR09_OVERLAP com dados comparáveis"
+  ],
+  "checkpoint": "Propriedades de resiliência do cérebro local fixadas por teste (7 regressões) e nomenclatura da área Memória alinhada à spec, sem mudança comportamental; suíte sem regressão; branch feat/brain-resilience-memory aguardando CI; nenhum merge/publicação antes dos gates.",
+  "validation": {
+    "automated": "not_run",
+    "physical": "not_run"
+  },
+  "visibility": "public_sanitized"
+}
